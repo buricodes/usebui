@@ -1,0 +1,69 @@
+import { useState } from 'react'
+import { Mic, Sparkles } from 'lucide-react'
+
+import { AIOutput } from './AIOutput'
+import { UserInput } from './UserInput'
+
+const PLACEHOLDER_ANSWER =
+  "Got it — thanks for trying Bui. Real AI responses aren't wired up yet, this just confirms your question came through."
+
+export function FloatingDock() {
+  const [isInputOpen, setIsInputOpen] = useState(false)
+  const [question, setQuestion] = useState('')
+  const [submittedQuestion, setSubmittedQuestion] = useState<string | null>(null)
+  const [answer, setAnswer] = useState<string | null>(null)
+
+  function openInput() {
+    setSubmittedQuestion(null)
+    setAnswer(null)
+    setQuestion('')
+    setIsInputOpen(true)
+  }
+
+  function closeInput() {
+    setIsInputOpen(false)
+    setQuestion('')
+  }
+
+  function handleSubmit(value: string) {
+    setSubmittedQuestion(value)
+    setAnswer(PLACEHOLDER_ANSWER)
+    setQuestion('')
+    setIsInputOpen(false)
+  }
+
+  return (
+    <div className="bui-dock-root">
+      {(submittedQuestion || answer || isInputOpen) && (
+        <div className="bui-dock-messages">
+          {submittedQuestion && (
+            <div className="bui-bubble bui-bubble--user">{submittedQuestion}</div>
+          )}
+          {answer && <AIOutput text={answer} />}
+          {isInputOpen && (
+            <UserInput
+              value={question}
+              onChange={setQuestion}
+              onSubmit={handleSubmit}
+              onCancel={closeInput}
+            />
+          )}
+        </div>
+      )}
+
+      <div className="bui-dock-buttons">
+        <button type="button" aria-label="Talk to Bui" className="bui-dock-btn bui-dock-btn--mic">
+          <Mic size={18} />
+        </button>
+        <button
+          type="button"
+          aria-label={isInputOpen ? 'Close input' : 'Ask Bui'}
+          className="bui-dock-btn bui-dock-btn--primary"
+          onClick={() => (isInputOpen ? closeInput() : openInput())}
+        >
+          <Sparkles size={26} />
+        </button>
+      </div>
+    </div>
+  )
+}

@@ -1,0 +1,161 @@
+:host {
+  all: initial;
+  --bui-primary: #cf5a22;
+  --bui-on-primary: #ffffff;
+  --bui-surface-lowest: #ffffff;
+  --bui-on-surface: #2a1a12;
+  --bui-on-surface-variant: #6e594b;
+  --bui-outline-variant: #ecdccf;
+  --bui-ink: #2c1a10;
+  --bui-ink-on: #ffe7d6;
+}
+
+@media (prefers-color-scheme: dark) {
+  :host {
+    --bui-primary: #ff9061;
+    --bui-on-primary: #4d1c00;
+    --bui-surface-lowest: #140d08;
+    --bui-on-surface: #f2e3d8;
+    --bui-on-surface-variant: #d6c1b2;
+    --bui-outline-variant: #4f3d30;
+    --bui-ink: #140d08;
+    --bui-ink-on: #ffe7d6;
+  }
+}
+
+.bui-dock-root {
+  position: fixed;
+  bottom: 24px;
+  right: 24px;
+  z-index: 2147483647;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+  font-family: system-ui, sans-serif;
+}
+
+.bui-dock-messages {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  max-width: 280px;
+}
+
+.bui-dock-buttons {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.bui-bubble {
+  box-sizing: border-box;
+  padding: 10px 14px;
+  font-size: 13.5px;
+  line-height: 1.4;
+  word-wrap: break-word;
+  animation: bui-bubble-in 0.2s ease;
+}
+
+@keyframes bui-bubble-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.bui-bubble--user {
+  background: var(--bui-surface-lowest);
+  color: var(--bui-on-surface);
+  border: 1px solid var(--bui-outline-variant);
+  border-radius: 18px 18px 4px 18px;
+  box-shadow: 0 8px 24px rgba(44, 26, 16, 0.16);
+}
+
+.bui-bubble--ai {
+  background: var(--bui-ink);
+  color: var(--bui-ink-on);
+  border-radius: 18px 18px 0 18px;
+  box-shadow: 0 8px 24px rgba(44, 26, 16, 0.24);
+}
+
+.bui-bubble--input {
+  width: 240px;
+  font: inherit;
+  font-size: 13.5px;
+  outline: none;
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+.bui-bubble--input::placeholder {
+  color: var(--bui-on-surface-variant);
+}
+
+.bui-bubble--input:focus-visible {
+  outline: 2px solid var(--bui-primary);
+  outline-offset: 2px;
+}
+
+.bui-dock-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 9999px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  font-family: system-ui, sans-serif;
+  transition:
+    transform 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.bui-dock-btn:hover {
+  transform: translateY(-2px);
+}
+
+.bui-dock-btn:focus-visible {
+  outline: 2px solid var(--bui-primary);
+  outline-offset: 2px;
+}
+
+.bui-dock-btn--mic {
+  width: 40px;
+  height: 40px;
+  background: var(--bui-surface-lowest);
+  color: var(--bui-on-surface-variant);
+  border: 1px solid var(--bui-outline-variant);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.14);
+}
+
+.bui-dock-btn--primary {
+  width: 54px;
+  height: 54px;
+  background: var(--bui-primary);
+  color: var(--bui-on-primary);
+  box-shadow: 0 10px 26px rgba(207, 90, 34, 0.45);
+  animation: bui-dock-float 3.6s ease-in-out infinite;
+}
+
+@keyframes bui-dock-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bui-dock-btn--primary {
+    animation: none;
+  }
+}
