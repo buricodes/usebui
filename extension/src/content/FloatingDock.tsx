@@ -1,8 +1,11 @@
 import { useState } from 'react'
 import { Mic, Sparkles } from 'lucide-react'
 
+import type { ChatMessage } from '@/types/chat'
+
 import { AIOutput } from './AIOutput'
 import { UserInput } from './UserInput'
+import { UserMessage } from './UserMessage'
 
 const PLACEHOLDER_ANSWER =
   "Got it — thanks for trying Bui. Real AI responses aren't wired up yet, this just confirms your question came through."
@@ -10,12 +13,10 @@ const PLACEHOLDER_ANSWER =
 export function FloatingDock() {
   const [isInputOpen, setIsInputOpen] = useState(false)
   const [question, setQuestion] = useState('')
-  const [submittedQuestion, setSubmittedQuestion] = useState<string | null>(null)
-  const [answer, setAnswer] = useState<string | null>(null)
+  const [messages, setMessages] = useState<ChatMessage[]>([])
 
   function openInput() {
-    setSubmittedQuestion(null)
-    setAnswer(null)
+    setMessages([])
     setQuestion('')
     setIsInputOpen(true)
   }
@@ -26,20 +27,25 @@ export function FloatingDock() {
   }
 
   function handleSubmit(value: string) {
-    setSubmittedQuestion(value)
-    setAnswer(PLACEHOLDER_ANSWER)
+    setMessages([
+      { role: 'user', text: value },
+      { role: 'ai', text: PLACEHOLDER_ANSWER },
+    ])
     setQuestion('')
     setIsInputOpen(false)
   }
 
   return (
     <div className="bui-dock-root">
-      {(submittedQuestion || answer || isInputOpen) && (
+      {(messages.length > 0 || isInputOpen) && (
         <div className="bui-dock-messages">
-          {submittedQuestion && (
-            <div className="bui-bubble bui-bubble--user">{submittedQuestion}</div>
+          {messages.map((message, index) =>
+            message.role === 'user' ? (
+              <UserMessage key={index} text={message.text} />
+            ) : (
+              <AIOutput key={index} text={message.text} />
+            ),
           )}
-          {answer && <AIOutput text={answer} />}
           {isInputOpen && (
             <UserInput
               value={question}

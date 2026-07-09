@@ -22,8 +22,6 @@ export default defineConfig(({ command }) => ({
     },
   },
   build: {
-    // Kept separate from the `build` output so `pnpm dev` and `pnpm build`
-    // can run without one clobbering the other's unpacked extension folder.
     outDir: command === 'serve' ? 'dist-dev' : 'dist',
   },
 }))

@@ -22,3 +22,9 @@ dist-ssr
 
 # build info
 *.tsbuildinfo
+
+# internal working notes, not shipped
+approach.md
+
+# local Claude Code session state
+.claude/

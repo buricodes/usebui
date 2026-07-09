@@ -67,14 +67,18 @@ src/
   services/       external integrations (APIs, chrome.* wrappers, AI providers)
   stores/         app state (e.g. Zustand stores, to be added later)
   styles/         global CSS, Tailwind entry point
-  types/          shared TypeScript types
+  types/          shared TypeScript types, grouped into one folder per domain
+    chat/         e.g. `ChatMessage` (src/types/chat/message.ts, barrelled via index.ts)
   utils/          small pure helper functions
-  popup/          popup entry (HTML + React root)
   sidepanel/      side panel entry (HTML + React root)
   options/        options page entry (HTML + React root)
 ```
 
 Path alias `@` points to `src/` (configured in both `vite.config.ts` and `tsconfig.app.json`).
+
+Shared types live under `src/types/<domain>/`, one folder per domain (e.g. `chat`), each
+with an `index.ts` barrel export — don't drop loose `.ts` files directly in `types/`.
+Small prop types that only one component uses can stay co-located with that component.
 
 ## Adding shadcn/ui components
 

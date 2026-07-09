@@ -8,6 +8,8 @@
   --bui-outline-variant: #ecdccf;
   --bui-ink: #2c1a10;
   --bui-ink-on: #ffe7d6;
+  --bui-z-top: 2147483647;
+  --bui-cursor-size: 18px;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -23,11 +25,60 @@
   }
 }
 
+.bui-cursor {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: var(--bui-cursor-size);
+  height: var(--bui-cursor-size);
+  z-index: var(--bui-z-top);
+  pointer-events: none;
+}
+
+.bui-cursor-triangle {
+  display: block;
+  position: relative;
+  z-index: 1;
+  transform: rotate(-20deg);
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.25));
+}
+
+.bui-cursor-glow {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: var(--bui-cursor-size);
+  height: var(--bui-cursor-size);
+  border-radius: 9999px;
+  filter: blur(8px);
+  animation: bui-cursor-glow-pulse 1.8s ease-in-out infinite;
+}
+
+@keyframes bui-cursor-glow-pulse {
+  0%,
+  100% {
+    transform: translate(-50%, -50%) scale(0.85);
+    opacity: 0.225;
+  }
+  50% {
+    transform: translate(-50%, -50%) scale(1.15);
+    opacity: 0.375;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bui-cursor-glow {
+    animation: none;
+    transform: translate(-50%, -50%);
+    opacity: 0.275;
+  }
+}
+
 .bui-dock-root {
   position: fixed;
   bottom: 24px;
   right: 24px;
-  z-index: 2147483647;
+  z-index: var(--bui-z-top);
   display: flex;
   flex-direction: column;
   align-items: flex-end;
