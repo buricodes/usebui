@@ -1,19 +1,26 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import { AnimatePresence, motion } from 'motion/react'
 import { Mic, Sparkles } from 'lucide-react'
 
-import type { ChatMessage } from '@/types/chat'
+import { getBuiResponse } from '@/services/buiResponder'
+import type { ChatMessage, ChatRole } from '@/types/chat'
 
 import { AIOutput } from './AIOutput'
 import { UserInput } from './UserInput'
 import { UserMessage } from './UserMessage'
 
-const PLACEHOLDER_ANSWER =
-  "Got it — thanks for trying Bui. Real AI responses aren't wired up yet, this just confirms your question came through."
+const MAX_VISIBLE_MESSAGES = 5
 
 export function FloatingDock() {
   const [isInputOpen, setIsInputOpen] = useState(false)
   const [question, setQuestion] = useState('')
   const [messages, setMessages] = useState<ChatMessage[]>([])
+  const nextMessageId = useRef(0)
+
+  function createMessage(role: ChatRole, text: string): ChatMessage {
+    nextMessageId.current += 1
+    return { id: String(nextMessageId.current), role, text }
+  }
 
   function openInput() {
     setMessages([])
@@ -27,25 +34,34 @@ export function FloatingDock() {
   }
 
   function handleSubmit(value: string) {
-    setMessages([
-      { role: 'user', text: value },
-      { role: 'ai', text: PLACEHOLDER_ANSWER },
-    ])
+    const userMessage = createMessage('user', value)
+    const aiMessage = createMessage('ai', getBuiResponse(value))
+    setMessages((prev) => [...prev, userMessage, aiMessage].slice(-MAX_VISIBLE_MESSAGES))
     setQuestion('')
-    setIsInputOpen(false)
   }
 
   return (
     <div className="bui-dock-root">
       {(messages.length > 0 || isInputOpen) && (
         <div className="bui-dock-messages">
-          {messages.map((message, index) =>
-            message.role === 'user' ? (
-              <UserMessage key={index} text={message.text} />
-            ) : (
-              <AIOutput key={index} text={message.text} />
-            ),
-          )}
+          <AnimatePresence initial={false}>
+            {messages.map((message) => (
+              <motion.div
+                key={message.id}
+                layout
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -8 }}
+                transition={{ duration: 0.2 }}
+              >
+                {message.role === 'user' ? (
+                  <UserMessage text={message.text} />
+                ) : (
+                  <AIOutput text={message.text} />
+                )}
+              </motion.div>
+            ))}
+          </AnimatePresence>
           {isInputOpen && (
             <UserInput
               value={question}
