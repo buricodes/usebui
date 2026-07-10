@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { Mic, Sparkles } from 'lucide-react'
 
-import { getBuiResponse } from '@/services/buiResponder'
+import { resolveBuiAction } from '@/services/BuiAi'
 import type { ChatMessage, ChatRole } from '@/types/chat'
 
 import { AIOutput } from './AIOutput'
@@ -11,7 +11,11 @@ import { UserMessage } from './UserMessage'
 
 const MAX_VISIBLE_MESSAGES = 5
 
-export function FloatingDock() {
+type FloatingDockProps = {
+  onPointToElement: (target: string) => Promise<boolean>
+}
+
+export function FloatingDock({ onPointToElement }: FloatingDockProps) {
   const [isInputOpen, setIsInputOpen] = useState(false)
   const [question, setQuestion] = useState('')
   const [messages, setMessages] = useState<ChatMessage[]>([])
@@ -20,6 +24,10 @@ export function FloatingDock() {
   function createMessage(role: ChatRole, text: string): ChatMessage {
     nextMessageId.current += 1
     return { id: String(nextMessageId.current), role, text }
+  }
+
+  function appendMessages(...newMessages: ChatMessage[]) {
+    setMessages((prev) => [...prev, ...newMessages].slice(-MAX_VISIBLE_MESSAGES))
   }
 
   function openInput() {
@@ -33,10 +41,28 @@ export function FloatingDock() {
     setQuestion('')
   }
 
-  function handleSubmit(value: string) {
+  async function handleSubmit(value: string) {
     const userMessage = createMessage('user', value)
-    const aiMessage = createMessage('ai', getBuiResponse(value))
-    setMessages((prev) => [...prev, userMessage, aiMessage].slice(-MAX_VISIBLE_MESSAGES))
+    const action = await resolveBuiAction(value)
+
+    if (action.type === 'point') {
+      appendMessages(userMessage)
+      onPointToElement(action.target)
+        .then((found) => {
+          appendMessages(
+            createMessage(
+              'ai',
+              found ? 'Found it.' : `I couldn't find "${action.target}" on this page.`,
+            ),
+          )
+        })
+        .catch(() => {
+          appendMessages(createMessage('ai', 'Something went wrong trying to find that.'))
+        })
+    } else {
+      appendMessages(userMessage, createMessage('ai', action.text))
+    }
+
     setQuestion('')
   }
 

@@ -1,0 +1,99 @@
+export type ElementMatch = {
+  element: HTMLElement
+  rect: DOMRect
+  score: number
+}
+
+const CANDIDATE_SELECTOR = [
+  'button',
+  'a',
+  'input[type="submit"]',
+  'input[type="button"]',
+  '[role="button"]',
+  '[role="link"]',
+  'h1',
+  'h2',
+  'h3',
+  'h4',
+  'h5',
+  'h6',
+  'label',
+  'summary',
+].join(', ')
+
+const TAG_SCORE_BONUS: Record<string, number> = {
+  button: 20,
+  a: 18,
+  input: 16,
+  label: 8,
+  summary: 8,
+}
+
+const FILLER_PREFIXES = ['the ', 'a ', 'an ']
+const FILLER_SUFFIXES = [' button', ' link', ' tab', ' icon', ' option', ' menu', ' is']
+
+function normalizeQuery(query: string): string {
+  let normalized = query.toLowerCase().trim()
+  for (const prefix of FILLER_PREFIXES) {
+    if (normalized.startsWith(prefix)) normalized = normalized.slice(prefix.length)
+  }
+  for (const suffix of FILLER_SUFFIXES) {
+    if (normalized.endsWith(suffix)) normalized = normalized.slice(0, -suffix.length)
+  }
+  return normalized.trim()
+}
+
+function isVisible(element: HTMLElement): boolean {
+  const style = getComputedStyle(element)
+  if (style.visibility === 'hidden' || style.display === 'none' || Number(style.opacity) === 0) {
+    return false
+  }
+  if (element.offsetParent === null && style.position !== 'fixed') return false
+  const rect = element.getBoundingClientRect()
+  return rect.width > 0 && rect.height > 0
+}
+
+function getAccessibleText(element: HTMLElement): string {
+  const text =
+    element.getAttribute('aria-label') ||
+    element.getAttribute('title') ||
+    element.getAttribute('placeholder') ||
+    element.textContent ||
+    ''
+  return text.trim()
+}
+
+function scoreMatch(candidateText: string, query: string, tagName: string): number {
+  const candidate = candidateText.toLowerCase().trim()
+  if (!candidate || !query) return 0
+
+  let textScore = 0
+  if (candidate === query) textScore = 100
+  else if (candidate.startsWith(query) || query.startsWith(candidate)) textScore = 80
+  else if (candidate.includes(query) || query.includes(candidate)) textScore = 60
+  if (textScore === 0) return 0
+
+  if (candidate.length > query.length * 6 + 20) textScore -= 20
+
+  return textScore + (TAG_SCORE_BONUS[tagName] ?? 0)
+}
+
+export function findByText(query: string): ElementMatch | null {
+  const normalizedQuery = normalizeQuery(query)
+  if (!normalizedQuery) return null
+
+  const candidates = Array.from(document.querySelectorAll<HTMLElement>(CANDIDATE_SELECTOR))
+  let best: ElementMatch | null = null
+
+  for (const element of candidates) {
+    const text = getAccessibleText(element)
+    const score = scoreMatch(text, normalizedQuery, element.tagName.toLowerCase())
+    if (score <= 0) continue
+    if (!isVisible(element)) continue
+    if (!best || score > best.score) {
+      best = { element, rect: element.getBoundingClientRect(), score }
+    }
+  }
+
+  return best
+}

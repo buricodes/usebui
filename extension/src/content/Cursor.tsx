@@ -1,8 +1,5 @@
-import { motion, useSpring, useTransform } from 'motion/react'
+import { motion, useSpring } from 'motion/react'
 import type { MotionValue } from 'motion/react'
-
-const CURSOR_OFFSET_X = 20
-const CURSOR_OFFSET_Y = 20
 
 const CURSOR_SPRING = { stiffness: 300, damping: 20, mass: 0.5 }
 
@@ -14,10 +11,8 @@ type CursorProps = {
 }
 
 export function Cursor({ color, x, y, visible }: CursorProps) {
-  const targetX = useTransform(x, (value) => value + CURSOR_OFFSET_X)
-  const targetY = useTransform(y, (value) => value + CURSOR_OFFSET_Y)
-  const cursorX = useSpring(targetX, CURSOR_SPRING)
-  const cursorY = useSpring(targetY, CURSOR_SPRING)
+  const cursorX = useSpring(x, CURSOR_SPRING)
+  const cursorY = useSpring(y, CURSOR_SPRING)
 
   return (
     <motion.div

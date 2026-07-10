@@ -10,11 +10,6 @@ const CANNED_RESPONSES: CannedResponse[] = [
       "Hey! I'm Bui — I read the page with you and can point things out, fill in forms, or explain what's on screen. What do you need?",
   },
   {
-    keywords: ['find', 'where'],
-    answer:
-      "Point me at what you're looking for and I'll scan the page and highlight exactly where it is.",
-  },
-  {
     keywords: ['explain', 'what is', 'what does'],
     answer:
       "Highlight or describe the part you're stuck on and I'll break it down in plain language.",

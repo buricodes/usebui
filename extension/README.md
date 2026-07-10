@@ -1,15 +1,63 @@
-# Bui
+<div align="center">
 
-AI-powered browser assistant — Chrome Extension (Manifest V3), built with React, TypeScript, and Vite.
+<img src=".github/assets/banner.png" alt="Bui — that gets you to result, without breaking your flow" width="100%" />
 
-## Stack
+<br />
 
-- React 19 + TypeScript (strict)
-- Vite + `@crxjs/vite-plugin` (MV3 build pipeline, HMR)
-- Tailwind CSS v4 + shadcn/ui (configured, no components installed yet)
-- Motion (animation)
-- Lucide React (icons)
-- ESLint + Prettier
+<img src="public/logo.png" alt="Bui logo" width="72" />
+
+### Bui
+
+**The AI buddy that lives on the page.**
+
+Ask anything. Get answers. Take action. All in your browser.
+
+[![Manifest V3](https://img.shields.io/badge/Manifest-V3-orange)](https://developer.chrome.com/docs/extensions/develop/migrate/what-is-mv3)
+[![React 19](https://img.shields.io/badge/React-19-149eca)](https://react.dev)
+[![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178c6)](https://www.typescriptlang.org)
+[![Vite](https://img.shields.io/badge/Vite-8-646cff)](https://vitejs.dev)
+
+</div>
+
+---
+
+## What is Bui?
+
+Most AI browser assistants make you describe your screen to a chatbot in a sidebar,
+then copy the answer back into the page yourself. Bui skips that. It sits in the
+corner of any website, reads the actual page — not a screenshot — and when you ask
+it something, it **points, scrolls, and highlights right there on the page you're
+already looking at.**
+
+Ask "where's the sign out button" or "point to pricing", and watch Bui's own cursor
+glide across the page, scroll to the answer if it's off-screen, and pulse a
+highlight around it. No new tab, no copy-paste, no breaking your flow.
+
+## What's working right now
+
+- **A floating dock** (mic + wake button) that lives quietly in the corner of every
+  page, styled as its own isolated overlay — never touches the host page's CSS.
+- **A custom cursor** with its own personality: a tilted, glowing triangle that
+  follows your real mouse with a soft spring, fades out when you switch tabs, and
+  reappears instantly when you switch back.
+- **"Point to X"** — the actual mechanism, not just UI. Type _"where is the login
+  button"_, _"I can't find pricing"_, _"show me the dashboard"_, or a dozen other
+  natural phrasings, and Bui searches the real DOM, scrolls to the match if it's
+  off-screen, glides its cursor there, and pulses a highlight around it.
+- **A persistent chat** — the input stays open across turns, so it's a real
+  back-and-forth, not a one-shot dialog. History scrolls with the newest 5 messages
+  visible, older ones fading out as new ones arrive.
+
+Today's "brain" behind all of this is local — pattern matching, not a model call
+(see [`src/services/BuiAi`](src/services/BuiAi)) — deliberately built as a seam a
+real AI backend can drop in behind later without touching anything upstream of it.
+
+## Coming next
+
+- Real language understanding (Gemini) replacing the pattern-matching layer above
+- Voice input — the mic button is currently visual only
+- Filling in forms, not just pointing at them
+- Options page and side panel content
 
 ## Getting started
 
@@ -40,6 +88,23 @@ like YouTube, Discord, or any HTTPS site. For testing on real websites, always u
    most UI updates automatically via HMR, but background/manifest changes and any
    `dist/` production rebuild need a manual reload
 
+Once loaded, open any page, click the orange wake button bottom-right, and try:
+
+```
+where is login
+point to pricing
+I can't find the sign out
+```
+
+## Stack
+
+- React 19 + TypeScript (strict)
+- Vite + `@crxjs/vite-plugin` (MV3 build pipeline, HMR)
+- Tailwind CSS v4 + shadcn/ui (configured, no components installed yet)
+- Motion (cursor physics, chat animation)
+- Lucide React (icons)
+- ESLint + Prettier
+
 ## Scripts
 
 | Command             | Description                         |
@@ -61,10 +126,12 @@ src/
   components/
     ui/           shadcn/ui primitives (generated via `npx shadcn add <name>`)
     common/       shared, hand-written components
-  content/        content script(s) injected into web pages
-  hooks/          shared React hooks
-  lib/            framework-agnostic library code (e.g. `cn` helper)
-  services/       external integrations (APIs, chrome.* wrappers, AI providers)
+  content/        the on-page overlay: dock, cursor, highlight, chat
+  hooks/          shared React hooks (mouse tracking, cursor targeting, ...)
+  lib/            framework-agnostic library code (e.g. `cn`, `wait`)
+  services/       DOM search + the "what should Bui do" decision layer
+    BuiAi/        local pattern-matching brain (resolveBuiAction), the
+                  fallback layer a real AI backend drops behind later
   stores/         app state (e.g. Zustand stores, to be added later)
   styles/         global CSS, Tailwind entry point
   types/          shared TypeScript types, grouped into one folder per domain
