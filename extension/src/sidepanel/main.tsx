@@ -1,12 +1,5 @@
-import { StrictMode } from 'react'
-import { createRoot } from 'react-dom/client'
-
-import '@/styles/globals.css'
+import { mountApp } from '@/lib/mountApp'
 
 import { SidePanel } from './SidePanel'
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <SidePanel />
-  </StrictMode>,
-)
+mountApp(<SidePanel />)

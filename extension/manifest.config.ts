@@ -37,6 +37,7 @@ export default defineManifest({
     },
   ],
   permissions: ['storage', 'tabs', 'activeTab', 'scripting', 'sidePanel'],
+  host_permissions: ['https://generativelanguage.googleapis.com/*'],
   web_accessible_resources: [
     {
       resources: ['dock.css'],

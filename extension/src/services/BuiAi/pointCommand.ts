@@ -1,4 +1,6 @@
-const BUI_PREFIX = /^(?:hey\s+)?bui,?\s*/i
+import { stripTrailingPunctuation } from '@/lib/utils'
+
+import { stripBuiPrefix } from './buiPrefix'
 
 const POINT_PATTERNS = [
   /^point(?:\s+(?:me\s+)?to)?\s+(.+)$/i,
@@ -13,12 +15,8 @@ const POINT_PATTERNS = [
   /^do\s+you\s+know\s+where\s+(?:the\s+)?(.+)$/i,
 ]
 
-function stripTrailingPunctuation(text: string): string {
-  return text.replace(/[.?!]+$/, '').trim()
-}
-
 export function parsePointCommand(message: string): string | null {
-  const withoutPrefix = message.trim().replace(BUI_PREFIX, '')
+  const withoutPrefix = stripBuiPrefix(message)
 
   for (const pattern of POINT_PATTERNS) {
     const target = withoutPrefix.match(pattern)?.[1]

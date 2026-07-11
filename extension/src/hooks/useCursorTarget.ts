@@ -2,9 +2,12 @@ import { useEffect, useRef, useState } from 'react'
 import { animate, useMotionValue } from 'motion/react'
 import type { MotionValue } from 'motion/react'
 
+import { CURSOR_GLIDE_DURATION_MS } from '@/lib/timing'
+
 const FOLLOW_OFFSET_X = 20
 const FOLLOW_OFFSET_Y = 20
-const GLIDE_DURATION = 0.6
+
+const GLIDE_DURATION = CURSOR_GLIDE_DURATION_MS / 1000
 
 type GlideControls = {
   stop: () => void

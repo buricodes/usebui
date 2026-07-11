@@ -4,6 +4,13 @@ export type ElementMatch = {
   score: number
 }
 
+const LANDMARK_SELECTORS: Record<string, string> = {
+  footer: 'footer',
+  header: 'header',
+  nav: 'nav',
+  navigation: 'nav',
+}
+
 const CANDIDATE_SELECTOR = [
   'button',
   'a',
@@ -96,4 +103,13 @@ export function findByText(query: string): ElementMatch | null {
   }
 
   return best
+}
+
+function findLandmark(query: string): HTMLElement | null {
+  const selector = LANDMARK_SELECTORS[query.trim().toLowerCase()]
+  return selector ? document.querySelector<HTMLElement>(selector) : null
+}
+
+export function resolveElementByText(query: string): HTMLElement | null {
+  return findLandmark(query) ?? findByText(query)?.element ?? null
 }

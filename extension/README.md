@@ -44,19 +44,35 @@ highlight around it. No new tab, no copy-paste, no breaking your flow.
   button"_, _"I can't find pricing"_, _"show me the dashboard"_, or a dozen other
   natural phrasings, and Bui searches the real DOM, scrolls to the match if it's
   off-screen, glides its cursor there, and pulses a highlight around it.
+- **"Scroll to X"** — the same search, minus the cursor theater. Also understands
+  "scroll to top/bottom" and landmarks like "scroll to footer". Say "it"/"that"
+  instead of naming something again and Bui resolves it to whatever it last found —
+  _"point to Submit"_ then just _"scroll to it"_ works.
+- **"Click X"** — the first action with a real side effect, so it doesn't fire
+  instantly: Bui glides the cursor there, highlights it, waits until the cursor has
+  actually arrived, plays a little press animation, and only then clicks for real —
+  with a small ripple confirming the moment it lands. Works with "it"/"that" too:
+  _"point to Save changes"_ then _"click it"_.
 - **A persistent chat** — the input stays open across turns, so it's a real
   back-and-forth, not a one-shot dialog. History scrolls with the newest 5 messages
   visible, older ones fading out as new ones arrive.
+- **Real language understanding, with a local fallback** — every message first
+  goes to Gemini (see [`src/services/GeminiAi`](src/services/GeminiAi)), which
+  decides point/scroll/click/reply from natural phrasing instead of exact
+  wording. If no API key is configured, or the call fails or times out, Bui
+  falls back to the original local pattern-matcher
+  ([`src/services/BuiAi`](src/services/BuiAi)) so the assistant never just goes
+  silent.
 
-Today's "brain" behind all of this is local — pattern matching, not a model call
-(see [`src/services/BuiAi`](src/services/BuiAi)) — deliberately built as a seam a
-real AI backend can drop in behind later without touching anything upstream of it.
+Point, Scroll, and Click are the first three of a planned browser action engine
+(highlight-many, fill, ...) that Gemini orchestrates the same way today's regex
+layer did — same `BuiAction` shape either way, so the two are a drop-in swap
+for each other.
 
 ## Coming next
 
-- Real language understanding (Gemini) replacing the pattern-matching layer above
+- Highlight-many and fill actions — extending the same action engine
 - Voice input — the mic button is currently visual only
-- Filling in forms, not just pointing at them
 - Options page and side panel content
 
 ## Getting started
@@ -94,6 +110,11 @@ Once loaded, open any page, click the orange wake button bottom-right, and try:
 where is login
 point to pricing
 I can't find the sign out
+scroll to footer
+scroll to it
+click save
+point to submit
+click it
 ```
 
 ## Stack
@@ -130,8 +151,10 @@ src/
   hooks/          shared React hooks (mouse tracking, cursor targeting, ...)
   lib/            framework-agnostic library code (e.g. `cn`, `wait`)
   services/       DOM search + the "what should Bui do" decision layer
-    BuiAi/        local pattern-matching brain (resolveBuiAction), the
-                  fallback layer a real AI backend drops behind later
+    GeminiAi/     real language understanding (resolveWithGemini), tried first
+    BuiAi/        local pattern-matching brain (resolveLocalAction), the
+                  fallback used when Gemini isn't configured or fails
+    resolveBuiAction.ts   entry point: tries GeminiAi, falls back to BuiAi
   stores/         app state (e.g. Zustand stores, to be added later)
   styles/         global CSS, Tailwind entry point
   types/          shared TypeScript types, grouped into one folder per domain
@@ -158,3 +181,12 @@ npx shadcn@latest add button
 ## Environment variables
 
 Copy `.env.example` to `.env`. Only variables prefixed with `VITE_` are exposed to client code via `import.meta.env`.
+
+Set `VITE_GEMINI_API_KEY` to a [Gemini API key](https://aistudio.google.com/apikey) to enable
+real language understanding. Without it, Bui works exactly as before, just on the local
+pattern-matcher — no broken experience either way, and no rebuild needed to add the key later,
+just add it to `.env` and rebuild.
+
+**Note:** like any client-side extension calling a model API directly, this key ships inside the
+built bundle and can be extracted by anyone who unpacks it. Fine for personal use with a
+usage-capped key; a real deployment would route this through a backend proxy instead.

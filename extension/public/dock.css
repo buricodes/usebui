@@ -103,6 +103,37 @@
   }
 }
 
+.bui-click-ripple {
+  position: fixed;
+  z-index: var(--bui-z-top);
+  pointer-events: none;
+  width: 10px;
+  height: 10px;
+  margin-left: -5px;
+  margin-top: -5px;
+  border-radius: 9999px;
+  background: var(--bui-primary);
+  animation: bui-click-ripple 0.5s ease-out forwards;
+}
+
+@keyframes bui-click-ripple {
+  0% {
+    transform: scale(0.4);
+    opacity: 0.7;
+  }
+  100% {
+    transform: scale(8);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bui-click-ripple {
+    animation: none;
+    opacity: 0;
+  }
+}
+
 .bui-dock-root {
   position: fixed;
   bottom: 24px;
