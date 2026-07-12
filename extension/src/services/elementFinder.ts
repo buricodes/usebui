@@ -36,6 +36,12 @@ const TAG_SCORE_BONUS: Record<string, number> = {
   summary: 8,
 }
 
+const FILLABLE_SELECTOR = [
+  'input:not([type="submit"]):not([type="button"]):not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="range"]):not([type="file"]):not([type="color"])',
+  'textarea',
+  '[contenteditable="true"]',
+].join(', ')
+
 const FILLER_PREFIXES = ['the ', 'a ', 'an ']
 const FILLER_SUFFIXES = [' button', ' link', ' tab', ' icon', ' option', ' menu', ' is']
 
@@ -112,4 +118,58 @@ function findLandmark(query: string): HTMLElement | null {
 
 export function resolveElementByText(query: string): HTMLElement | null {
   return findLandmark(query) ?? findByText(query)?.element ?? null
+}
+
+export function getFieldLabel(element: HTMLElement): string {
+  const ariaLabel = element.getAttribute('aria-label')
+  if (ariaLabel) return ariaLabel
+
+  const id = element.getAttribute('id')
+  if (id) {
+    const associatedLabel = document.querySelector(`label[for="${CSS.escape(id)}"]`)
+    if (associatedLabel?.textContent?.trim()) return associatedLabel.textContent
+  }
+
+  const wrappingLabel = element.closest('label')
+  if (wrappingLabel?.textContent?.trim()) return wrappingLabel.textContent
+
+  return element.getAttribute('placeholder') || element.getAttribute('name') || id || ''
+}
+
+export function findFillableField(query: string): ElementMatch | null {
+  const normalizedQuery = normalizeQuery(query)
+  if (!normalizedQuery) return null
+
+  const candidates = Array.from(document.querySelectorAll<HTMLElement>(FILLABLE_SELECTOR))
+  let best: ElementMatch | null = null
+
+  for (const element of candidates) {
+    const label = getFieldLabel(element)
+    const score = scoreMatch(label, normalizedQuery, element.tagName.toLowerCase())
+    if (score <= 0) continue
+    if (!isVisible(element)) continue
+    if (!best || score > best.score) {
+      best = { element, rect: element.getBoundingClientRect(), score }
+    }
+  }
+
+  return best
+}
+
+export function resolveFillableField(query: string): HTMLElement | null {
+  return findFillableField(query)?.element ?? null
+}
+
+function isEmptyField(element: HTMLElement): boolean {
+  if (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement) {
+    return element.value.trim() === ''
+  }
+  return (element.textContent ?? '').trim() === ''
+}
+
+export function findEmptyFillableFields(): HTMLElement[] {
+  const candidates = Array.from(document.querySelectorAll<HTMLElement>(FILLABLE_SELECTOR))
+  return candidates
+    .filter((element) => isVisible(element) && isEmptyField(element))
+    .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)
 }

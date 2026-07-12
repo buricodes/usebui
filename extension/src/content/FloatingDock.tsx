@@ -1,7 +1,8 @@
 import { AnimatePresence, motion } from 'motion/react'
-import { Mic, Sparkles } from 'lucide-react'
+import { Lock, Mic, Sparkles, Unlock } from 'lucide-react'
 
 import { useBuiConversation } from '@/hooks/useBuiConversation'
+import { useDraggableDock } from '@/hooks/useDraggableDock'
 
 import { AIOutput } from './AIOutput'
 import { UserInput } from './UserInput'
@@ -11,12 +12,18 @@ type FloatingDockProps = {
   onPointToElement: (target: string) => Promise<boolean>
   onScrollToElement: (target: string) => Promise<boolean>
   onClickElement: (target: string) => Promise<boolean>
+  onFillElement: (target: string, value: string) => Promise<boolean>
+  onAutofillFields: () => Promise<number>
+  onThinkingChange?: (thinking: boolean) => void
 }
 
 export function FloatingDock({
   onPointToElement,
   onScrollToElement,
   onClickElement,
+  onFillElement,
+  onAutofillFields,
+  onThinkingChange,
 }: FloatingDockProps) {
   const {
     messages,
@@ -25,59 +32,104 @@ export function FloatingDock({
     setQuestion,
     focusToken,
     focusGuardUntil,
+    micState,
     openInput,
     closeInput,
     handleSubmit,
-  } = useBuiConversation({ onPointToElement, onScrollToElement, onClickElement })
+    toggleVoiceInput,
+  } = useBuiConversation({
+    onPointToElement,
+    onScrollToElement,
+    onClickElement,
+    onFillElement,
+    onAutofillFields,
+    onThinkingChange,
+  })
+  const { isLocked, toggleLock, dragConstraintsRef, dragControls, handlePointerDown } =
+    useDraggableDock()
+
+  const micLabel =
+    micState === 'listening'
+      ? 'Listening…'
+      : micState === 'processing'
+        ? 'Processing…'
+        : 'Talk to Bui'
 
   return (
-    <div className="bui-dock-root">
-      {(messages.length > 0 || isInputOpen) && (
-        <div className="bui-dock-messages">
-          <AnimatePresence initial={false}>
-            {messages.map((message) => (
-              <motion.div
-                key={message.id}
-                layout
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -8 }}
-                transition={{ duration: 0.2 }}
-              >
-                {message.role === 'user' ? (
-                  <UserMessage text={message.text} />
-                ) : (
-                  <AIOutput text={message.text} />
-                )}
-              </motion.div>
-            ))}
-          </AnimatePresence>
-          {isInputOpen && (
-            <UserInput
-              value={question}
-              onChange={setQuestion}
-              onSubmit={handleSubmit}
-              onCancel={closeInput}
-              focusToken={focusToken}
-              focusGuardUntil={focusGuardUntil}
-            />
-          )}
-        </div>
-      )}
+    <>
+      <div ref={dragConstraintsRef} className="bui-drag-bounds" />
+      <motion.div
+        className={['bui-dock-root', !isLocked && 'bui-dock-root--unlocked']
+          .filter(Boolean)
+          .join(' ')}
+        drag={!isLocked}
+        dragListener={false}
+        dragControls={dragControls}
+        onPointerDown={handlePointerDown}
+        dragConstraints={dragConstraintsRef}
+        dragElastic={0}
+        dragMomentum={false}
+      >
+        {(messages.length > 0 || isInputOpen) && (
+          <div className="bui-dock-messages">
+            <AnimatePresence initial={false}>
+              {messages.map((message) => (
+                <motion.div
+                  key={message.id}
+                  layout
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -8 }}
+                  transition={{ duration: 0.2 }}
+                >
+                  {message.role === 'user' ? (
+                    <UserMessage text={message.text} />
+                  ) : (
+                    <AIOutput text={message.text} />
+                  )}
+                </motion.div>
+              ))}
+            </AnimatePresence>
+            {isInputOpen && (
+              <UserInput
+                value={question}
+                onChange={setQuestion}
+                onSubmit={handleSubmit}
+                onCancel={closeInput}
+                focusToken={focusToken}
+                focusGuardUntil={focusGuardUntil}
+              />
+            )}
+          </div>
+        )}
 
-      <div className="bui-dock-buttons">
-        <button type="button" aria-label="Talk to Bui" className="bui-dock-btn bui-dock-btn--mic">
-          <Mic size={18} />
-        </button>
-        <button
-          type="button"
-          aria-label={isInputOpen ? 'Close input' : 'Ask Bui'}
-          className="bui-dock-btn bui-dock-btn--primary"
-          onClick={() => (isInputOpen ? closeInput() : openInput())}
-        >
-          <Sparkles size={26} />
-        </button>
-      </div>
-    </div>
+        <div className="bui-dock-buttons">
+          <button
+            type="button"
+            aria-label={isLocked ? 'Unlock to move Bui' : 'Lock Bui in place'}
+            className="bui-dock-btn bui-dock-btn--lock"
+            onClick={toggleLock}
+          >
+            {isLocked ? <Lock size={14} /> : <Unlock size={14} />}
+          </button>
+          <button
+            type="button"
+            aria-label={micLabel}
+            className={`bui-dock-btn bui-dock-btn--mic bui-dock-btn--mic-${micState}`}
+            onClick={toggleVoiceInput}
+          >
+            <Mic size={18} />
+          </button>
+          <button
+            type="button"
+            aria-label={isInputOpen ? 'Close input' : 'Ask Bui'}
+            className="bui-dock-btn bui-dock-btn--primary"
+            onClick={() => (isInputOpen ? closeInput() : openInput())}
+          >
+            <Sparkles size={26} />
+          </button>
+        </div>
+      </motion.div>
+    </>
   )
 }

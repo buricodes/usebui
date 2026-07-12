@@ -37,6 +37,9 @@ highlight around it. No new tab, no copy-paste, no breaking your flow.
 
 - **A floating dock** (mic + wake button) that lives quietly in the corner of every
   page, styled as its own isolated overlay — never touches the host page's CSS.
+  A small lock icon lets you unlock and drag it anywhere on the page — the
+  cursor switches to grab, and the dock is clamped to the viewport so it can
+  reach any corner but never go off-screen. Locked by default.
 - **A custom cursor** with its own personality: a tilted, glowing triangle that
   follows your real mouse with a soft spring, fades out when you switch tabs, and
   reappears instantly when you switch back.
@@ -53,27 +56,54 @@ highlight around it. No new tab, no copy-paste, no breaking your flow.
   actually arrived, plays a little press animation, and only then clicks for real —
   with a small ripple confirming the moment it lands. Works with "it"/"that" too:
   _"point to Save changes"_ then _"click it"_.
+- **"Fill X with Y"** — types into a form field on command (_"fill email with
+  test@example.com"_, _"type hello into the search box"_, _"set username to
+  jane"_). Finds the field by its label/placeholder rather than visible text
+  (form fields don't have any), and sets the value the way real typing would —
+  through the native input setter plus a dispatched `input` event — so
+  React/Vue/etc.-controlled fields on the host page actually notice the change,
+  not just the DOM.
+- **"Autofill"** — _"fill all fields with random data"_ or _"autofill this
+  form"_ fills every empty field on the page at once, not just one. Skips
+  anything already filled in, and picks a plausible value per field — a real
+  email shape for an `email` input, a phone-shaped string for `tel`, and for
+  generic text fields, a value inferred from the field's own label ("name" →
+  a name, "message" → a sentence) rather than the same filler everywhere.
+- **Voice input** — press **Option+Space** (Mac) or **Ctrl+Shift+Space**
+  (Windows/Linux), or click the mic button, to start listening; press/click
+  again to stop (a toggle, not a hold). Speech transcribes live into the same
+  input box you'd otherwise type into — stopping submits the final transcript
+  exactly like pressing Enter would. Built behind a swappable `SpeechProvider`
+  interface ([`src/services/speech`](src/services/speech)) over today's free,
+  built-in Web Speech API, so a future paid streaming provider (Whisper,
+  Deepgram, ...) is a drop-in replacement, not a rewrite.
+  **Requires Google Chrome** — the underlying Web Speech API needs a
+  Google-issued key baked into the browser to reach its speech servers, which
+  privacy-focused Chromium forks like Brave deliberately don't ship with.
+  Everything else in Bui works the same in either browser; only voice needs
+  Chrome for now.
 - **A persistent chat** — the input stays open across turns, so it's a real
   back-and-forth, not a one-shot dialog. History scrolls with the newest 5 messages
   visible, older ones fading out as new ones arrive.
 - **Real language understanding, with a local fallback** — every message first
   goes to Gemini (see [`src/services/GeminiAi`](src/services/GeminiAi)), which
-  decides point/scroll/click/reply from natural phrasing instead of exact
-  wording. If no API key is configured, or the call fails or times out, Bui
-  falls back to the original local pattern-matcher
+  decides point/scroll/click/fill/autofill/reply from natural phrasing instead
+  of exact wording. If no API key is configured, or the call fails or times
+  out, Bui falls back to the original local pattern-matcher
   ([`src/services/BuiAi`](src/services/BuiAi)) so the assistant never just goes
   silent.
 
-Point, Scroll, and Click are the first three of a planned browser action engine
-(highlight-many, fill, ...) that Gemini orchestrates the same way today's regex
-layer did — same `BuiAction` shape either way, so the two are a drop-in swap
-for each other.
+Point, Scroll, Click, Fill, and Autofill are the browser action engine so far
+(highlight-many next) that Gemini orchestrates the same way today's regex layer
+did — same `BuiAction` shape either way, so the two are a drop-in swap for
+each other.
 
 ## Coming next
 
-- Highlight-many and fill actions — extending the same action engine
-- Voice input — the mic button is currently visual only
+- Highlight-many — extending the same action engine
 - Options page and side panel content
+- An `offscreen`-document mic capture path, so voice input only needs
+  microphone permission once (extension-wide) instead of per-website
 
 ## Getting started
 
@@ -115,7 +145,17 @@ scroll to it
 click save
 point to submit
 click it
+fill email with test@example.com
+type hello into the search box
+set username to jane
+fill all fields with random data
+autofill this form
 ```
+
+Or skip typing entirely — press **Option+Space** (Mac) / **Ctrl+Shift+Space** (Windows/Linux)
+anywhere on the page (or click the mic button), say any of the above out loud, then press/click
+again to stop. First use on a given site will prompt for microphone permission (per-site, a
+known limitation — see below).
 
 ## Stack
 
@@ -155,6 +195,8 @@ src/
     BuiAi/        local pattern-matching brain (resolveLocalAction), the
                   fallback used when Gemini isn't configured or fails
     resolveBuiAction.ts   entry point: tries GeminiAi, falls back to BuiAi
+    speech/       SpeechProvider interface + createSpeechProvider() factory —
+                  the swap point for a future Whisper/Deepgram/etc. provider
   stores/         app state (e.g. Zustand stores, to be added later)
   styles/         global CSS, Tailwind entry point
   types/          shared TypeScript types, grouped into one folder per domain

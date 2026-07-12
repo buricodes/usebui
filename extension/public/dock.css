@@ -134,6 +134,12 @@
   }
 }
 
+.bui-drag-bounds {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+
 .bui-dock-root {
   position: fixed;
   bottom: 24px;
@@ -144,6 +150,18 @@
   align-items: flex-end;
   gap: 10px;
   font-family: system-ui, sans-serif;
+}
+
+.bui-dock-root--unlocked {
+  cursor: grab;
+  padding: 8px;
+  border-radius: 16px;
+  outline: 2px dashed var(--bui-outline-variant);
+  outline-offset: -2px;
+}
+
+.bui-dock-root--unlocked:active {
+  cursor: grabbing;
 }
 
 .bui-dock-messages {
@@ -225,6 +243,28 @@
   outline-offset: 2px;
 }
 
+.bui-dock-btn--lock {
+  width: 28px;
+  height: 28px;
+  background: var(--bui-surface-lowest);
+  color: var(--bui-on-surface-variant);
+  border: 1px solid var(--bui-outline-variant);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity 0.15s ease,
+    transform 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.bui-dock-root:hover .bui-dock-btn--lock,
+.bui-dock-btn--lock:focus-visible,
+.bui-dock-root--unlocked .bui-dock-btn--lock {
+  opacity: 1;
+  pointer-events: auto;
+}
+
 .bui-dock-btn--mic {
   width: 40px;
   height: 40px;
@@ -232,6 +272,51 @@
   color: var(--bui-on-surface-variant);
   border: 1px solid var(--bui-outline-variant);
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.14);
+}
+
+.bui-dock-btn--mic-listening {
+  color: var(--bui-on-primary);
+  background: var(--bui-primary);
+  border-color: var(--bui-primary);
+  animation: bui-mic-listening-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes bui-mic-listening-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 var(--bui-highlight-shadow-rest);
+  }
+  50% {
+    box-shadow: 0 0 0 10px var(--bui-highlight-shadow-peak);
+  }
+}
+
+.bui-dock-btn--mic-processing {
+  color: var(--bui-primary);
+  border-color: var(--bui-primary);
+  animation: bui-mic-processing-pulse 0.9s ease-in-out infinite;
+}
+
+@keyframes bui-mic-processing-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.5;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bui-dock-btn--mic-listening {
+    animation: none;
+    box-shadow: 0 0 0 6px var(--bui-highlight-shadow-rest);
+  }
+
+  .bui-dock-btn--mic-processing {
+    animation: none;
+    opacity: 0.7;
+  }
 }
 
 .bui-dock-btn--primary {

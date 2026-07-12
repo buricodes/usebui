@@ -2,7 +2,13 @@ import { useRef, useState } from 'react'
 
 import { CURSOR_GLIDE_DURATION_MS, wait } from '@/lib/timing'
 import { isPronounTarget } from '@/services/buiAi/targetReference'
-import { resolveElementByText } from '@/services/elementFinder'
+import { fillElementValue } from '@/services/elementFiller'
+import {
+  findEmptyFillableFields,
+  resolveElementByText,
+  resolveFillableField,
+} from '@/services/elementFinder'
+import { generateRandomFieldValue } from '@/services/randomFieldValue'
 
 const SCROLL_SETTLE_DELAY = 450
 const HIGHLIGHT_DURATION = 2000
@@ -23,11 +29,22 @@ export function useElementActions(moveTo: (x: number, y: number) => void) {
   const latestRequest = useRef(0)
   const lastElement = useRef<HTMLElement | null>(null)
 
-  function resolveElement(target: string): HTMLElement | null {
+  function resolveWithPronoun(
+    target: string,
+    findByQuery: (query: string) => HTMLElement | null,
+  ): HTMLElement | null {
     const normalized = target.trim().toLowerCase()
     if (isPronounTarget(normalized)) return lastElement.current
 
-    return resolveElementByText(target)
+    return findByQuery(target)
+  }
+
+  function resolveElement(target: string): HTMLElement | null {
+    return resolveWithPronoun(target, resolveElementByText)
+  }
+
+  function resolveFillTarget(target: string): HTMLElement | null {
+    return resolveWithPronoun(target, resolveFillableField)
   }
 
   function flashHighlight(rect: DOMRect, requestId: number) {
@@ -42,12 +59,10 @@ export function useElementActions(moveTo: (x: number, y: number) => void) {
     window.setTimeout(() => setRipple(null), RIPPLE_DURATION)
   }
 
-  async function locateAndSettle(target: string): Promise<LocateResult> {
-    const requestId = ++latestRequest.current
-
-    const element = resolveElement(target)
-    if (!element) return { status: 'not-found' }
-
+  async function settleOnElement(
+    element: HTMLElement,
+    requestId: number,
+  ): Promise<{ status: 'settled'; rect: DOMRect } | { status: 'stale' } | { status: 'not-found' }> {
     element.scrollIntoView({ behavior: 'smooth', block: 'center' })
     await wait(SCROLL_SETTLE_DELAY)
 
@@ -56,8 +71,23 @@ export function useElementActions(moveTo: (x: number, y: number) => void) {
     const rect = element.getBoundingClientRect()
     if (rect.width === 0 || rect.height === 0) return { status: 'not-found' }
 
+    return { status: 'settled', rect }
+  }
+
+  async function locateAndSettle(
+    target: string,
+    resolve: (target: string) => HTMLElement | null = resolveElement,
+  ): Promise<LocateResult> {
+    const requestId = ++latestRequest.current
+
+    const element = resolve(target)
+    if (!element) return { status: 'not-found' }
+
+    const settled = await settleOnElement(element, requestId)
+    if (settled.status !== 'settled') return settled
+
     lastElement.current = element
-    return { status: 'found', requestId, element, rect }
+    return { status: 'found', requestId, element, rect: settled.rect }
   }
 
   function revealLocated(located: Extract<LocateResult, { status: 'found' }>) {
@@ -117,5 +147,61 @@ export function useElementActions(moveTo: (x: number, y: number) => void) {
     return true
   }
 
-  return { highlightRect, ripple, cursorPressed, pointToElement, scrollToElement, clickElement }
+  async function fillElement(target: string, value: string): Promise<boolean> {
+    const located = await locateAndSettle(target, resolveFillTarget)
+    if (located.status === 'not-found') return false
+    if (located.status === 'stale') return true
+
+    revealLocated(located)
+    await wait(CURSOR_GLIDE_DURATION_MS)
+    if (latestRequest.current !== located.requestId) return true
+
+    located.element.focus()
+    fillElementValue(located.element, value)
+    triggerRipple({
+      x: located.rect.left + located.rect.width / 2,
+      y: located.rect.top + located.rect.height / 2,
+    })
+    return true
+  }
+
+  async function autofillFields(): Promise<number> {
+    const requestId = ++latestRequest.current
+    const fields = findEmptyFillableFields()
+    let filledCount = 0
+
+    for (const element of fields) {
+      if (latestRequest.current !== requestId) break
+
+      const settled = await settleOnElement(element, requestId)
+      if (settled.status === 'stale') break
+      if (settled.status === 'not-found') continue
+
+      moveTo(settled.rect.left + settled.rect.width / 2, settled.rect.top + settled.rect.height / 2)
+      flashHighlight(settled.rect, requestId)
+      await wait(CURSOR_GLIDE_DURATION_MS)
+      if (latestRequest.current !== requestId) break
+
+      element.focus()
+      fillElementValue(element, generateRandomFieldValue(element))
+      triggerRipple({
+        x: settled.rect.left + settled.rect.width / 2,
+        y: settled.rect.top + settled.rect.height / 2,
+      })
+      filledCount += 1
+    }
+
+    return filledCount
+  }
+
+  return {
+    highlightRect,
+    ripple,
+    cursorPressed,
+    pointToElement,
+    scrollToElement,
+    clickElement,
+    fillElement,
+    autofillFields,
+  }
 }

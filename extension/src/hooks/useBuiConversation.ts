@@ -1,28 +1,44 @@
 import { useState } from 'react'
 
 import { useChatMessages } from '@/hooks/useChatMessages'
+import { useSpeechInput } from '@/hooks/useSpeechInput'
+import { useVoiceShortcut } from '@/hooks/useVoiceShortcut'
+import { wait } from '@/lib/timing'
 import { resolveBuiAction } from '@/services/resolveBuiAction'
+import type { SpeechErrorReason } from '@/services/speech'
 
 const MAX_VISIBLE_MESSAGES = 5
 const FOCUS_GUARD_DURATION_MS = 1000
+const MIN_THINKING_DURATION_MS = 2000
+
+export type MicState = 'idle' | 'listening' | 'processing'
 
 type LocateFn = (target: string) => Promise<boolean>
+type FillFn = (target: string, value: string) => Promise<boolean>
+type AutofillFn = () => Promise<number>
 
 type BuiConversationHandlers = {
   onPointToElement: LocateFn
   onScrollToElement: LocateFn
   onClickElement: LocateFn
+  onFillElement: FillFn
+  onAutofillFields: AutofillFn
+  onThinkingChange?: (thinking: boolean) => void
 }
 
 export function useBuiConversation({
   onPointToElement,
   onScrollToElement,
   onClickElement,
+  onFillElement,
+  onAutofillFields,
+  onThinkingChange,
 }: BuiConversationHandlers) {
   const [isInputOpen, setIsInputOpen] = useState(false)
   const [question, setQuestion] = useState('')
   const [focusToken, setFocusToken] = useState(0)
   const [focusGuardUntil, setFocusGuardUntil] = useState(0)
+  const [isResolving, setIsResolving] = useState(false)
   const { messages, createMessage, appendMessages, resetMessages } =
     useChatMessages(MAX_VISIBLE_MESSAGES)
 
@@ -31,18 +47,38 @@ export function useBuiConversation({
     setFocusGuardUntil(Date.now() + FOCUS_GUARD_DURATION_MS)
   }
 
-  function runLocateAction(target: string, locate: LocateFn, foundMessage: string) {
-    locate(target)
-      .then((found) => {
-        appendMessages(
-          createMessage('ai', found ? foundMessage : `I couldn't find "${target}" on this page.`),
-        )
+  function runAction<T>(perform: () => Promise<T>, formatMessage: (result: T) => string) {
+    perform()
+      .then((result) => {
+        appendMessages(createMessage('ai', formatMessage(result)))
         refocusInput()
       })
       .catch(() => {
         appendMessages(createMessage('ai', 'Something went wrong trying to do that.'))
         refocusInput()
       })
+  }
+
+  function foundMessage(target: string, successMessage: string) {
+    return (found: boolean) =>
+      found ? successMessage : `I couldn't find "${target}" on this page.`
+  }
+
+  function describeSpeechError(reason: SpeechErrorReason): string | null {
+    switch (reason) {
+      case 'permission-denied':
+        return "I need microphone access — check this site's permissions and try again."
+      case 'no-speech':
+        return "I didn't catch that — try again."
+      case 'network':
+        return 'Having trouble reaching the speech service — try again.'
+      case 'unavailable':
+        return "I couldn't find a microphone."
+      case 'aborted':
+        return null
+      default:
+        return 'Something went wrong trying to listen.'
+    }
   }
 
   function openInput() {
@@ -58,17 +94,36 @@ export function useBuiConversation({
 
   async function handleSubmit(value: string) {
     const userMessage = createMessage('user', value)
-    const action = await resolveBuiAction(value)
+
+    onThinkingChange?.(true)
+    setIsResolving(true)
+    const [action] = await Promise.all([resolveBuiAction(value), wait(MIN_THINKING_DURATION_MS)])
+    onThinkingChange?.(false)
+    setIsResolving(false)
 
     if (action.type === 'point') {
       appendMessages(userMessage)
-      runLocateAction(action.target, onPointToElement, 'Found it.')
+      runAction(() => onPointToElement(action.target), foundMessage(action.target, 'Found it.'))
     } else if (action.type === 'scroll') {
       appendMessages(userMessage)
-      runLocateAction(action.target, onScrollToElement, 'Scrolled there.')
+      runAction(
+        () => onScrollToElement(action.target),
+        foundMessage(action.target, 'Scrolled there.'),
+      )
     } else if (action.type === 'click') {
       appendMessages(userMessage)
-      runLocateAction(action.target, onClickElement, 'Clicked it.')
+      runAction(() => onClickElement(action.target), foundMessage(action.target, 'Clicked it.'))
+    } else if (action.type === 'fill') {
+      appendMessages(userMessage)
+      runAction(
+        () => onFillElement(action.target, action.value),
+        foundMessage(action.target, 'Done.'),
+      )
+    } else if (action.type === 'autofill') {
+      appendMessages(userMessage)
+      runAction(onAutofillFields, (count) =>
+        count > 0 ? `Filled ${count} field${count === 1 ? '' : 's'}.` : 'Nothing empty to fill.',
+      )
     } else {
       appendMessages(userMessage, createMessage('ai', action.text))
       refocusInput()
@@ -77,6 +132,36 @@ export function useBuiConversation({
     setQuestion('')
   }
 
+  const speech = useSpeechInput({
+    onTranscript: (transcript, isFinal) => {
+      setQuestion(transcript)
+      if (isFinal && transcript.trim()) {
+        handleSubmit(transcript.trim())
+        speech.stop()
+      }
+    },
+    onError: (reason) => {
+      setQuestion('')
+      const message = describeSpeechError(reason)
+      if (message) appendMessages(createMessage('ai', message))
+      refocusInput()
+    },
+  })
+
+  function toggleVoiceInput() {
+    if (speech.state === 'listening') {
+      speech.stop()
+      return
+    }
+    if (!isInputOpen) openInput()
+    speech.start()
+  }
+
+  useVoiceShortcut({ onTrigger: toggleVoiceInput })
+
+  const micState: MicState =
+    speech.state === 'listening' ? 'listening' : isResolving ? 'processing' : 'idle'
+
   return {
     messages,
     isInputOpen,
@@ -84,8 +169,10 @@ export function useBuiConversation({
     setQuestion,
     focusToken,
     focusGuardUntil,
+    micState,
     openInput,
     closeInput,
     handleSubmit,
+    toggleVoiceInput,
   }
 }

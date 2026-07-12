@@ -9,17 +9,25 @@ Classify it into exactly one of:
 - "point": the user wants to be shown where something is on the page
 - "scroll": the user wants the page scrolled to something
 - "click": the user wants something clicked or activated
+- "fill": the user wants a specific form field filled in with a specific value
+- "autofill": the user wants every empty field on the page filled with
+  placeholder/random data, with no specific field or value named (e.g. "fill
+  all fields with random data", "autofill this form")
 - "reply": anything else — greetings, questions, general chat
 
 For "point"/"scroll"/"click", set "target" to a short phrase matching the visible
 text of the element (e.g. "Sign Out", "pricing"), never a CSS selector or guess
-at markup. For "reply", set "text" to your actual conversational answer.`
+at markup. For "fill", set "target" to a short phrase describing the field (its
+label or placeholder, e.g. "email", "search box") and "value" to the exact text
+to type into it. "autofill" takes no target or value. For "reply", set "text" to
+your actual conversational answer.`
 
 const RESPONSE_SCHEMA = {
   type: 'object',
   properties: {
-    type: { type: 'string', enum: ['point', 'scroll', 'click', 'reply'] },
+    type: { type: 'string', enum: ['point', 'scroll', 'click', 'fill', 'autofill', 'reply'] },
     target: { type: 'string' },
+    value: { type: 'string' },
     text: { type: 'string' },
   },
   required: ['type'],
@@ -27,11 +35,15 @@ const RESPONSE_SCHEMA = {
 
 function parseAction(parsed: unknown): BuiAction | null {
   if (typeof parsed !== 'object' || parsed === null) return null
-  const { type, target, text } = parsed as Record<string, unknown>
+  const { type, target, value, text } = parsed as Record<string, unknown>
 
   if ((type === 'point' || type === 'scroll' || type === 'click') && typeof target === 'string') {
     return { type, target }
   }
+  if (type === 'fill' && typeof target === 'string' && typeof value === 'string') {
+    return { type: 'fill', target, value }
+  }
+  if (type === 'autofill') return { type: 'autofill' }
   if (type === 'reply' && typeof text === 'string') return { type: 'reply', text }
   return null
 }
