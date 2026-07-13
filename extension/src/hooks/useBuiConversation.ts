@@ -6,6 +6,8 @@ import { useVoiceShortcut } from '@/hooks/useVoiceShortcut'
 import { wait } from '@/lib/timing'
 import { resolveBuiAction } from '@/services/resolveBuiAction'
 import type { SpeechErrorReason } from '@/services/speech'
+import { BUI_OPEN_URL_MESSAGE } from '@/services/tabs/protocol'
+import { normalizeSearchInput } from '@/services/tabs/searchQuery'
 
 const MAX_VISIBLE_MESSAGES = 5
 const FOCUS_GUARD_DURATION_MS = 1000
@@ -62,6 +64,11 @@ export function useBuiConversation({
   function foundMessage(target: string, successMessage: string) {
     return (found: boolean) =>
       found ? successMessage : `I couldn't find "${target}" on this page.`
+  }
+
+  function openSearch(query: string): Promise<boolean> {
+    chrome.runtime.sendMessage({ type: BUI_OPEN_URL_MESSAGE, url: normalizeSearchInput(query) })
+    return Promise.resolve(true)
   }
 
   function describeSpeechError(reason: SpeechErrorReason): string | null {
@@ -123,6 +130,12 @@ export function useBuiConversation({
       appendMessages(userMessage)
       runAction(onAutofillFields, (count) =>
         count > 0 ? `Filled ${count} field${count === 1 ? '' : 's'}.` : 'Nothing empty to fill.',
+      )
+    } else if (action.type === 'search') {
+      appendMessages(userMessage)
+      runAction(
+        () => openSearch(action.query),
+        () => 'Opened that in a new tab.',
       )
     } else {
       appendMessages(userMessage, createMessage('ai', action.text))

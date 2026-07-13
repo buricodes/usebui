@@ -1,5 +1,5 @@
 type HighlightProps = {
-  rect: DOMRect
+  rect: { left: number; top: number; width: number; height: number }
 }
 
 export function Highlight({ rect }: HighlightProps) {

@@ -1,8 +1,9 @@
 import { AnimatePresence, motion } from 'motion/react'
-import { Lock, Mic, Sparkles, Unlock } from 'lucide-react'
+import { Lock, Mic, Moon, Sparkles, Sun, Unlock } from 'lucide-react'
 
 import { useBuiConversation } from '@/hooks/useBuiConversation'
 import { useDraggableDock } from '@/hooks/useDraggableDock'
+import { useTheme } from '@/hooks/useTheme'
 
 import { AIOutput } from './AIOutput'
 import { UserInput } from './UserInput'
@@ -47,6 +48,7 @@ export function FloatingDock({
   })
   const { isLocked, toggleLock, dragConstraintsRef, dragControls, handlePointerDown } =
     useDraggableDock()
+  const { theme, toggleTheme } = useTheme()
 
   const micLabel =
     micState === 'listening'
@@ -111,6 +113,14 @@ export function FloatingDock({
             onClick={toggleLock}
           >
             {isLocked ? <Lock size={14} /> : <Unlock size={14} />}
+          </button>
+          <button
+            type="button"
+            aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+            className="bui-dock-btn bui-dock-btn--theme"
+            onClick={toggleTheme}
+          >
+            {theme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
           </button>
           <button
             type="button"

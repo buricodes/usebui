@@ -27,6 +27,28 @@
   }
 }
 
+:host([data-theme='dark']) {
+  --bui-primary: #ff9061;
+  --bui-on-primary: #4d1c00;
+  --bui-surface-lowest: #140d08;
+  --bui-on-surface: #f2e3d8;
+  --bui-on-surface-variant: #d6c1b2;
+  --bui-outline-variant: #4f3d30;
+  --bui-ink: #140d08;
+  --bui-ink-on: #ffe7d6;
+}
+
+:host([data-theme='light']) {
+  --bui-primary: #cf5a22;
+  --bui-on-primary: #ffffff;
+  --bui-surface-lowest: #ffffff;
+  --bui-on-surface: #2a1a12;
+  --bui-on-surface-variant: #6e594b;
+  --bui-outline-variant: #ecdccf;
+  --bui-ink: #2c1a10;
+  --bui-ink-on: #ffe7d6;
+}
+
 .bui-cursor {
   position: fixed;
   top: 0;
@@ -134,10 +156,285 @@
   }
 }
 
+.bui-marquee-box {
+  position: fixed;
+  z-index: var(--bui-z-top);
+  pointer-events: none;
+  box-sizing: border-box;
+  border: 1px solid var(--bui-primary);
+  background: color-mix(in srgb, var(--bui-primary) 12%, transparent);
+  border-radius: 2px;
+}
+
 .bui-drag-bounds {
   position: fixed;
   inset: 0;
   pointer-events: none;
+}
+
+.bui-dialog-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: var(--bui-z-top);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(20, 13, 8, 0.32);
+}
+
+.bui-dialog {
+  width: 100%;
+  max-width: 392px;
+  margin: 0 16px;
+  background: var(--bui-surface-lowest);
+  border-radius: 22px;
+  box-shadow:
+    0 24px 60px rgba(30, 25, 20, 0.18),
+    0 2px 8px rgba(30, 25, 20, 0.06);
+  overflow: hidden;
+  font-family: system-ui, sans-serif;
+  animation: bui-dialog-in 0.3s cubic-bezier(0.2, 0, 0, 1) both;
+}
+
+@keyframes bui-dialog-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bui-dialog {
+    animation: none;
+  }
+}
+
+.bui-dialog-header {
+  padding: 26px 24px 22px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.bui-dialog-icon {
+  position: relative;
+  width: 60px;
+  height: 60px;
+  border-radius: 17px;
+  background: linear-gradient(155deg, #ffab7d, var(--bui-primary) 82%);
+  box-shadow: 0 6px 16px color-mix(in srgb, var(--bui-primary) 34%, transparent);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.bui-dialog-icon img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.bui-dialog-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.bui-dialog-eyebrow {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  color: var(--bui-primary);
+}
+
+.bui-dialog-title {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.5px;
+  line-height: 1.1;
+  color: var(--bui-on-surface);
+}
+
+.bui-dialog-subtitle {
+  font-size: 13.5px;
+  color: var(--bui-on-surface-variant);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bui-dialog-body {
+  padding: 20px 22px 8px;
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+
+.bui-dialog-body-icon {
+  color: var(--bui-primary);
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.bui-dialog-body-text {
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.55;
+  color: var(--bui-on-surface-variant);
+}
+
+.bui-dialog-options {
+  padding: 8px 14px 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.bui-opt {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 11px 12px;
+  border-radius: 14px;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+}
+
+.bui-opt--active {
+  background: color-mix(in srgb, var(--bui-primary) 12%, var(--bui-surface-lowest));
+}
+
+.bui-opt-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--bui-outline-variant);
+  color: var(--bui-on-surface-variant);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.bui-opt--active .bui-opt-icon {
+  background: var(--bui-primary);
+  color: var(--bui-on-primary);
+}
+
+.bui-opt-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.bui-opt-title {
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--bui-on-surface);
+}
+
+.bui-opt-desc {
+  font-size: 12.5px;
+  color: var(--bui-on-surface-variant);
+}
+
+.bui-radio {
+  width: 20px;
+  height: 20px;
+  border-radius: 9999px;
+  border: 2px solid var(--bui-outline-variant);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.bui-opt--active .bui-radio {
+  border-color: var(--bui-primary);
+}
+
+.bui-radio-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 9999px;
+  background: var(--bui-primary);
+  opacity: 0;
+  transform: scale(0.5);
+  transition:
+    opacity 0.15s ease,
+    transform 0.15s ease;
+}
+
+.bui-opt--active .bui-radio-dot {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.bui-dialog-input {
+  margin: 6px 0 4px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--bui-outline-variant);
+  background: var(--bui-surface-lowest);
+  color: var(--bui-on-surface);
+  font: inherit;
+  font-size: 13.5px;
+  outline: none;
+}
+
+.bui-dialog-input::placeholder {
+  color: var(--bui-on-surface-variant);
+}
+
+.bui-dialog-input:focus-visible {
+  outline: 2px solid var(--bui-primary);
+  outline-offset: 1px;
+}
+
+.bui-dialog-actions {
+  padding: 12px 18px 20px;
+  display: flex;
+  gap: 10px;
+}
+
+.bui-actbtn {
+  flex: 1;
+  padding: 11px;
+  border-radius: 12px;
+  border: none;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.bui-actbtn--neutral {
+  background: var(--bui-outline-variant);
+  color: var(--bui-on-surface);
+}
+
+.bui-actbtn--primary {
+  background: var(--bui-primary);
+  color: var(--bui-on-primary);
+}
+
+.bui-selection-toast {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: var(--bui-z-top);
+  pointer-events: none;
+  animation: bui-dialog-in 0.3s cubic-bezier(0.2, 0, 0, 1) both;
 }
 
 .bui-dock-root {
@@ -263,6 +560,15 @@
 .bui-dock-root--unlocked .bui-dock-btn--lock {
   opacity: 1;
   pointer-events: auto;
+}
+
+.bui-dock-btn--theme {
+  width: 28px;
+  height: 28px;
+  background: var(--bui-surface-lowest);
+  color: var(--bui-on-surface-variant);
+  border: 1px solid var(--bui-outline-variant);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
 }
 
 .bui-dock-btn--mic {

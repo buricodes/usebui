@@ -82,6 +82,15 @@ highlight around it. No new tab, no copy-paste, no breaking your flow.
   privacy-focused Chromium forks like Brave deliberately don't ship with.
   Everything else in Bui works the same in either browser; only voice needs
   Chrome for now.
+- **"Search X"** — _"search for react hooks"_, _"google the weather"_, _"look
+  up cat pictures"_ opens a web search in a new tab; a domain-shaped query
+  (_"google google.com"_) navigates straight there instead. Resolved from
+  chat like every other action — no separate search UI.
+- **Marquee selection** — no setup needed: just hold the mouse down and drag
+  anywhere on the page to draw a selection box, same as a desktop file
+  manager, and everything it touches gets outlined. Visual only for now —
+  acting on a selection (highlight all, click all, ...) is the natural next
+  step.
 - **A persistent chat** — the input stays open across turns, so it's a real
   back-and-forth, not a one-shot dialog. History scrolls with the newest 5 messages
   visible, older ones fading out as new ones arrive.
@@ -93,14 +102,15 @@ highlight around it. No new tab, no copy-paste, no breaking your flow.
   ([`src/services/BuiAi`](src/services/BuiAi)) so the assistant never just goes
   silent.
 
-Point, Scroll, Click, Fill, and Autofill are the browser action engine so far
-(highlight-many next) that Gemini orchestrates the same way today's regex layer
-did — same `BuiAction` shape either way, so the two are a drop-in swap for
-each other.
+Point, Scroll, Click, Fill, Autofill, and Search are the browser action engine
+so far (highlight-many next) that Gemini orchestrates the same way today's
+regex layer did — same `BuiAction` shape either way, so the two are a drop-in
+swap for each other.
 
 ## Coming next
 
 - Highlight-many — extending the same action engine
+- Batch actions on a marquee selection (highlight all / click all / ...)
 - Options page and side panel content
 - An `offscreen`-document mic capture path, so voice input only needs
   microphone permission once (extension-wide) instead of per-website
@@ -150,6 +160,8 @@ type hello into the search box
 set username to jane
 fill all fields with random data
 autofill this form
+search for react hooks
+google google.com
 ```
 
 Or skip typing entirely — press **Option+Space** (Mac) / **Ctrl+Shift+Space** (Windows/Linux)
@@ -197,6 +209,8 @@ src/
     resolveBuiAction.ts   entry point: tries GeminiAi, falls back to BuiAi
     speech/       SpeechProvider interface + createSpeechProvider() factory —
                   the swap point for a future Whisper/Deepgram/etc. provider
+    tabs/         chrome.tabs message protocol used by the search action (a
+                  content script can't call chrome.tabs.create directly)
   stores/         app state (e.g. Zustand stores, to be added later)
   styles/         global CSS, Tailwind entry point
   types/          shared TypeScript types, grouped into one folder per domain

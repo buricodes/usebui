@@ -40,7 +40,7 @@ export default defineManifest({
   host_permissions: ['https://generativelanguage.googleapis.com/*'],
   web_accessible_resources: [
     {
-      resources: ['dock.css'],
+      resources: ['dock.css', 'selection-lookup.gif'],
       matches: ['<all_urls>'],
     },
   ],
