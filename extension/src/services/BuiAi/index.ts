@@ -1,5 +1,6 @@
+import { OFFLINE_REPLY } from '@/const/ai'
+
 import { isAutofillCommand } from './autofillCommand'
-import { getBuiResponse } from './buiResponder'
 import { parseClickCommand } from './clickCommand'
 import { parseFillCommand } from './fillCommand'
 import { parsePointCommand } from './pointCommand'
@@ -33,5 +34,5 @@ export async function resolveLocalAction(message: string): Promise<BuiAction> {
   const pointTarget = parsePointCommand(message)
   if (pointTarget) return { type: 'point', target: pointTarget }
 
-  return { type: 'reply', text: getBuiResponse(message) }
+  return { type: 'reply', text: OFFLINE_REPLY }
 }

@@ -1,6 +1,4 @@
-import { stripTrailingPunctuation } from '@/lib/utils'
-
-import { stripBuiPrefix } from './buiPrefix'
+import { matchFirstCapture } from './commandMatcher'
 
 const CLICK_PATTERNS = [
   /^click(?:\s+on)?\s+(?:the\s+)?(.+)$/i,
@@ -9,12 +7,5 @@ const CLICK_PATTERNS = [
 ]
 
 export function parseClickCommand(message: string): string | null {
-  const withoutPrefix = stripBuiPrefix(message)
-
-  for (const pattern of CLICK_PATTERNS) {
-    const target = withoutPrefix.match(pattern)?.[1]
-    if (target) return stripTrailingPunctuation(target)
-  }
-
-  return null
+  return matchFirstCapture(message, CLICK_PATTERNS)
 }

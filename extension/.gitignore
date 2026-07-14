@@ -28,3 +28,5 @@ approach.md
 
 # local Claude Code session state
 .claude/
+
+/docs/*

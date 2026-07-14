@@ -21,9 +21,6 @@ export default defineManifest({
       128: 'icons/icon-128.png',
     },
   },
-  side_panel: {
-    default_path: 'src/sidepanel/index.html',
-  },
   options_page: 'src/options/index.html',
   background: {
     service_worker: 'src/background/index.ts',
@@ -36,8 +33,8 @@ export default defineManifest({
       run_at: 'document_idle',
     },
   ],
-  permissions: ['storage', 'tabs', 'activeTab', 'scripting', 'sidePanel'],
-  host_permissions: ['https://generativelanguage.googleapis.com/*'],
+  permissions: ['storage', 'tabs', 'activeTab'],
+  host_permissions: ['http://localhost:11434/*'],
   web_accessible_resources: [
     {
       resources: ['dock.css', 'selection-lookup.gif'],

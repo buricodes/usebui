@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState } from 'react'
 
+import { DOCK_HOST_ID } from '@/const/dom'
+
 const STORAGE_KEY = 'bui-theme'
-const HOST_ID = 'bui-dock-host'
 
 export type Theme = 'light' | 'dark'
 
 function applyTheme(theme: Theme) {
-  document.getElementById(HOST_ID)?.setAttribute('data-theme', theme)
+  document.getElementById(DOCK_HOST_ID)?.setAttribute('data-theme', theme)
 }
 
 function systemTheme(): Theme {

@@ -1,6 +1,10 @@
-import { requestGeminiAction } from '@/services/geminiAi/geminiRequest'
-import { BUI_RESOLVE_MESSAGE } from '@/services/geminiAi/protocol'
-import type { ResolveActionRequest } from '@/services/geminiAi/protocol'
+import {
+  BUI_CHAT_MESSAGE,
+  BUI_CORRECT_MESSAGE,
+  resolveAiAction,
+  resolveAiCorrection,
+} from '@/services/aiProviders'
+import type { ChatMessageRequest, CorrectMessageRequest } from '@/services/aiProviders'
 import { BUI_OPEN_URL_MESSAGE } from '@/services/tabs/protocol'
 import type { OpenUrlRequest } from '@/services/tabs/protocol'
 
@@ -8,16 +12,15 @@ chrome.runtime.onInstalled.addListener(() => {
   console.log('Bui background service worker started.')
 })
 
-chrome.runtime.onMessage.addListener((message: ResolveActionRequest, _sender, sendResponse) => {
-  if (message?.type !== BUI_RESOLVE_MESSAGE) return undefined
+chrome.runtime.onMessage.addListener((message: ChatMessageRequest, _sender, sendResponse) => {
+  if (message?.type !== BUI_CHAT_MESSAGE) return undefined
+  resolveAiAction(message.text).then(sendResponse)
+  return true
+})
 
-  const apiKey = import.meta.env.VITE_GEMINI_API_KEY
-  if (!apiKey) {
-    sendResponse(null)
-    return undefined
-  }
-
-  requestGeminiAction(message.text, apiKey).then(sendResponse)
+chrome.runtime.onMessage.addListener((message: CorrectMessageRequest, _sender, sendResponse) => {
+  if (message?.type !== BUI_CORRECT_MESSAGE) return undefined
+  resolveAiCorrection(message.text).then(sendResponse)
   return true
 })
 

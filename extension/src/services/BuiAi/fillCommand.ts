@@ -1,6 +1,6 @@
 import { stripTrailingPunctuation } from '@/lib/utils'
 
-import { stripBuiPrefix } from './buiPrefix'
+import { matchTwoCaptures } from './commandMatcher'
 
 export type FillMatch = { target: string; value: string }
 
@@ -15,28 +15,15 @@ const VALUE_FIRST_PATTERNS = [
   /^put\s+(.+?)\s+(?:in|into)\s+(?:the\s+)?(.+)$/i,
 ]
 
+function toFillMatch(target: string, value: string): FillMatch {
+  return { target: stripTrailingPunctuation(target), value: stripTrailingPunctuation(value) }
+}
+
 export function parseFillCommand(message: string): FillMatch | null {
-  const withoutPrefix = stripBuiPrefix(message)
-
-  for (const pattern of TARGET_FIRST_PATTERNS) {
-    const match = withoutPrefix.match(pattern)
-    if (match?.[1] && match[2]) {
-      return {
-        target: stripTrailingPunctuation(match[1]),
-        value: stripTrailingPunctuation(match[2]),
-      }
-    }
-  }
-
-  for (const pattern of VALUE_FIRST_PATTERNS) {
-    const match = withoutPrefix.match(pattern)
-    if (match?.[1] && match[2]) {
-      return {
-        target: stripTrailingPunctuation(match[2]),
-        value: stripTrailingPunctuation(match[1]),
-      }
-    }
-  }
-
-  return null
+  return (
+    matchTwoCaptures(message, TARGET_FIRST_PATTERNS, (target, value) =>
+      toFillMatch(target, value),
+    ) ??
+    matchTwoCaptures(message, VALUE_FIRST_PATTERNS, (value, target) => toFillMatch(target, value))
+  )
 }
