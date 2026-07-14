@@ -1,6 +1,4 @@
-import { stripTrailingPunctuation } from '@/lib/utils'
-
-import { stripBuiPrefix } from './buiPrefix'
+import { matchFirstCapture } from './commandMatcher'
 
 const SEARCH_PATTERNS = [
   /^search(?:\s+the\s+web)?\s+for\s+(.+)$/i,
@@ -10,12 +8,5 @@ const SEARCH_PATTERNS = [
 ]
 
 export function parseSearchCommand(message: string): string | null {
-  const withoutPrefix = stripBuiPrefix(message)
-
-  for (const pattern of SEARCH_PATTERNS) {
-    const query = withoutPrefix.match(pattern)?.[1]
-    if (query) return stripTrailingPunctuation(query)
-  }
-
-  return null
+  return matchFirstCapture(message, SEARCH_PATTERNS)
 }

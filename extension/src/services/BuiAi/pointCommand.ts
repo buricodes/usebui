@@ -1,6 +1,4 @@
-import { stripTrailingPunctuation } from '@/lib/utils'
-
-import { stripBuiPrefix } from './buiPrefix'
+import { matchFirstCapture } from './commandMatcher'
 
 const POINT_PATTERNS = [
   /^point(?:\s+(?:me\s+)?to)?\s+(.+)$/i,
@@ -16,12 +14,5 @@ const POINT_PATTERNS = [
 ]
 
 export function parsePointCommand(message: string): string | null {
-  const withoutPrefix = stripBuiPrefix(message)
-
-  for (const pattern of POINT_PATTERNS) {
-    const target = withoutPrefix.match(pattern)?.[1]
-    if (target) return stripTrailingPunctuation(target)
-  }
-
-  return null
+  return matchFirstCapture(message, POINT_PATTERNS)
 }

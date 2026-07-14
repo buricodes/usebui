@@ -1,9 +1,6 @@
-import type { BuiAction } from '../buiAi'
+import type { BuiAction } from '@/services/buiAi'
 
-const GEMINI_MODEL = 'gemini-2.5-flash'
-const GEMINI_ENDPOINT = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`
-
-const SYSTEM_INSTRUCTION = `You are Bui, an AI assistant embedded directly on a web page.
+export const ACTION_SYSTEM_INSTRUCTION = `You are Bui, an AI assistant embedded directly on a web page.
 The user's message is either a command about the page, or ordinary conversation.
 Classify it into exactly one of:
 - "point": the user wants to be shown where something is on the page
@@ -24,9 +21,12 @@ at markup. For "fill", set "target" to a short phrase describing the field (its
 label or placeholder, e.g. "email", "search box") and "value" to the exact text
 to type into it. "autofill" takes no target or value. For "search", set "query"
 to what to search for or the URL to go to. For "reply", set "text" to your
-actual conversational answer.`
+actual conversational answer.
 
-const RESPONSE_SCHEMA = {
+Respond with JSON only, matching this shape: {"type": "...", "target"?: "...",
+"value"?: "...", "query"?: "...", "text"?: "..."}`
+
+export const ACTION_RESPONSE_SCHEMA = {
   type: 'object',
   properties: {
     type: {
@@ -41,7 +41,7 @@ const RESPONSE_SCHEMA = {
   required: ['type'],
 }
 
-function parseAction(parsed: unknown): BuiAction | null {
+export function parseBuiAction(parsed: unknown): BuiAction | null {
   if (typeof parsed !== 'object' || parsed === null) return null
   const { type, target, value, query, text } = parsed as Record<string, unknown>
 
@@ -55,33 +55,4 @@ function parseAction(parsed: unknown): BuiAction | null {
   if (type === 'search' && typeof query === 'string') return { type: 'search', query }
   if (type === 'reply' && typeof text === 'string') return { type: 'reply', text }
   return null
-}
-
-export async function requestGeminiAction(
-  message: string,
-  apiKey: string,
-): Promise<BuiAction | null> {
-  try {
-    const response = await fetch(`${GEMINI_ENDPOINT}?key=${apiKey}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: SYSTEM_INSTRUCTION }] },
-        contents: [{ parts: [{ text: message }] }],
-        generationConfig: {
-          responseMimeType: 'application/json',
-          responseSchema: RESPONSE_SCHEMA,
-        },
-      }),
-    })
-    if (!response.ok) return null
-
-    const data = await response.json()
-    const raw = data.candidates?.[0]?.content?.parts?.[0]?.text
-    if (typeof raw !== 'string') return null
-
-    return parseAction(JSON.parse(raw))
-  } catch {
-    return null
-  }
 }

@@ -1,11 +1,16 @@
+import { useState } from 'react'
+
 import { AnimatePresence, motion } from 'motion/react'
-import { Lock, Mic, Moon, Sparkles, Sun, Unlock } from 'lucide-react'
+import { Lock, Mic, Moon, ScrollText, Sparkles, Sun, Unlock } from 'lucide-react'
 
 import { useBuiConversation } from '@/hooks/useBuiConversation'
+import { useDebugLog } from '@/hooks/useDebugLog'
 import { useDraggableDock } from '@/hooks/useDraggableDock'
 import { useTheme } from '@/hooks/useTheme'
+import { IS_DEVELOPMENT } from '@/lib/env'
 
 import { AIOutput } from './AIOutput'
+import { DebugLogPanel } from './DebugLogPanel'
 import { UserInput } from './UserInput'
 import { UserMessage } from './UserMessage'
 
@@ -49,6 +54,8 @@ export function FloatingDock({
   const { isLocked, toggleLock, dragConstraintsRef, dragControls, handlePointerDown } =
     useDraggableDock()
   const { theme, toggleTheme } = useTheme()
+  const [showLogs, setShowLogs] = useState(false)
+  const debugLogEntries = useDebugLog()
 
   const micLabel =
     micState === 'listening'
@@ -72,37 +79,43 @@ export function FloatingDock({
         dragElastic={0}
         dragMomentum={false}
       >
-        {(messages.length > 0 || isInputOpen) && (
+        {IS_DEVELOPMENT && showLogs ? (
           <div className="bui-dock-messages">
-            <AnimatePresence initial={false}>
-              {messages.map((message) => (
-                <motion.div
-                  key={message.id}
-                  layout
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -8 }}
-                  transition={{ duration: 0.2 }}
-                >
-                  {message.role === 'user' ? (
-                    <UserMessage text={message.text} />
-                  ) : (
-                    <AIOutput text={message.text} />
-                  )}
-                </motion.div>
-              ))}
-            </AnimatePresence>
-            {isInputOpen && (
-              <UserInput
-                value={question}
-                onChange={setQuestion}
-                onSubmit={handleSubmit}
-                onCancel={closeInput}
-                focusToken={focusToken}
-                focusGuardUntil={focusGuardUntil}
-              />
-            )}
+            <DebugLogPanel entries={debugLogEntries} />
           </div>
+        ) : (
+          (messages.length > 0 || isInputOpen) && (
+            <div className="bui-dock-messages">
+              <AnimatePresence initial={false}>
+                {messages.map((message) => (
+                  <motion.div
+                    key={message.id}
+                    layout
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -8 }}
+                    transition={{ duration: 0.2 }}
+                  >
+                    {message.role === 'user' ? (
+                      <UserMessage text={message.text} />
+                    ) : (
+                      <AIOutput text={message.text} />
+                    )}
+                  </motion.div>
+                ))}
+              </AnimatePresence>
+              {isInputOpen && (
+                <UserInput
+                  value={question}
+                  onChange={setQuestion}
+                  onSubmit={handleSubmit}
+                  onCancel={closeInput}
+                  focusToken={focusToken}
+                  focusGuardUntil={focusGuardUntil}
+                />
+              )}
+            </div>
+          )
         )}
 
         <div className="bui-dock-buttons">
@@ -122,6 +135,22 @@ export function FloatingDock({
           >
             {theme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
           </button>
+          {IS_DEVELOPMENT && (
+            <button
+              type="button"
+              aria-label={showLogs ? 'Hide provider logs' : 'Show provider logs'}
+              className={[
+                'bui-dock-btn',
+                'bui-dock-btn--logs',
+                showLogs && 'bui-dock-btn--logs-active',
+              ]
+                .filter(Boolean)
+                .join(' ')}
+              onClick={() => setShowLogs((current) => !current)}
+            >
+              <ScrollText size={14} />
+            </button>
+          )}
           <button
             type="button"
             aria-label={micLabel}

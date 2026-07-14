@@ -1,4 +1,4 @@
-import { stripBuiPrefix } from './buiPrefix'
+import { matchesAnyPattern } from './commandMatcher'
 
 const AUTOFILL_PATTERNS = [
   /^autofill(?:\s+(?:this|the))?(?:\s+(?:form|page))?$/i,
@@ -9,6 +9,5 @@ const AUTOFILL_PATTERNS = [
 ]
 
 export function isAutofillCommand(message: string): boolean {
-  const withoutPrefix = stripBuiPrefix(message).trim()
-  return AUTOFILL_PATTERNS.some((pattern) => pattern.test(withoutPrefix))
+  return matchesAnyPattern(message, AUTOFILL_PATTERNS)
 }

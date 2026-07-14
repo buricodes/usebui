@@ -1,12 +1,14 @@
 import { createRoot } from 'react-dom/client'
 
+import { DOCK_HOST_ID } from '@/const/dom'
+
 import { App } from './App'
 
 console.log('Bui content script loaded.')
 
 function mount() {
   const host = document.createElement('div')
-  host.id = 'bui-dock-host'
+  host.id = DOCK_HOST_ID
   document.documentElement.appendChild(host)
 
   const shadow = host.attachShadow({ mode: 'open' })

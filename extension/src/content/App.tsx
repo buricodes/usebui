@@ -1,19 +1,20 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 
+import { useAutocorrect } from '@/hooks/useAutocorrect'
+import { useClipboardNotice } from '@/hooks/useClipboardNotice'
 import { useCursorTarget } from '@/hooks/useCursorTarget'
 import { useElementActions } from '@/hooks/useElementActions'
 import { useMarqueeSelection } from '@/hooks/useMarqueeSelection'
 import { useMousePosition } from '@/hooks/useMousePosition'
 
 import { AIOutput } from './AIOutput'
+import { AutocorrectSuggestion } from './AutocorrectSuggestion'
 import { ClickRipple } from './ClickRipple'
 import { Cursor } from './Cursor'
 import { FloatingDock } from './FloatingDock'
 import { Highlight } from './Highlight'
 import { MarqueeBox } from './MarqueeBox'
 import { SelectionDialog } from './SelectionDialog'
-
-const NOTICE_DURATION_MS = 2200
 
 export function App() {
   const [isThinking, setIsThinking] = useState(false)
@@ -31,33 +32,16 @@ export function App() {
   } = useElementActions(moveTo)
   const { marqueeRect, selectionRect, selectionText, selectionHtml, clearSelection } =
     useMarqueeSelection()
-  const [notice, setNotice] = useState<string | null>(null)
-
-  useEffect(() => {
-    if (!notice) return
-    const timer = window.setTimeout(() => setNotice(null), NOTICE_DURATION_MS)
-    return () => window.clearTimeout(timer)
-  }, [notice])
-
-  function copyToClipboard(value: string, emptyMessage: string, doneMessage: string) {
-    clearSelection()
-
-    if (!value) {
-      setNotice(emptyMessage)
-      return
-    }
-
-    navigator.clipboard
-      .writeText(value)
-      .then(() => setNotice(doneMessage))
-      .catch(() => setNotice("Couldn't copy that — try again."))
-  }
+  const { suggestion, acceptSuggestion, dismissSuggestion } = useAutocorrect()
+  const { notice, copyToClipboard } = useClipboardNotice()
 
   function handleCopyContent() {
+    clearSelection()
     copyToClipboard(selectionText, "Couldn't find anything to copy.", 'Copied — ready to paste.')
   }
 
   function handleFindElement() {
+    clearSelection()
     copyToClipboard(selectionHtml, "Couldn't find that element.", 'Found it — ready to paste.')
   }
 
@@ -88,6 +72,14 @@ export function App() {
         <div className="bui-selection-toast">
           <AIOutput text={notice} />
         </div>
+      )}
+      {suggestion && (
+        <AutocorrectSuggestion
+          correctedText={suggestion.correctedText}
+          rect={suggestion.rect}
+          onAccept={acceptSuggestion}
+          onDismiss={dismissSuggestion}
+        />
       )}
       <FloatingDock
         onPointToElement={pointToElement}
