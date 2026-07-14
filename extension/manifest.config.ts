@@ -34,7 +34,7 @@ export default defineManifest({
     },
   ],
   permissions: ['storage', 'tabs', 'activeTab'],
-  host_permissions: ['http://localhost:11434/*'],
+  host_permissions: ['http://localhost:11434/*', 'http://localhost:8880/*'],
   web_accessible_resources: [
     {
       resources: ['dock.css', 'selection-lookup.gif'],

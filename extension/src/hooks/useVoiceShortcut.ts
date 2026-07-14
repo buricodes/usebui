@@ -4,11 +4,8 @@ type UseVoiceShortcutOptions = {
   onTrigger: () => void
 }
 
-const IS_MAC = navigator.platform.toLowerCase().includes('mac')
-
 function isShortcut(event: KeyboardEvent): boolean {
-  if (event.code !== 'Space') return false
-  return IS_MAC ? event.altKey : event.ctrlKey && event.shiftKey
+  return event.code === 'KeyB' && event.altKey
 }
 
 export function useVoiceShortcut({ onTrigger }: UseVoiceShortcutOptions) {

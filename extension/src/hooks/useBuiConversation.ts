@@ -8,6 +8,7 @@ import { resolveBuiAction } from '@/services/resolveBuiAction'
 import type { SpeechErrorReason } from '@/services/speech'
 import { BUI_OPEN_URL_MESSAGE } from '@/services/tabs/protocol'
 import { normalizeSearchInput } from '@/services/tabs/searchQuery'
+import { speakText } from '@/services/tts'
 
 const MAX_VISIBLE_MESSAGES = 5
 const FOCUS_GUARD_DURATION_MS = 1000
@@ -49,14 +50,19 @@ export function useBuiConversation({
     setFocusGuardUntil(Date.now() + FOCUS_GUARD_DURATION_MS)
   }
 
+  function createAiMessage(text: string) {
+    speakText(text)
+    return createMessage('ai', text)
+  }
+
   function runAction<T>(perform: () => Promise<T>, formatMessage: (result: T) => string) {
     perform()
       .then((result) => {
-        appendMessages(createMessage('ai', formatMessage(result)))
+        appendMessages(createAiMessage(formatMessage(result)))
         refocusInput()
       })
       .catch(() => {
-        appendMessages(createMessage('ai', 'Something went wrong trying to do that.'))
+        appendMessages(createAiMessage('Something went wrong trying to do that.'))
         refocusInput()
       })
   }
@@ -138,7 +144,7 @@ export function useBuiConversation({
         () => 'Opened that in a new tab.',
       )
     } else {
-      appendMessages(userMessage, createMessage('ai', action.text))
+      appendMessages(userMessage, createAiMessage(action.text))
       refocusInput()
     }
 
@@ -150,13 +156,12 @@ export function useBuiConversation({
       setQuestion(transcript)
       if (isFinal && transcript.trim()) {
         handleSubmit(transcript.trim())
-        speech.stop()
       }
     },
     onError: (reason) => {
       setQuestion('')
       const message = describeSpeechError(reason)
-      if (message) appendMessages(createMessage('ai', message))
+      if (message) appendMessages(createAiMessage(message))
       refocusInput()
     },
   })
