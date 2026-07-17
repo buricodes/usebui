@@ -16,6 +16,14 @@ export type FocusedElementInfo = {
   placeholder?: string
 }
 
+export type ContextVerification = {
+  urlChanged: boolean
+  titleChanged: boolean
+  focusedElementChanged: boolean
+  dialogsChanged: boolean
+  contextChanged: boolean
+}
+
 export type BrowserContext = {
   url: string
   title: string

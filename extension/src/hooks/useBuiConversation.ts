@@ -3,8 +3,10 @@ import { useState } from 'react'
 import { useChatMessages } from '@/hooks/useChatMessages'
 import { useSpeechInput } from '@/hooks/useSpeechInput'
 import { useVoiceShortcut } from '@/hooks/useVoiceShortcut'
+import { pushDebugLogs } from '@/lib/debugLog'
 import { wait } from '@/lib/timing'
 import { resolveBuiAction } from '@/services/resolveBuiAction'
+import { withVerification } from '@/services/browserContext/withVerification'
 import type { SpeechErrorReason } from '@/services/speech'
 import { BUI_OPEN_URL_MESSAGE } from '@/services/tabs/protocol'
 import { normalizeSearchInput } from '@/services/tabs/searchQuery'
@@ -56,8 +58,9 @@ export function useBuiConversation({
   }
 
   function runAction<T>(perform: () => Promise<T>, formatMessage: (result: T) => string) {
-    perform()
-      .then((result) => {
+    withVerification(perform)
+      .then(({ result, verification }) => {
+        pushDebugLogs([`[verify] ${JSON.stringify(verification)}`])
         appendMessages(createAiMessage(formatMessage(result)))
         refocusInput()
       })
@@ -113,6 +116,7 @@ export function useBuiConversation({
     const [action] = await Promise.all([resolveBuiAction(value), wait(MIN_THINKING_DURATION_MS)])
     onThinkingChange?.(false)
     setIsResolving(false)
+    pushDebugLogs([`[action] ${JSON.stringify(action)}`])
 
     if (action.type === 'point') {
       appendMessages(userMessage)
