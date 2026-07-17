@@ -4,6 +4,7 @@ import type { BrowserContext } from '@/types/browserContext'
 
 import type { AIProvider } from './AIProvider'
 import type { AiConfig } from './config'
+import type { LastInteraction } from './lastInteraction'
 import { createLocalProvider } from './providers/LocalProvider'
 import { createOllamaProvider } from './providers/OllamaProvider'
 
@@ -19,6 +20,7 @@ export type ActionResolution = { action: BuiAction; logs: string[] }
 export async function resolveAction(
   message: string,
   context: BrowserContext,
+  lastInteraction: LastInteraction | undefined,
   providers: AIProvider[],
 ): Promise<ActionResolution> {
   const logs: string[] = []
@@ -31,7 +33,7 @@ export async function resolveAction(
 
     try {
       const startedAt = Date.now()
-      const action = await provider.resolveAction(message, context)
+      const action = await provider.resolveAction(message, context, lastInteraction)
       logs.push(`[${name}] responded in ${Date.now() - startedAt}ms`)
       if (action) return { action, logs }
       logs.push(`[${name}] returned no action`)

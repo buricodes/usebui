@@ -9,6 +9,8 @@ import {
   CORRECTION_SYSTEM_INSTRUCTION,
   parseCorrection,
 } from '../correctionSchema'
+import { formatLastInteraction } from '../lastInteraction'
+import type { LastInteraction } from '../lastInteraction'
 
 const AVAILABILITY_TIMEOUT_MS = 1500
 
@@ -48,8 +50,13 @@ export function createOllamaProvider(config: OllamaConfig): AIProvider {
     return typeof raw === 'string' ? raw : null
   }
 
-  async function resolveAction(message: string, context: BrowserContext) {
-    const prompt = `${formatBrowserContext(context)}\n\nUser message: ${message}`
+  async function resolveAction(
+    message: string,
+    context: BrowserContext,
+    lastInteraction?: LastInteraction,
+  ) {
+    const previousSection = lastInteraction ? `${formatLastInteraction(lastInteraction)}\n\n` : ''
+    const prompt = `${previousSection}${formatBrowserContext(context)}\n\nUser message: ${message}`
     const raw = await chat(ACTION_SYSTEM_INSTRUCTION, prompt, ACTION_RESPONSE_SCHEMA)
     if (!raw) return null
     try {

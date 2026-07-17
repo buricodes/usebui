@@ -6,6 +6,7 @@ import { useVoiceShortcut } from '@/hooks/useVoiceShortcut'
 import { pushDebugLogs } from '@/lib/debugLog'
 import { wait } from '@/lib/timing'
 import { resolveBuiAction } from '@/services/resolveBuiAction'
+import type { BuiAction, LastInteraction } from '@/services/resolveBuiAction'
 import { withVerification } from '@/services/browserContext/withVerification'
 import type { SpeechErrorReason } from '@/services/speech'
 import { BUI_OPEN_URL_MESSAGE } from '@/services/tabs/protocol'
@@ -44,6 +45,7 @@ export function useBuiConversation({
   const [focusToken, setFocusToken] = useState(0)
   const [focusGuardUntil, setFocusGuardUntil] = useState(0)
   const [isResolving, setIsResolving] = useState(false)
+  const [lastInteraction, setLastInteraction] = useState<LastInteraction | undefined>(undefined)
   const { messages, createMessage, appendMessages, resetMessages } =
     useChatMessages(MAX_VISIBLE_MESSAGES)
 
@@ -57,9 +59,15 @@ export function useBuiConversation({
     return createMessage('ai', text)
   }
 
-  function runAction<T>(perform: () => Promise<T>, formatMessage: (result: T) => string) {
+  function runAction<T>(
+    action: BuiAction,
+    userRequest: string,
+    perform: () => Promise<T>,
+    formatMessage: (result: T) => string,
+  ) {
     withVerification(perform)
       .then(({ result, verification }) => {
+        setLastInteraction({ userRequest, action, verification })
         pushDebugLogs([`[verify] ${JSON.stringify(verification)}`])
         appendMessages(createAiMessage(formatMessage(result)))
         refocusInput()
@@ -111,39 +119,62 @@ export function useBuiConversation({
   async function handleSubmit(value: string) {
     const userMessage = createMessage('user', value)
 
+    if (lastInteraction) {
+      pushDebugLogs([`[session] previous interaction: ${JSON.stringify(lastInteraction)}`])
+    }
+
     onThinkingChange?.(true)
     setIsResolving(true)
-    const [action] = await Promise.all([resolveBuiAction(value), wait(MIN_THINKING_DURATION_MS)])
+    const [action] = await Promise.all([
+      resolveBuiAction(value, lastInteraction),
+      wait(MIN_THINKING_DURATION_MS),
+    ])
     onThinkingChange?.(false)
     setIsResolving(false)
     pushDebugLogs([`[action] ${JSON.stringify(action)}`])
 
     if (action.type === 'point') {
       appendMessages(userMessage)
-      runAction(() => onPointToElement(action.target), foundMessage(action.target, 'Found it.'))
+      runAction(
+        action,
+        value,
+        () => onPointToElement(action.target),
+        foundMessage(action.target, 'Found it.'),
+      )
     } else if (action.type === 'scroll') {
       appendMessages(userMessage)
       runAction(
+        action,
+        value,
         () => onScrollToElement(action.target),
         foundMessage(action.target, 'Scrolled there.'),
       )
     } else if (action.type === 'click') {
       appendMessages(userMessage)
-      runAction(() => onClickElement(action.target), foundMessage(action.target, 'Clicked it.'))
+      runAction(
+        action,
+        value,
+        () => onClickElement(action.target),
+        foundMessage(action.target, 'Clicked it.'),
+      )
     } else if (action.type === 'fill') {
       appendMessages(userMessage)
       runAction(
+        action,
+        value,
         () => onFillElement(action.target, action.value),
         foundMessage(action.target, 'Done.'),
       )
     } else if (action.type === 'autofill') {
       appendMessages(userMessage)
-      runAction(onAutofillFields, (count) =>
+      runAction(action, value, onAutofillFields, (count) =>
         count > 0 ? `Filled ${count} field${count === 1 ? '' : 's'}.` : 'Nothing empty to fill.',
       )
     } else if (action.type === 'search') {
       appendMessages(userMessage)
       runAction(
+        action,
+        value,
         () => openSearch(action.query),
         () => 'Opened that in a new tab.',
       )

@@ -22,6 +22,12 @@ label or placeholder, e.g. "email", "search box") and "value" to the exact text
 to type into it. "autofill" takes no target or value. For "search", set "query"
 to what to search for or the URL to go to.
 
+You may also be told what the previous request and action were, and whether
+that action appeared to change the page. Use this to judge whether a prior
+attempt actually worked — if it didn't visibly change anything, the user's
+new message might be retrying, rephrasing, or asking about that same attempt
+rather than starting a fresh request.
+
 Before the user's message, you will be given a snapshot of the current page —
 its visible headings, buttons, links, inputs, any open dialog, the current
 selection, and what's focused. Use it to choose a "target" that's likely to

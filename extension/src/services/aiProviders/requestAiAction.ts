@@ -2,6 +2,7 @@ import { pushDebugLogs } from '@/lib/debugLog'
 import { getBrowserContext } from '@/services/browserContext'
 import type { BuiAction } from '@/services/buiAi'
 
+import type { LastInteraction } from './lastInteraction'
 import { BUI_CHAT_MESSAGE } from './protocol'
 import type { ActionResolution } from './ProviderResolver'
 
@@ -11,11 +12,14 @@ function timeout(ms: number): Promise<null> {
   return new Promise((resolve) => setTimeout(() => resolve(null), ms))
 }
 
-export async function requestAiAction(message: string): Promise<BuiAction | null> {
+export async function requestAiAction(
+  message: string,
+  lastInteraction?: LastInteraction,
+): Promise<BuiAction | null> {
   try {
     const context = getBrowserContext()
     const response = await Promise.race([
-      chrome.runtime.sendMessage({ type: BUI_CHAT_MESSAGE, text: message, context }),
+      chrome.runtime.sendMessage({ type: BUI_CHAT_MESSAGE, text: message, context, lastInteraction }),
       timeout(ACTION_TIMEOUT_MS),
     ])
     if (!response) {
