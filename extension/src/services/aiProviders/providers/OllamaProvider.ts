@@ -1,3 +1,6 @@
+import { formatBrowserContext } from '@/services/browserContext/formatForPrompt'
+import type { BrowserContext } from '@/types/browserContext'
+
 import { ACTION_RESPONSE_SCHEMA, ACTION_SYSTEM_INSTRUCTION, parseBuiAction } from '../actionSchema'
 import type { AIProvider } from '../AIProvider'
 import type { OllamaConfig } from '../config'
@@ -45,8 +48,9 @@ export function createOllamaProvider(config: OllamaConfig): AIProvider {
     return typeof raw === 'string' ? raw : null
   }
 
-  async function resolveAction(message: string) {
-    const raw = await chat(ACTION_SYSTEM_INSTRUCTION, message, ACTION_RESPONSE_SCHEMA)
+  async function resolveAction(message: string, context: BrowserContext) {
+    const prompt = `${formatBrowserContext(context)}\n\nUser message: ${message}`
+    const raw = await chat(ACTION_SYSTEM_INSTRUCTION, prompt, ACTION_RESPONSE_SCHEMA)
     if (!raw) return null
     try {
       return parseBuiAction(JSON.parse(raw))

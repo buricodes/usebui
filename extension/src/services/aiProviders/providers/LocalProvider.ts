@@ -6,7 +6,7 @@ export function createLocalProvider(): AIProvider {
   return {
     getName: () => 'local',
     isAvailable: async () => true,
-    resolveAction: (message) => resolveLocalAction(message),
+    resolveAction: (message: string) => resolveLocalAction(message),
     resolveCorrection: async () => null,
   }
 }

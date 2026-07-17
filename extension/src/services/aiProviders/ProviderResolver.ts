@@ -1,5 +1,6 @@
 import type { BuiAction } from '@/services/buiAi'
 import { resolveLocalAction } from '@/services/buiAi'
+import type { BrowserContext } from '@/types/browserContext'
 
 import type { AIProvider } from './AIProvider'
 import type { AiConfig } from './config'
@@ -17,6 +18,7 @@ export type ActionResolution = { action: BuiAction; logs: string[] }
 
 export async function resolveAction(
   message: string,
+  context: BrowserContext,
   providers: AIProvider[],
 ): Promise<ActionResolution> {
   const logs: string[] = []
@@ -29,7 +31,7 @@ export async function resolveAction(
 
     try {
       const startedAt = Date.now()
-      const action = await provider.resolveAction(message)
+      const action = await provider.resolveAction(message, context)
       logs.push(`[${name}] responded in ${Date.now() - startedAt}ms`)
       if (action) return { action, logs }
       logs.push(`[${name}] returned no action`)

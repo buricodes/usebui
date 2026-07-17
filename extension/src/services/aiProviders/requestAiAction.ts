@@ -1,4 +1,5 @@
 import { pushDebugLogs } from '@/lib/debugLog'
+import { getBrowserContext } from '@/services/browserContext'
 import type { BuiAction } from '@/services/buiAi'
 
 import { BUI_CHAT_MESSAGE } from './protocol'
@@ -12,8 +13,9 @@ function timeout(ms: number): Promise<null> {
 
 export async function requestAiAction(message: string): Promise<BuiAction | null> {
   try {
+    const context = getBrowserContext()
     const response = await Promise.race([
-      chrome.runtime.sendMessage({ type: BUI_CHAT_MESSAGE, text: message }),
+      chrome.runtime.sendMessage({ type: BUI_CHAT_MESSAGE, text: message, context }),
       timeout(ACTION_TIMEOUT_MS),
     ])
     if (!response) {

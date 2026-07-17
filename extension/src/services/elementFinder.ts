@@ -36,7 +36,7 @@ const TAG_SCORE_BONUS: Record<string, number> = {
   summary: 8,
 }
 
-const FILLABLE_SELECTOR = [
+export const FILLABLE_SELECTOR = [
   'input:not([type="submit"]):not([type="button"]):not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="range"]):not([type="file"]):not([type="color"])',
   'textarea',
   '[contenteditable="true"]',
@@ -56,7 +56,7 @@ function normalizeQuery(query: string): string {
   return normalized.trim()
 }
 
-function isVisible(element: HTMLElement): boolean {
+export function isVisible(element: HTMLElement): boolean {
   const style = getComputedStyle(element)
   if (style.visibility === 'hidden' || style.display === 'none' || Number(style.opacity) === 0) {
     return false
@@ -66,14 +66,35 @@ function isVisible(element: HTMLElement): boolean {
   return rect.width > 0 && rect.height > 0
 }
 
-function getAccessibleText(element: HTMLElement): string {
-  const text =
+export function collapseWhitespace(text: string): string {
+  return text.replace(/\s+/g, ' ').trim()
+}
+
+function collapseExactDuplicate(text: string): string {
+  const words = text.split(' ')
+  if (words.length % 2 === 0) {
+    const half = words.length / 2
+    const firstHalf = words.slice(0, half).join(' ')
+    if (firstHalf && firstHalf === words.slice(half).join(' ')) return firstHalf
+  }
+
+  const half = text.length / 2
+  if (Number.isInteger(half) && half > 0 && text.slice(0, half) === text.slice(half)) {
+    return text.slice(0, half)
+  }
+
+  return text
+}
+
+export function getAccessibleText(element: HTMLElement): string {
+  const attributeText =
     element.getAttribute('aria-label') ||
     element.getAttribute('title') ||
-    element.getAttribute('placeholder') ||
-    element.textContent ||
-    ''
-  return text.trim()
+    element.getAttribute('placeholder')
+  if (attributeText) return attributeText.trim()
+
+  const rendered = collapseWhitespace(element.innerText || element.textContent || '')
+  return collapseExactDuplicate(rendered)
 }
 
 function scoreMatch(candidateText: string, query: string, tagName: string): number {
@@ -122,18 +143,28 @@ export function resolveElementByText(query: string): HTMLElement | null {
 
 export function getFieldLabel(element: HTMLElement): string {
   const ariaLabel = element.getAttribute('aria-label')
-  if (ariaLabel) return ariaLabel
+  if (ariaLabel) return ariaLabel.trim()
+
+  const labelledBy = element.getAttribute('aria-labelledby')
+  if (labelledBy) {
+    const text = labelledBy
+      .split(/\s+/)
+      .map((refId) => document.getElementById(refId)?.innerText?.trim())
+      .filter(Boolean)
+      .join(' ')
+    if (text) return collapseWhitespace(text)
+  }
 
   const id = element.getAttribute('id')
   if (id) {
-    const associatedLabel = document.querySelector(`label[for="${CSS.escape(id)}"]`)
-    if (associatedLabel?.textContent?.trim()) return associatedLabel.textContent
+    const associatedLabel = document.querySelector<HTMLElement>(`label[for="${CSS.escape(id)}"]`)
+    if (associatedLabel?.innerText?.trim()) return collapseWhitespace(associatedLabel.innerText)
   }
 
-  const wrappingLabel = element.closest('label')
-  if (wrappingLabel?.textContent?.trim()) return wrappingLabel.textContent
+  const wrappingLabel = element.closest<HTMLElement>('label')
+  if (wrappingLabel?.innerText?.trim()) return collapseWhitespace(wrappingLabel.innerText)
 
-  return element.getAttribute('placeholder') || element.getAttribute('name') || id || ''
+  return element.getAttribute('placeholder') || element.getAttribute('name') || ''
 }
 
 export function findFillableField(query: string): ElementMatch | null {

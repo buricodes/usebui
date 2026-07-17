@@ -1,6 +1,7 @@
 import { createRoot } from 'react-dom/client'
 
 import { DOCK_HOST_ID } from '@/const/dom'
+import { getBrowserContext } from '@/services/browserContext'
 
 import { App } from './App'
 
@@ -25,3 +26,4 @@ function mount() {
 }
 
 mount()
+window.__buiGetBrowserContext = getBrowserContext

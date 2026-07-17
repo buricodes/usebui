@@ -16,7 +16,7 @@ chrome.runtime.onInstalled.addListener(() => {
 
 chrome.runtime.onMessage.addListener((message: ChatMessageRequest, _sender, sendResponse) => {
   if (message?.type !== BUI_CHAT_MESSAGE) return undefined
-  resolveAiAction(message.text).then(sendResponse)
+  resolveAiAction(message.text, message.context).then(sendResponse)
   return true
 })
 
