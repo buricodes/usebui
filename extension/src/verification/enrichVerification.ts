@@ -1,4 +1,5 @@
 import type { BuiAction } from '@/ai/resolveBuiAction'
+import type { FillResult } from '@/browser/actions/useElementActions'
 import type { ContextVerification } from '@/types/browserContext'
 
 export function enrichVerification(
@@ -9,7 +10,7 @@ export function enrichVerification(
   if (action.type === 'fill') {
     return {
       ...verification,
-      fieldValueConfirmed: (result as { valueConfirmed: boolean }).valueConfirmed,
+      fieldValueConfirmed: (result as FillResult).valueConfirmed,
     }
   }
   if (action.type === 'autofill') {

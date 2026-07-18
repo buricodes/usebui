@@ -1,3 +1,5 @@
+import { readElementValue } from './elementFiller'
+
 export type ElementMatch = {
   element: HTMLElement
   rect: DOMRect
@@ -192,10 +194,7 @@ export function resolveFillableField(query: string): HTMLElement | null {
 }
 
 function isEmptyField(element: HTMLElement): boolean {
-  if (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement) {
-    return element.value.trim() === ''
-  }
-  return (element.textContent ?? '').trim() === ''
+  return readElementValue(element).trim() === ''
 }
 
 export function findEmptyFillableFields(): HTMLElement[] {

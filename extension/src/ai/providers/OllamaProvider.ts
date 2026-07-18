@@ -9,20 +9,29 @@ import {
   CORRECTION_SYSTEM_INSTRUCTION,
   parseCorrection,
 } from '../correctionSchema'
-import { formatLastInteraction } from '@/session/lastInteraction'
+import { formatLastInteraction } from '@/ai/promptContext'
 import type { LastInteraction } from '@/session/lastInteraction'
 
 const AVAILABILITY_TIMEOUT_MS = 1500
+const AVAILABILITY_CACHE_TTL_MS = 5000
+
+let cachedAvailability: { result: boolean; checkedAt: number } | null = null
 
 export function createOllamaProvider(config: OllamaConfig): AIProvider {
   async function isAvailable(): Promise<boolean> {
+    if (cachedAvailability && Date.now() - cachedAvailability.checkedAt < AVAILABILITY_CACHE_TTL_MS) {
+      return cachedAvailability.result
+    }
+
     try {
       const controller = new AbortController()
       const timer = setTimeout(() => controller.abort(), AVAILABILITY_TIMEOUT_MS)
       const response = await fetch(`${config.baseUrl}/api/tags`, { signal: controller.signal })
       clearTimeout(timer)
+      cachedAvailability = { result: response.ok, checkedAt: Date.now() }
       return response.ok
     } catch {
+      cachedAvailability = { result: false, checkedAt: Date.now() }
       return false
     }
   }

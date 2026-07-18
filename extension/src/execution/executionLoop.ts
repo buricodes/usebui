@@ -7,7 +7,7 @@ import type { ContextVerification } from '@/types/browserContext'
 const MAX_ITERATIONS = 5
 
 export type StepExecutor = (
-  action: BuiAction,
+  action: Exclude<BuiAction, { type: 'reply' }>,
 ) => Promise<{ message: string; verification: ContextVerification }>
 
 export type ExecutionStep =

@@ -7,6 +7,7 @@ import { useBuiConversation } from '@/hooks/useBuiConversation'
 import { useDebugLog } from '@/hooks/useDebugLog'
 import { useDraggableDock } from '@/hooks/useDraggableDock'
 import { useTheme } from '@/hooks/useTheme'
+import type { FillResult } from '@/browser/actions/useElementActions'
 import { IS_DEVELOPMENT } from '@/lib/env'
 
 import { AIOutput } from './AIOutput'
@@ -18,7 +19,7 @@ type FloatingDockProps = {
   onPointToElement: (target: string) => Promise<boolean>
   onScrollToElement: (target: string) => Promise<boolean>
   onClickElement: (target: string) => Promise<boolean>
-  onFillElement: (target: string, value: string) => Promise<{ found: boolean; valueConfirmed: boolean }>
+  onFillElement: (target: string, value: string) => Promise<FillResult>
   onAutofillFields: () => Promise<number>
   onThinkingChange?: (thinking: boolean) => void
 }

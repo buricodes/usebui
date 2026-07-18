@@ -5,6 +5,7 @@ import { useSpeechInput } from '@/hooks/useSpeechInput'
 import { useVoiceShortcut } from '@/hooks/useVoiceShortcut'
 import { wait } from '@/lib/timing'
 import { createStepExecutor } from '@/execution/executeStep'
+import type { ActionHandlers } from '@/execution/executeStep'
 import { runExecutionLoop } from '@/execution/executionLoop'
 import { useSession } from '@/session/useSession'
 import type { SpeechErrorReason } from '@/services/speech'
@@ -16,16 +17,7 @@ const MIN_THINKING_DURATION_MS = 2000
 
 export type MicState = 'idle' | 'listening' | 'processing'
 
-type LocateFn = (target: string) => Promise<boolean>
-type FillFn = (target: string, value: string) => Promise<{ found: boolean; valueConfirmed: boolean }>
-type AutofillFn = () => Promise<number>
-
-type BuiConversationHandlers = {
-  onPointToElement: LocateFn
-  onScrollToElement: LocateFn
-  onClickElement: LocateFn
-  onFillElement: FillFn
-  onAutofillFields: AutofillFn
+type BuiConversationHandlers = ActionHandlers & {
   onThinkingChange?: (thinking: boolean) => void
 }
 
@@ -100,32 +92,39 @@ export function useBuiConversation({
 
     await Promise.all([
       runExecutionLoop(value, lastInteraction, executeStep, (step) => {
-        if (step.kind === 'reply') {
-          appendMessages(createAiMessage(step.action.text))
-        } else if (step.kind === 'action') {
-          recordInteraction({
-            userRequest: value,
-            action: step.action,
-            verification: step.verification,
-          })
-          appendMessages(createAiMessage(step.message))
-        } else if (step.kind === 'capped') {
-          appendMessages(
-            createAiMessage(
-              "I've taken a few steps already — let me know if you'd like me to keep going.",
-            ),
-          )
-        } else if (step.kind === 'stuck') {
-          clearInteraction()
-          appendMessages(
-            createAiMessage(
-              "I tried that and nothing happened — could you point me at the exact button or field?",
-            ),
-          )
-        } else if (step.kind === 'already-done') {
-          appendMessages(createAiMessage("Looks like that's already done!"))
-        } else {
-          appendMessages(createAiMessage('Something went wrong trying to do that.'))
+        switch (step.kind) {
+          case 'reply':
+            appendMessages(createAiMessage(step.action.text))
+            break
+          case 'action':
+            recordInteraction({
+              userRequest: value,
+              action: step.action,
+              verification: step.verification,
+            })
+            appendMessages(createAiMessage(step.message))
+            break
+          case 'capped':
+            appendMessages(
+              createAiMessage(
+                "I've taken a few steps already — let me know if you'd like me to keep going.",
+              ),
+            )
+            break
+          case 'stuck':
+            clearInteraction()
+            appendMessages(
+              createAiMessage(
+                "I tried that and nothing happened — could you point me at the exact button or field?",
+              ),
+            )
+            break
+          case 'already-done':
+            appendMessages(createAiMessage("Looks like that's already done!"))
+            break
+          case 'error':
+            appendMessages(createAiMessage('Something went wrong trying to do that.'))
+            break
         }
       }),
       wait(MIN_THINKING_DURATION_MS),

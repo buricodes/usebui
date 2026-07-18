@@ -3,6 +3,7 @@ import { normalizeSearchInput } from '@/services/tabs/searchQuery'
 import { withVerification } from '@/verification/withVerification'
 import { enrichVerification } from '@/verification/enrichVerification'
 import type { BuiAction } from '@/ai/resolveBuiAction'
+import type { FillResult } from '@/browser/actions/useElementActions'
 import type { ContextVerification } from '@/types/browserContext'
 import type { StepExecutor } from '@/execution/executionLoop'
 
@@ -10,9 +11,11 @@ export type ActionHandlers = {
   onPointToElement: (target: string) => Promise<boolean>
   onScrollToElement: (target: string) => Promise<boolean>
   onClickElement: (target: string) => Promise<boolean>
-  onFillElement: (target: string, value: string) => Promise<{ found: boolean; valueConfirmed: boolean }>
+  onFillElement: (target: string, value: string) => Promise<FillResult>
   onAutofillFields: () => Promise<number>
 }
+
+type ExecutableAction = Exclude<BuiAction, { type: 'reply' }>
 
 function openSearch(query: string): Promise<boolean> {
   chrome.runtime.sendMessage({ type: BUI_OPEN_URL_MESSAGE, url: normalizeSearchInput(query) })
@@ -23,7 +26,7 @@ function foundMessage(target: string, successMessage: string) {
   return (found: boolean) => (found ? successMessage : `I couldn't find "${target}" on this page.`)
 }
 
-async function performAction(action: BuiAction, handlers: ActionHandlers): Promise<unknown> {
+async function performAction(action: ExecutableAction, handlers: ActionHandlers): Promise<unknown> {
   switch (action.type) {
     case 'point':
       return handlers.onPointToElement(action.target)
@@ -37,12 +40,10 @@ async function performAction(action: BuiAction, handlers: ActionHandlers): Promi
       return handlers.onAutofillFields()
     case 'search':
       return openSearch(action.query)
-    case 'reply':
-      throw new Error('reply actions are not executable')
   }
 }
 
-function formatResultMessage(action: BuiAction, result: unknown): string {
+function formatResultMessage(action: ExecutableAction, result: unknown): string {
   switch (action.type) {
     case 'point':
       return foundMessage(action.target, 'Found it.')(result as boolean)
@@ -51,7 +52,7 @@ function formatResultMessage(action: BuiAction, result: unknown): string {
     case 'click':
       return foundMessage(action.target, 'Clicked it.')(result as boolean)
     case 'fill': {
-      const { found, valueConfirmed } = result as { found: boolean; valueConfirmed: boolean }
+      const { found, valueConfirmed } = result as FillResult
       if (!found) return `I couldn't find "${action.target}" on this page.`
       return valueConfirmed
         ? 'Done.'
@@ -65,14 +66,12 @@ function formatResultMessage(action: BuiAction, result: unknown): string {
     }
     case 'search':
       return 'Opened that in a new tab.'
-    case 'reply':
-      throw new Error('reply actions are not executable')
   }
 }
 
 export function createStepExecutor(handlers: ActionHandlers): StepExecutor {
   return async function executeStep(
-    action: BuiAction,
+    action: ExecutableAction,
   ): Promise<{ message: string; verification: ContextVerification }> {
     const { result, verification } = await withVerification(() => performAction(action, handlers))
     return {
