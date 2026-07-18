@@ -1,4 +1,4 @@
-import { formatBrowserContext } from '@/services/browserContext/formatForPrompt'
+import { formatBrowserContext } from '@/browser/context/formatForPrompt'
 import type { BrowserContext } from '@/types/browserContext'
 
 import { ACTION_RESPONSE_SCHEMA, ACTION_SYSTEM_INSTRUCTION, parseBuiAction } from '../actionSchema'
@@ -9,8 +9,8 @@ import {
   CORRECTION_SYSTEM_INSTRUCTION,
   parseCorrection,
 } from '../correctionSchema'
-import { formatLastInteraction } from '../lastInteraction'
-import type { LastInteraction } from '../lastInteraction'
+import { formatLastInteraction } from '@/session/lastInteraction'
+import type { LastInteraction } from '@/session/lastInteraction'
 
 const AVAILABILITY_TIMEOUT_MS = 1500
 

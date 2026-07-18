@@ -1,7 +1,7 @@
-import type { BuiAction } from '@/services/buiAi'
+import type { BuiAction } from '@/ai/localCommands'
 import type { BrowserContext } from '@/types/browserContext'
 
-import type { LastInteraction } from './lastInteraction'
+import type { LastInteraction } from '@/session/lastInteraction'
 
 export type AIProvider = {
   getName: () => string

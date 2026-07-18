@@ -51,6 +51,7 @@ export function UserInput({
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    event.stopPropagation()
     if (event.key === 'Enter') {
       const trimmed = value.trim()
       if (trimmed) onSubmit(trimmed)
@@ -69,6 +70,7 @@ export function UserInput({
       value={value}
       onChange={(event) => onChange(event.target.value)}
       onKeyDown={handleKeyDown}
+      onKeyUp={(event) => event.stopPropagation()}
       onBlur={handleBlur}
     />
   )

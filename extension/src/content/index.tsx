@@ -1,7 +1,7 @@
 import { createRoot } from 'react-dom/client'
 
 import { DOCK_HOST_ID } from '@/const/dom'
-import { getBrowserContext } from '@/services/browserContext'
+import { getBrowserContext } from '@/browser/context'
 
 import { App } from './App'
 

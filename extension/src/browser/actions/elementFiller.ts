@@ -18,3 +18,13 @@ export function fillElementValue(element: HTMLElement, value: string) {
     element.dispatchEvent(new Event('input', { bubbles: true }))
   }
 }
+
+export function readElementValue(element: HTMLElement): string {
+  if (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement) {
+    return element.value
+  }
+  if (element.isContentEditable) {
+    return element.textContent ?? ''
+  }
+  return ''
+}

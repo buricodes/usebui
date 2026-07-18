@@ -3,8 +3,8 @@ import {
   BUI_CORRECT_MESSAGE,
   resolveAiAction,
   resolveAiCorrection,
-} from '@/services/aiProviders'
-import type { ChatMessageRequest, CorrectMessageRequest } from '@/services/aiProviders'
+} from '@/ai'
+import type { ChatMessageRequest, CorrectMessageRequest } from '@/ai'
 import { BUI_OPEN_URL_MESSAGE } from '@/services/tabs/protocol'
 import type { OpenUrlRequest } from '@/services/tabs/protocol'
 import { arrayBufferToBase64, BUI_SPEAK_MESSAGE, synthesizeSpeech } from '@/services/tts'

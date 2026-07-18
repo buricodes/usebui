@@ -1,7 +1,7 @@
 import type { BrowserContext } from '@/types/browserContext'
 
 import { loadAiConfig } from './config'
-import type { LastInteraction } from './lastInteraction'
+import type { LastInteraction } from '@/session/lastInteraction'
 import { createProviders, resolveAction, resolveCorrection } from './ProviderResolver'
 import type { ActionResolution, CorrectionResolution } from './ProviderResolver'
 
@@ -9,7 +9,7 @@ export type { AIProvider } from './AIProvider'
 export type { ActionResolution, CorrectionResolution } from './ProviderResolver'
 export { BUI_CHAT_MESSAGE, BUI_CORRECT_MESSAGE } from './protocol'
 export type { ChatMessageRequest, CorrectMessageRequest } from './protocol'
-export type { LastInteraction } from './lastInteraction'
+export type { LastInteraction } from '@/session/lastInteraction'
 
 export async function resolveAiAction(
   message: string,

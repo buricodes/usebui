@@ -1,19 +1,22 @@
 import { useRef, useState } from 'react'
 
 import { CURSOR_GLIDE_DURATION_MS, wait } from '@/lib/timing'
-import { isPronounTarget } from '@/services/buiAi/targetReference'
-import { fillElementValue } from '@/services/elementFiller'
+import { isPronounTarget } from '@/ai/localCommands/targetReference'
+import { fillElementValue, readElementValue } from '@/browser/actions/elementFiller'
 import {
   findEmptyFillableFields,
   resolveElementByText,
   resolveFillableField,
-} from '@/services/elementFinder'
-import { generateRandomFieldValue } from '@/services/randomFieldValue'
+} from '@/browser/actions/elementFinder'
+import { generateRandomFieldValue } from '@/browser/actions/randomFieldValue'
 
 const SCROLL_SETTLE_DELAY = 450
 const HIGHLIGHT_DURATION = 2000
 const CLICK_PRESS_DURATION = 150
 const RIPPLE_DURATION = 500
+const FILL_CONFIRM_DELAY_MS = 150
+
+export type FillResult = { found: boolean; valueConfirmed: boolean }
 
 type LocateResult =
   | { status: 'found'; requestId: number; element: HTMLElement; rect: DOMRect }
@@ -147,14 +150,14 @@ export function useElementActions(moveTo: (x: number, y: number) => void) {
     return true
   }
 
-  async function fillElement(target: string, value: string): Promise<boolean> {
+  async function fillElement(target: string, value: string): Promise<FillResult> {
     const located = await locateAndSettle(target, resolveFillTarget)
-    if (located.status === 'not-found') return false
-    if (located.status === 'stale') return true
+    if (located.status === 'not-found') return { found: false, valueConfirmed: false }
+    if (located.status === 'stale') return { found: true, valueConfirmed: false }
 
     revealLocated(located)
     await wait(CURSOR_GLIDE_DURATION_MS)
-    if (latestRequest.current !== located.requestId) return true
+    if (latestRequest.current !== located.requestId) return { found: true, valueConfirmed: false }
 
     located.element.focus()
     fillElementValue(located.element, value)
@@ -162,7 +165,10 @@ export function useElementActions(moveTo: (x: number, y: number) => void) {
       x: located.rect.left + located.rect.width / 2,
       y: located.rect.top + located.rect.height / 2,
     })
-    return true
+
+    await wait(FILL_CONFIRM_DELAY_MS)
+    const valueConfirmed = readElementValue(located.element) === value
+    return { found: true, valueConfirmed }
   }
 
   async function autofillFields(): Promise<number> {

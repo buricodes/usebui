@@ -1,4 +1,4 @@
-import { getFieldLabel } from '@/services/elementFinder'
+import { getFieldLabel } from '@/browser/actions/elementFinder'
 import type { FocusedElementInfo } from '@/types/browserContext'
 
 const MAX_LABEL_LENGTH = 80

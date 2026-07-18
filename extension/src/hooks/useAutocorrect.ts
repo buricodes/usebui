@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { isInsideBuiUI } from '@/lib/buiHost'
-import { requestTextCorrection } from '@/services/aiProviders/requestTextCorrection'
-import type { Rect } from '@/services/domSelection'
-import { fillElementValue } from '@/services/elementFiller'
+import { requestTextCorrection } from '@/ai/requestTextCorrection'
+import type { Rect } from '@/browser/actions/domSelection'
+import { fillElementValue } from '@/browser/actions/elementFiller'
 
 const PAUSE_DELAY_MS = 1800
 const MIN_TEXT_LENGTH = 4

@@ -1,4 +1,4 @@
-import { resolveLocalAction } from '@/services/buiAi'
+import { resolveLocalAction } from '@/ai/localCommands'
 
 import type { AIProvider } from '../AIProvider'
 

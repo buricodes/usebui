@@ -1,4 +1,4 @@
-import { FILLABLE_SELECTOR, getFieldLabel, isVisible } from '@/services/elementFinder'
+import { FILLABLE_SELECTOR, getFieldLabel, isVisible } from '@/browser/actions/elementFinder'
 import type { FormInfo, InputInfo } from '@/types/browserContext'
 
 import { prioritizeByViewport } from '../collectorUtils'

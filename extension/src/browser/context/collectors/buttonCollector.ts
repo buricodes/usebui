@@ -1,4 +1,4 @@
-import { getAccessibleText, isVisible } from '@/services/elementFinder'
+import { getAccessibleText, isVisible } from '@/browser/actions/elementFinder'
 
 import { capUniqueTexts, prioritizeByViewport } from '../collectorUtils'
 

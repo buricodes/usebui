@@ -1,8 +1,8 @@
 import { pushDebugLogs } from '@/lib/debugLog'
-import { getBrowserContext } from '@/services/browserContext'
-import type { BuiAction } from '@/services/buiAi'
+import { getBrowserContext } from '@/browser/context'
+import type { BuiAction } from '@/ai/localCommands'
 
-import type { LastInteraction } from './lastInteraction'
+import type { LastInteraction } from '@/session/lastInteraction'
 import { BUI_CHAT_MESSAGE } from './protocol'
 import type { ActionResolution } from './ProviderResolver'
 

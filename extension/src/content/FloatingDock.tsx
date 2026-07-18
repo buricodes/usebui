@@ -18,7 +18,7 @@ type FloatingDockProps = {
   onPointToElement: (target: string) => Promise<boolean>
   onScrollToElement: (target: string) => Promise<boolean>
   onClickElement: (target: string) => Promise<boolean>
-  onFillElement: (target: string, value: string) => Promise<boolean>
+  onFillElement: (target: string, value: string) => Promise<{ found: boolean; valueConfirmed: boolean }>
   onAutofillFields: () => Promise<number>
   onThinkingChange?: (thinking: boolean) => void
 }

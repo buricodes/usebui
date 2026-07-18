@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { isInsideBuiUI } from '@/lib/buiHost'
-import { collectLeafCandidates, collectSelection } from '@/services/domSelection'
-import type { DragSelection, Rect } from '@/services/domSelection'
+import { collectLeafCandidates, collectSelection } from '@/browser/actions/domSelection'
+import type { DragSelection, Rect } from '@/browser/actions/domSelection'
 
 const MIN_DRAG_DISTANCE = 8
 

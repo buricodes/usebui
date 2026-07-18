@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { useAutocorrect } from '@/hooks/useAutocorrect'
 import { useClipboardNotice } from '@/hooks/useClipboardNotice'
 import { useCursorTarget } from '@/hooks/useCursorTarget'
-import { useElementActions } from '@/hooks/useElementActions'
+import { useElementActions } from '@/browser/actions/useElementActions'
 import { useMarqueeSelection } from '@/hooks/useMarqueeSelection'
 import { useMousePosition } from '@/hooks/useMousePosition'
 

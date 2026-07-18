@@ -1,10 +1,10 @@
-import type { BuiAction } from '@/services/buiAi'
-import { resolveLocalAction } from '@/services/buiAi'
+import type { BuiAction } from '@/ai/localCommands'
+import { resolveLocalAction } from '@/ai/localCommands'
 import type { BrowserContext } from '@/types/browserContext'
 
 import type { AIProvider } from './AIProvider'
 import type { AiConfig } from './config'
-import type { LastInteraction } from './lastInteraction'
+import type { LastInteraction } from '@/session/lastInteraction'
 import { createLocalProvider } from './providers/LocalProvider'
 import { createOllamaProvider } from './providers/OllamaProvider'
 

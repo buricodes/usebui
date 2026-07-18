@@ -22,6 +22,8 @@ export type ContextVerification = {
   focusedElementChanged: boolean
   dialogsChanged: boolean
   contextChanged: boolean
+  fieldValueConfirmed?: boolean
+  filledCount?: number
 }
 
 export type BrowserContext = {

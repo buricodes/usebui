@@ -1,4 +1,4 @@
-import { isVisible } from '@/services/elementFinder'
+import { isVisible } from '@/browser/actions/elementFinder'
 
 import { capUniqueTexts } from '../collectorUtils'
 
