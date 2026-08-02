@@ -1,0 +1,31 @@
+package main
+
+import (
+	"fmt"
+
+	"server-bui/global"
+	"server-bui/internal/initialize"
+	"server-bui/pkg/utils"
+)
+
+func main() {
+	loadedEnv := utils.LoadDotEnv(".env")
+
+	initialize.LoadConfig("config/config.yaml")
+	initialize.LoadLogger()
+
+	if loadedEnv {
+		global.Logger.Info("loaded .env file")
+	}
+
+	aiService := initialize.AIService()
+	ttsService := initialize.TTSService()
+	router := initialize.Routers(aiService, ttsService)
+
+	addr := fmt.Sprintf(":%d", global.Config.Server.Port)
+	global.Logger.Info("server-bui starting", "addr", addr)
+
+	if err := router.Run(addr); err != nil {
+		global.Logger.Error("server stopped", "error", err)
+	}
+}

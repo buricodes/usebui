@@ -1,0 +1,34 @@
+package routers
+
+import (
+	"github.com/gin-gonic/gin"
+
+	"server-bui/internal/controller"
+	"server-bui/internal/middlewares"
+	"server-bui/internal/service/ai"
+	"server-bui/internal/service/tts"
+)
+
+func New(aiService *ai.Service, ttsService *tts.Service) *gin.Engine {
+	router := gin.New()
+	router.Use(gin.Recovery(), middlewares.RequestLogger())
+
+	router.GET("/", func(c *gin.Context) {
+		c.JSON(200, gin.H{"message": "server-bui is running"})
+	})
+
+	health := controller.NewHealthController()
+	completion := controller.NewCompletionController(aiService)
+	speech := controller.NewSpeechController(ttsService)
+	availability := controller.NewAvailabilityController(aiService, ttsService)
+
+	v1 := router.Group("/api/v1")
+	{
+		v1.GET("/health", health.Health)
+		v1.POST("/complete", completion.Complete)
+		v1.GET("/availability", availability.Availability)
+		v1.POST("/speech", speech.Synthesize)
+	}
+
+	return router
+}
