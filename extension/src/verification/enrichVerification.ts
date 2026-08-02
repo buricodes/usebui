@@ -8,13 +8,18 @@ export function enrichVerification(
   verification: ContextVerification,
 ): ContextVerification {
   if (action.type === 'fill') {
+    const fillResult = result as FillResult
     return {
       ...verification,
-      fieldValueConfirmed: (result as FillResult).valueConfirmed,
+      targetFound: fillResult.found,
+      fieldValueConfirmed: fillResult.valueConfirmed,
     }
   }
   if (action.type === 'autofill') {
     return { ...verification, filledCount: result as number }
+  }
+  if (action.type === 'click' || action.type === 'point' || action.type === 'scroll') {
+    return { ...verification, targetFound: result as boolean }
   }
   return verification
 }

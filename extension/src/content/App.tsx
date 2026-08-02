@@ -17,7 +17,7 @@ import { MarqueeBox } from './MarqueeBox'
 import { SelectionDialog } from './SelectionDialog'
 
 export function App() {
-  const [isThinking, setIsThinking] = useState(false)
+  const [isThinking, setIsThinking] = useState(true)
   const { x, y, isVisible: isMouseVisible } = useMousePosition()
   const { targetX, targetY, isGliding, moveTo } = useCursorTarget(x, y, isThinking)
   const {

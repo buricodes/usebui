@@ -3,20 +3,11 @@ import { pushDebugLogs } from '@/lib/debugLog'
 import { BUI_CORRECT_MESSAGE } from './protocol'
 import type { CorrectionResolution } from './ProviderResolver'
 
-const CORRECTION_TIMEOUT_MS = 120000
-
-function timeout(ms: number): Promise<null> {
-  return new Promise((resolve) => setTimeout(() => resolve(null), ms))
-}
-
 export async function requestTextCorrection(text: string): Promise<string | null> {
   try {
-    const response = await Promise.race([
-      chrome.runtime.sendMessage({ type: BUI_CORRECT_MESSAGE, text }),
-      timeout(CORRECTION_TIMEOUT_MS),
-    ])
+    const response = await chrome.runtime.sendMessage({ type: BUI_CORRECT_MESSAGE, text })
     if (!response) {
-      pushDebugLogs([`[relay] timed out after ${CORRECTION_TIMEOUT_MS}ms waiting for background`])
+      pushDebugLogs(['[relay] no response from background'])
       return null
     }
 

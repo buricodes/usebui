@@ -15,8 +15,9 @@ export async function resolveAiAction(
   message: string,
   context: BrowserContext,
   lastInteraction?: LastInteraction,
+  plan?: string[],
 ): Promise<ActionResolution> {
-  return resolveAction(message, context, lastInteraction, createProviders(loadAiConfig()))
+  return resolveAction(message, context, lastInteraction, plan, createProviders(loadAiConfig()))
 }
 
 export async function resolveAiCorrection(text: string): Promise<CorrectionResolution> {

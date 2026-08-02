@@ -1,11 +1,15 @@
+import { OFFLINE_REPLY } from '@/const/ai'
 import type { LastInteraction } from '@/session/lastInteraction'
 import { requestAiAction } from './requestAiAction'
-import { resolveLocalAction } from './localCommands'
 
-export type { BuiAction } from './localCommands'
+export type { BuiAction, ResolvedAction } from './buiAction'
 export type { LastInteraction } from '@/session/lastInteraction'
 
-export async function resolveBuiAction(message: string, lastInteraction?: LastInteraction) {
-  const aiAction = await requestAiAction(message, lastInteraction)
-  return aiAction ?? (await resolveLocalAction(message))
+export async function resolveBuiAction(
+  message: string,
+  lastInteraction?: LastInteraction,
+  plan?: string[],
+) {
+  const resolved = await requestAiAction(message, lastInteraction, plan)
+  return resolved ?? { action: { type: 'reply' as const, text: OFFLINE_REPLY } }
 }

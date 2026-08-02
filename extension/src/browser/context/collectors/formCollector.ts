@@ -22,15 +22,15 @@ function describeInput(element: HTMLElement): InputInfo {
   }
 }
 
-export function collectInputs(): InputInfo[] {
-  const candidates = Array.from(document.querySelectorAll<HTMLElement>(FILLABLE_SELECTOR)).filter(
+export function collectInputs(root: ParentNode = document): InputInfo[] {
+  const candidates = Array.from(root.querySelectorAll<HTMLElement>(FILLABLE_SELECTOR)).filter(
     isVisible,
   )
   return prioritizeByViewport(candidates).slice(0, MAX_INPUTS).map(describeInput)
 }
 
-export function collectForms(): FormInfo[] {
-  const forms = Array.from(document.querySelectorAll<HTMLFormElement>('form'))
+export function collectForms(root: ParentNode = document): FormInfo[] {
+  const forms = Array.from(root.querySelectorAll<HTMLFormElement>('form'))
   return forms.map((form) => ({
     name:
       form.getAttribute('aria-label') ??

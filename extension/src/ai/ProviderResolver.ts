@@ -1,26 +1,27 @@
-import type { BuiAction } from '@/ai/localCommands'
-import { resolveLocalAction } from '@/ai/localCommands'
+import { OFFLINE_REPLY } from '@/const/ai'
+import type { BuiAction } from '@/ai/buiAction'
 import type { BrowserContext } from '@/types/browserContext'
 
 import type { AIProvider } from './AIProvider'
 import type { AiConfig } from './config'
 import type { LastInteraction } from '@/session/lastInteraction'
-import { createLocalProvider } from './providers/LocalProvider'
-import { createOllamaProvider } from './providers/OllamaProvider'
+import { createBackendProvider } from './providers/BackendProvider'
+
+const BACKEND_PROVIDERS = ['claude-cli', 'ollama']
 
 export function createProviders(config: AiConfig): AIProvider[] {
-  const providers: AIProvider[] = []
-  if (config.ollama) providers.push(createOllamaProvider(config.ollama))
-  providers.push(createLocalProvider())
-  return providers
+  const { backendUrl } = config
+  if (!backendUrl) return []
+  return BACKEND_PROVIDERS.map((name) => createBackendProvider(backendUrl, name))
 }
 
-export type ActionResolution = { action: BuiAction; logs: string[] }
+export type ActionResolution = { action: BuiAction; plan?: string[]; logs: string[] }
 
 export async function resolveAction(
   message: string,
   context: BrowserContext,
   lastInteraction: LastInteraction | undefined,
+  plan: string[] | undefined,
   providers: AIProvider[],
 ): Promise<ActionResolution> {
   const logs: string[] = []
@@ -33,16 +34,16 @@ export async function resolveAction(
 
     try {
       const startedAt = Date.now()
-      const action = await provider.resolveAction(message, context, lastInteraction)
+      const resolved = await provider.resolveAction(message, context, lastInteraction, plan)
       logs.push(`[${name}] responded in ${Date.now() - startedAt}ms`)
-      if (action) return { action, logs }
+      if (resolved) return { action: resolved.action, plan: resolved.plan, logs }
       logs.push(`[${name}] returned no action`)
     } catch (error) {
       logs.push(`[${name}] error: ${error instanceof Error ? error.message : String(error)}`)
     }
   }
 
-  return { action: await resolveLocalAction(message), logs }
+  return { action: { type: 'reply', text: OFFLINE_REPLY }, logs }
 }
 
 export type CorrectionResolution = { correction: string | null; logs: string[] }

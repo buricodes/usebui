@@ -10,6 +10,7 @@ export type ChatMessageRequest = {
   text: string
   context: BrowserContext
   lastInteraction?: LastInteraction
+  plan?: string[]
 }
 
 export type CorrectMessageRequest = {

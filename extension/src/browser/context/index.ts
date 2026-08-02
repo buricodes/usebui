@@ -1,7 +1,7 @@
-import type { BrowserContext } from '@/types/browserContext'
+import type { ActiveDialog, BrowserContext } from '@/types/browserContext'
 
 import { collectButtons } from './collectors/buttonCollector'
-import { collectDialogs } from './collectors/dialogCollector'
+import { collectDialogs, describeDialog, findActiveDialog } from './collectors/dialogCollector'
 import { collectFocusedElement } from './collectors/focusCollector'
 import { collectForms, collectInputs } from './collectors/formCollector'
 import { collectHeadings } from './collectors/headingCollector'
@@ -10,8 +10,19 @@ import { collectPage } from './collectors/pageCollector'
 import { collectSelectedText } from './collectors/selectionCollector'
 import { collectViewport } from './collectors/viewportCollector'
 
+function describeActiveDialog(dialogElement: HTMLElement): ActiveDialog {
+  return {
+    label: describeDialog(dialogElement),
+    headings: collectHeadings(dialogElement),
+    buttons: collectButtons(dialogElement),
+    links: collectLinks(dialogElement),
+    inputs: collectInputs(dialogElement),
+  }
+}
+
 export function getBrowserContext(): BrowserContext {
   const { url, title } = collectPage()
+  const activeDialogElement = findActiveDialog()
 
   return {
     url,
@@ -27,6 +38,7 @@ export function getBrowserContext(): BrowserContext {
     selection: collectSelectedText(),
     focusedElement: collectFocusedElement(),
     dialogs: collectDialogs(),
+    activeDialog: activeDialogElement ? describeActiveDialog(activeDialogElement) : undefined,
     timestamp: Date.now(),
   }
 }

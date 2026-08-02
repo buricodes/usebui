@@ -2,15 +2,14 @@ import { useEffect, useRef, useState } from 'react'
 import { animate, useMotionValue } from 'motion/react'
 import type { MotionValue } from 'motion/react'
 
+import { pushDebugLogs } from '@/lib/debugLog'
 import { CURSOR_GLIDE_DURATION_MS } from '@/lib/timing'
 
 const FOLLOW_OFFSET_X = 20
 const FOLLOW_OFFSET_Y = 20
+const RESUME_FOLLOW_THRESHOLD_PX = 32
 
 const GLIDE_DURATION = CURSOR_GLIDE_DURATION_MS / 1000
-
-const ORBIT_RADIUS = 14
-const ORBIT_LOOP_DURATION_S = 1.4
 
 type GlideControls = {
   stop: () => void
@@ -23,9 +22,10 @@ export function useCursorTarget(
 ) {
   const targetX = useMotionValue(0)
   const targetY = useMotionValue(0)
-  const orbitAngle = useMotionValue(0)
   const [isGliding, setIsGliding] = useState(false)
   const activeGlide = useRef<GlideControls[]>([])
+  const isFollowingMouse = useRef(true)
+  const parkedAt = useRef<{ x: number; y: number } | null>(null)
 
   function stopGlide() {
     activeGlide.current.forEach((controls) => controls.stop())
@@ -36,6 +36,17 @@ export function useCursorTarget(
   useEffect(() => {
     function syncFromMouse() {
       if (isThinking) return
+
+      if (!isFollowingMouse.current) {
+        const parked = parkedAt.current
+        const movedDistance = parked
+          ? Math.hypot(mouseX.get() - parked.x, mouseY.get() - parked.y)
+          : Infinity
+        if (movedDistance < RESUME_FOLLOW_THRESHOLD_PX) return
+        isFollowingMouse.current = true
+        pushDebugLogs(['[cursor] resumed following mouse (moved past parked threshold)'])
+      }
+
       stopGlide()
       targetX.set(mouseX.get() + FOLLOW_OFFSET_X)
       targetY.set(mouseY.get() + FOLLOW_OFFSET_Y)
@@ -50,35 +61,11 @@ export function useCursorTarget(
     }
   }, [mouseX, mouseY, targetX, targetY, isThinking])
 
-  useEffect(() => {
-    if (!isThinking) return
-
-    const centerX = targetX.get()
-    const centerY = targetY.get()
-
-    const unsubscribeAngle = orbitAngle.on('change', (degrees) => {
-      const radians = (degrees * Math.PI) / 180
-      targetX.set(centerX + Math.cos(radians) * ORBIT_RADIUS)
-      targetY.set(centerY + Math.sin(radians) * ORBIT_RADIUS)
-    })
-
-    const controls = animate(orbitAngle, 360, {
-      duration: ORBIT_LOOP_DURATION_S,
-      repeat: Infinity,
-      ease: 'linear',
-    })
-
-    return () => {
-      controls.stop()
-      unsubscribeAngle()
-      orbitAngle.set(0)
-      targetX.set(centerX)
-      targetY.set(centerY)
-    }
-  }, [isThinking, orbitAngle, targetX, targetY])
-
   function moveTo(x: number, y: number) {
+    pushDebugLogs([`[cursor] moveTo ${JSON.stringify({ x, y })}`])
     stopGlide()
+    isFollowingMouse.current = false
+    parkedAt.current = { x: mouseX.get(), y: mouseY.get() }
     setIsGliding(true)
     activeGlide.current = [
       animate(targetX, x, { duration: GLIDE_DURATION, ease: 'easeInOut' }),

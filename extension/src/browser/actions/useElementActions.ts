@@ -1,7 +1,6 @@
 import { useRef, useState } from 'react'
 
 import { CURSOR_GLIDE_DURATION_MS, wait } from '@/lib/timing'
-import { isPronounTarget } from '@/ai/localCommands/targetReference'
 import { fillElementValue, readElementValue } from '@/browser/actions/elementFiller'
 import {
   findEmptyFillableFields,
@@ -15,6 +14,11 @@ const HIGHLIGHT_DURATION = 2000
 const CLICK_PRESS_DURATION = 150
 const RIPPLE_DURATION = 500
 const FILL_CONFIRM_DELAY_MS = 150
+const PRONOUN_TARGETS = ['it', 'that', 'this']
+
+function isPronounTarget(target: string): boolean {
+  return PRONOUN_TARGETS.includes(target.trim().toLowerCase())
+}
 
 export type FillResult = { found: boolean; valueConfirmed: boolean }
 

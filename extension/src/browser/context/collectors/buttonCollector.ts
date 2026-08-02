@@ -1,6 +1,7 @@
-import { getAccessibleText, isVisible } from '@/browser/actions/elementFinder'
+import { getAccessibleText, getElementState, isVisible } from '@/browser/actions/elementFinder'
+import type { LabeledElement } from '@/types/browserContext'
 
-import { capUniqueTexts, prioritizeByViewport } from '../collectorUtils'
+import { capUniqueLabeled, prioritizeByViewport } from '../collectorUtils'
 
 const BUTTON_SELECTOR = [
   'button',
@@ -10,9 +11,13 @@ const BUTTON_SELECTOR = [
   'summary',
 ].join(', ')
 
-export function collectButtons(): string[] {
-  const candidates = Array.from(document.querySelectorAll<HTMLElement>(BUTTON_SELECTOR)).filter(
+function describeButton(element: HTMLElement): LabeledElement {
+  return { label: getAccessibleText(element), ...getElementState(element) }
+}
+
+export function collectButtons(root: ParentNode = document): LabeledElement[] {
+  const candidates = Array.from(root.querySelectorAll<HTMLElement>(BUTTON_SELECTOR)).filter(
     isVisible,
   )
-  return capUniqueTexts(prioritizeByViewport(candidates).map(getAccessibleText))
+  return capUniqueLabeled(prioritizeByViewport(candidates).map(describeButton))
 }

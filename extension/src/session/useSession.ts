@@ -1,17 +1,18 @@
 import { useState } from 'react'
 
-import type { LastInteraction } from './lastInteraction'
+import type { TaskState } from './taskState'
 
 export function useSession() {
-  const [lastInteraction, setLastInteraction] = useState<LastInteraction | undefined>(undefined)
+  const [taskState, setTaskState] = useState<TaskState | undefined>(undefined)
 
-  function recordInteraction(interaction: LastInteraction) {
-    setLastInteraction(interaction)
+  function clearTask() {
+    setTaskState(undefined)
   }
 
-  function clearInteraction() {
-    setLastInteraction(undefined)
+  return {
+    taskState,
+    lastInteraction: taskState?.lastInteraction,
+    setTaskState,
+    clearTask,
   }
-
-  return { lastInteraction, recordInteraction, clearInteraction }
 }

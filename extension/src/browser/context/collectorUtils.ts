@@ -28,3 +28,21 @@ export function capUniqueTexts(texts: string[], limit = MAX_ITEMS_PER_CATEGORY):
 
   return result
 }
+
+export function capUniqueLabeled<T extends { label: string }>(
+  items: T[],
+  limit = MAX_ITEMS_PER_CATEGORY,
+): T[] {
+  const seen = new Set<string>()
+  const result: T[] = []
+
+  for (const item of items) {
+    const label = item.label.trim()
+    if (!label || seen.has(label)) continue
+    seen.add(label)
+    result.push({ ...item, label })
+    if (result.length >= limit) break
+  }
+
+  return result
+}

@@ -94,21 +94,42 @@ highlight around it. No new tab, no copy-paste, no breaking your flow.
 - **A persistent chat** — the input stays open across turns, so it's a real
   back-and-forth, not a one-shot dialog. History scrolls with the newest 5 messages
   visible, older ones fading out as new ones arrive.
-- **Real language understanding, with a local fallback** — every message first
-  goes to Gemini (see [`src/services/GeminiAi`](src/services/GeminiAi)), which
+- **Real language understanding, via a local backend** — every message goes to
+  [`server-bui`](../server-bui), a small Go service, which routes it to a
+  configured AI provider (`claude-cli` today, `ollama` as a fallback) and
   decides point/scroll/click/fill/autofill/reply from natural phrasing instead
-  of exact wording. If no API key is configured, or the call fails or times
-  out, Bui falls back to the original local pattern-matcher
-  ([`src/services/BuiAi`](src/services/BuiAi)) so the assistant never just goes
-  silent.
+  of exact wording. If the backend is unreachable, or every provider fails,
+  Bui replies that it can't reach its backend rather than guessing.
+- **Multi-step tasks that survive navigation** — a request that takes several
+  actions (open a form, fill it, submit) is tracked as a `TaskState`
+  ([`src/session/taskState.ts`](src/session/taskState.ts)), persisted per-tab
+  in `chrome.storage.session` so it survives a full page reload or Bui's own
+  "search" opening a new tab, and auto-resumes on the new page with no
+  retyping. Capped at 8 actions per task, with built-in repeat detection so a
+  stuck task says so instead of looping forever.
+- **A real Observer, not just booleans** — after every action, Bui compares
+  the page before and after
+  ([`src/verification`](src/verification), mechanical diffing only) and turns
+  that into specific, named events
+  ([`src/observation/events.ts`](src/observation/events.ts): a dialog opened,
+  a field's value was confirmed, a target wasn't found at all) fed back into
+  the next decision — instead of a generic "something changed," Bui gets told
+  _what_ changed. The page snapshot itself
+  ([`src/browser/context`](src/browser/context)) stays a purely factual
+  description of the DOM; it never decides what a fact means, that's the
+  Observer's job, kept deliberately separate so it doesn't turn into a pile of
+  special cases.
 
 Point, Scroll, Click, Fill, Autofill, and Search are the browser action engine
-so far (highlight-many next) that Gemini orchestrates the same way today's
-regex layer did — same `BuiAction` shape either way, so the two are a drop-in
-swap for each other.
+so far (highlight-many next), all resolved through the same `BuiAction` shape
+regardless of which provider answered.
 
 ## Coming next
 
+- Expanding the action vocabulary — select/dropdown, checkbox/radio, and
+  actual form submission are still missing, needed for real-world forms
+- Rich-text/contentEditable field support (many real "description" fields
+  aren't plain inputs)
 - Highlight-many — extending the same action engine
 - Batch actions on a marquee selection (highlight all / click all / ...)
 - Options page and side panel content
@@ -195,30 +216,63 @@ known limitation — see below).
 src/
   app/            shared app-level composition (providers, routers, etc.)
   assets/         static assets imported by code (images, fonts)
-  background/     MV3 background service worker
+  background/     MV3 background service worker — AI/TTS relay, taskStore.ts
+                  (chrome.storage.session-backed task persistence, keyed per tab)
   components/
     ui/           shadcn/ui primitives (generated via `npx shadcn add <name>`)
     common/       shared, hand-written components
   content/        the on-page overlay: dock, cursor, highlight, chat
   hooks/          shared React hooks (mouse tracking, cursor targeting, ...)
+    useBuiConversation.ts   orchestrates a whole task: submits, resumes a
+                  pending task on mount, wires the execution loop's callbacks
   lib/            framework-agnostic library code (e.g. `cn`, `wait`)
-  services/       DOM search + the "what should Bui do" decision layer
-    GeminiAi/     real language understanding (resolveWithGemini), tried first
-    BuiAi/        local pattern-matching brain (resolveLocalAction), the
-                  fallback used when Gemini isn't configured or fails
-    resolveBuiAction.ts   entry point: tries GeminiAi, falls back to BuiAi
+  ai/             AI decision layer — provider interface, ProviderResolver
+                  (tries each configured provider in order, falls back to an
+                  offline reply if none answer), and the action/correction
+                  prompt schemas. `plan: string[]` (remaining sub-goals) rides
+                  alongside the chosen action as advisory context, never
+                  overriding what the live page snapshot says to actually do
+    providers/    BackendProvider — talks to server-bui's /api/v1/complete
+  browser/
+    context/      the Observer's factual layer — collectors gather raw DOM
+                  facts only (buttons, links, inputs, headings, the active
+                  dialog if one is open), never interpret them; formatForPrompt.ts
+                  is the one place that decides what to foreground for the AI
+    actions/      DOM search/matching (elementFinder.ts) and the actual
+                  point/scroll/click/fill/autofill handlers (useElementActions.ts)
+  execution/      the Executor — executeStep.ts runs one action, executionLoop.ts
+                  is the plan → act → observe → replan loop itself (capped at
+                  8 iterations per task, stops on a repeat, an error, or a reply)
+  verification/   mechanical before/after page-snapshot diffing only (booleans:
+                  did the URL change, did a dialog change, ...), no interpretation
+  observation/    the Observer's semantic layer — turns the mechanical diff into
+                  named `ObservationEvent`s (a dialog opened/closed, a field's
+                  value was confirmed, a target wasn't found), added only when
+                  a real reproduced failure justifies a new event type
+  session/        `TaskState` (the in-progress goal: original request, plan,
+                  last interaction, iteration count) and its React-state mirror
+  services/       DOM search + supporting browser-facing services
+    tts/          text-to-speech, proxied through server-bui's /api/v1/speech
     speech/       SpeechProvider interface + createSpeechProvider() factory —
                   the swap point for a future Whisper/Deepgram/etc. provider
     tabs/         chrome.tabs message protocol used by the search action (a
                   content script can't call chrome.tabs.create directly)
+    tasks/        the relay client for saving/loading/clearing TaskState,
+                  mirrors how the AI/TTS relays talk to the background script
   stores/         app state (e.g. Zustand stores, to be added later)
   styles/         global CSS, Tailwind entry point
   types/          shared TypeScript types, grouped into one folder per domain
     chat/         e.g. `ChatMessage` (src/types/chat/message.ts, barrelled via index.ts)
+    browserContext/   the factual page-snapshot shape the Observer produces
   utils/          small pure helper functions
   sidepanel/      side panel entry (HTML + React root)
   options/        options page entry (HTML + React root)
 ```
+
+The Planner/Executor/Observer split referenced in `docs/*.md`'s design discussions maps onto this
+structure informally today: `browser/context` + `verification` + `observation` together are the
+Observer, `execution/*` is the Executor, and there's no separate Planner module yet — the plan is
+still produced by the same call that picks the action (`ai/actionSchema.ts`'s `plan` field).
 
 Path alias `@` points to `src/` (configured in both `vite.config.ts` and `tsconfig.app.json`).
 
@@ -238,11 +292,11 @@ npx shadcn@latest add button
 
 Copy `.env.example` to `.env`. Only variables prefixed with `VITE_` are exposed to client code via `import.meta.env`.
 
-Set `VITE_GEMINI_API_KEY` to a [Gemini API key](https://aistudio.google.com/apikey) to enable
-real language understanding. Without it, Bui works exactly as before, just on the local
-pattern-matcher — no broken experience either way, and no rebuild needed to add the key later,
-just add it to `.env` and rebuild.
+Set `VITE_BUI_BACKEND_URL` to where [`server-bui`](../server-bui) is running
+(`http://localhost:8787` in development) to enable real language understanding
+and speech. Without it, or if the backend is unreachable, Bui still runs but
+just replies that it can't reach its backend instead of resolving an action.
 
-**Note:** like any client-side extension calling a model API directly, this key ships inside the
-built bundle and can be extracted by anyone who unpacks it. Fine for personal use with a
-usage-capped key; a real deployment would route this through a backend proxy instead.
+Secrets (AI provider keys, ElevenLabs) live in `server-bui`'s own environment,
+never in this extension's `.env` — nothing secret should ever ship inside the
+built extension bundle.

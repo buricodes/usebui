@@ -3,29 +3,23 @@ import { pushDebugLogs } from '@/lib/debugLog'
 import { base64ToArrayBuffer } from './audioEncoding'
 import { BUI_SPEAK_MESSAGE } from './protocol'
 
-const SPEECH_TIMEOUT_MS = 30000
+export type SpeechAudio = { buffer: ArrayBuffer; contentType: string }
 
-function timeout(ms: number): Promise<null> {
-  return new Promise((resolve) => setTimeout(() => resolve(null), ms))
-}
-
-export async function requestSpeechAudio(text: string): Promise<ArrayBuffer | null> {
+export async function requestSpeechAudio(text: string): Promise<SpeechAudio | null> {
   try {
-    const response = await Promise.race([
-      chrome.runtime.sendMessage({ type: BUI_SPEAK_MESSAGE, text }),
-      timeout(SPEECH_TIMEOUT_MS),
-    ])
+    const response = await chrome.runtime.sendMessage({ type: BUI_SPEAK_MESSAGE, text })
 
     if (!response) {
-      pushDebugLogs(['[kokoro] no audio returned (timed out or synthesis failed)'])
+      pushDebugLogs(['[speech] no audio returned (synthesis failed)'])
       return null
     }
 
-    const buffer = base64ToArrayBuffer(response as string)
-    pushDebugLogs([`[kokoro] received ${buffer.byteLength} bytes of audio`])
-    return buffer
+    const { audio, contentType } = response as { audio: string; contentType: string }
+    const buffer = base64ToArrayBuffer(audio)
+    pushDebugLogs([`[speech] received ${buffer.byteLength} bytes of ${contentType}`])
+    return { buffer, contentType }
   } catch (error) {
-    pushDebugLogs([`[kokoro] ${error instanceof Error ? error.message : String(error)}`])
+    pushDebugLogs([`[speech] ${error instanceof Error ? error.message : String(error)}`])
     return null
   }
 }

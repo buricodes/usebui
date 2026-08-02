@@ -2,8 +2,11 @@ import { BUI_OPEN_URL_MESSAGE } from '@/services/tabs/protocol'
 import { normalizeSearchInput } from '@/services/tabs/searchQuery'
 import { withVerification } from '@/verification/withVerification'
 import { enrichVerification } from '@/verification/enrichVerification'
+import { deriveObservationEvents } from '@/observation'
+import type { ObservationEvent } from '@/observation'
 import type { BuiAction } from '@/ai/resolveBuiAction'
 import type { FillResult } from '@/browser/actions/useElementActions'
+import type { TaskState } from '@/session/taskState'
 import type { ContextVerification } from '@/types/browserContext'
 import type { StepExecutor } from '@/execution/executionLoop'
 
@@ -17,8 +20,12 @@ export type ActionHandlers = {
 
 type ExecutableAction = Exclude<BuiAction, { type: 'reply' }>
 
-function openSearch(query: string): Promise<boolean> {
-  chrome.runtime.sendMessage({ type: BUI_OPEN_URL_MESSAGE, url: normalizeSearchInput(query) })
+function openSearch(query: string, task: TaskState): Promise<boolean> {
+  chrome.runtime.sendMessage({
+    type: BUI_OPEN_URL_MESSAGE,
+    url: normalizeSearchInput(query),
+    task,
+  })
   return Promise.resolve(true)
 }
 
@@ -26,7 +33,11 @@ function foundMessage(target: string, successMessage: string) {
   return (found: boolean) => (found ? successMessage : `I couldn't find "${target}" on this page.`)
 }
 
-async function performAction(action: ExecutableAction, handlers: ActionHandlers): Promise<unknown> {
+async function performAction(
+  action: ExecutableAction,
+  handlers: ActionHandlers,
+  task: TaskState,
+): Promise<unknown> {
   switch (action.type) {
     case 'point':
       return handlers.onPointToElement(action.target)
@@ -39,7 +50,7 @@ async function performAction(action: ExecutableAction, handlers: ActionHandlers)
     case 'autofill':
       return handlers.onAutofillFields()
     case 'search':
-      return openSearch(action.query)
+      return openSearch(action.query, task)
   }
 }
 
@@ -72,11 +83,16 @@ function formatResultMessage(action: ExecutableAction, result: unknown): string 
 export function createStepExecutor(handlers: ActionHandlers): StepExecutor {
   return async function executeStep(
     action: ExecutableAction,
-  ): Promise<{ message: string; verification: ContextVerification }> {
-    const { result, verification } = await withVerification(() => performAction(action, handlers))
+    task: TaskState,
+  ): Promise<{ message: string; verification: ContextVerification; events: ObservationEvent[] }> {
+    const { result, before, after, verification } = await withVerification(() =>
+      performAction(action, handlers, task),
+    )
+    const enrichedVerification = enrichVerification(action, result, verification)
     return {
       message: formatResultMessage(action, result),
-      verification: enrichVerification(action, result, verification),
+      verification: enrichedVerification,
+      events: deriveObservationEvents(before, after, action, enrichedVerification),
     }
   }
 }

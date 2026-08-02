@@ -1,3 +1,9 @@
+export type LabeledElement = {
+  label: string
+  selected?: boolean
+  current?: boolean
+}
+
 export type InputInfo = {
   type: string
   label: string
@@ -24,6 +30,15 @@ export type ContextVerification = {
   contextChanged: boolean
   fieldValueConfirmed?: boolean
   filledCount?: number
+  targetFound?: boolean
+}
+
+export type ActiveDialog = {
+  label: string
+  headings: string[]
+  buttons: LabeledElement[]
+  links: LabeledElement[]
+  inputs: InputInfo[]
 }
 
 export type BrowserContext = {
@@ -31,8 +46,8 @@ export type BrowserContext = {
   title: string
   page: {
     headings: string[]
-    buttons: string[]
-    links: string[]
+    buttons: LabeledElement[]
+    links: LabeledElement[]
     inputs: InputInfo[]
     forms: FormInfo[]
   }
@@ -44,5 +59,6 @@ export type BrowserContext = {
   selection?: string
   focusedElement?: FocusedElementInfo
   dialogs: string[]
+  activeDialog?: ActiveDialog
   timestamp: number
 }

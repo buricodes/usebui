@@ -1,4 +1,4 @@
-import type { BuiAction } from '@/ai/localCommands'
+import type { ResolvedAction } from '@/ai/buiAction'
 import type { BrowserContext } from '@/types/browserContext'
 
 import type { LastInteraction } from '@/session/lastInteraction'
@@ -10,6 +10,7 @@ export type AIProvider = {
     message: string,
     context: BrowserContext,
     lastInteraction?: LastInteraction,
-  ) => Promise<BuiAction | null>
+    plan?: string[],
+  ) => Promise<ResolvedAction | null>
   resolveCorrection: (text: string) => Promise<string | null>
 }

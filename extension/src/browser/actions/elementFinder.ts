@@ -99,6 +99,16 @@ export function getAccessibleText(element: HTMLElement): string {
   return collapseExactDuplicate(rendered)
 }
 
+export function getElementState(element: HTMLElement): { selected?: boolean; current?: boolean } {
+  const state: { selected?: boolean; current?: boolean } = {}
+  if (element.getAttribute('aria-selected') === 'true') state.selected = true
+
+  const current = element.getAttribute('aria-current')
+  if (current && current !== 'false') state.current = true
+
+  return state
+}
+
 function scoreMatch(candidateText: string, query: string, tagName: string): number {
   const candidate = candidateText.toLowerCase().trim()
   if (!candidate || !query) return 0

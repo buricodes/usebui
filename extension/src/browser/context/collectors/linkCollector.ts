@@ -1,12 +1,15 @@
-import { getAccessibleText, isVisible } from '@/browser/actions/elementFinder'
+import { getAccessibleText, getElementState, isVisible } from '@/browser/actions/elementFinder'
+import type { LabeledElement } from '@/types/browserContext'
 
-import { capUniqueTexts, prioritizeByViewport } from '../collectorUtils'
+import { capUniqueLabeled, prioritizeByViewport } from '../collectorUtils'
 
 const LINK_SELECTOR = 'a[href]'
 
-export function collectLinks(): string[] {
-  const candidates = Array.from(document.querySelectorAll<HTMLElement>(LINK_SELECTOR)).filter(
-    isVisible,
-  )
-  return capUniqueTexts(prioritizeByViewport(candidates).map(getAccessibleText))
+function describeLink(element: HTMLElement): LabeledElement {
+  return { label: getAccessibleText(element), ...getElementState(element) }
+}
+
+export function collectLinks(root: ParentNode = document): LabeledElement[] {
+  const candidates = Array.from(root.querySelectorAll<HTMLElement>(LINK_SELECTOR)).filter(isVisible)
+  return capUniqueLabeled(prioritizeByViewport(candidates).map(describeLink))
 }

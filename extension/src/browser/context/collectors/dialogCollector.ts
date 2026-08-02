@@ -4,7 +4,7 @@ import { capUniqueTexts } from '../collectorUtils'
 
 const DIALOG_SELECTOR = '[role="dialog"], [role="alertdialog"], dialog[open]'
 
-function describeDialog(element: HTMLElement): string {
+export function describeDialog(element: HTMLElement): string {
   const label = element.getAttribute('aria-label')
   if (label) return label
 
@@ -14,9 +14,14 @@ function describeDialog(element: HTMLElement): string {
   return 'Untitled dialog'
 }
 
+function findDialogElements(): HTMLElement[] {
+  return Array.from(document.querySelectorAll<HTMLElement>(DIALOG_SELECTOR)).filter(isVisible)
+}
+
 export function collectDialogs(): string[] {
-  const candidates = Array.from(document.querySelectorAll<HTMLElement>(DIALOG_SELECTOR)).filter(
-    isVisible,
-  )
-  return capUniqueTexts(candidates.map(describeDialog))
+  return capUniqueTexts(findDialogElements().map(describeDialog))
+}
+
+export function findActiveDialog(): HTMLElement | null {
+  return findDialogElements()[0] ?? null
 }

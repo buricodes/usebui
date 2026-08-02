@@ -1,14 +1,25 @@
 import { pushDebugLogs } from '@/lib/debugLog'
 
-export function playAudioBuffer(buffer: ArrayBuffer): void {
-  const url = URL.createObjectURL(new Blob([buffer], { type: 'audio/mpeg' }))
-  const audio = new Audio(url)
+let audioContext: AudioContext | null = null
 
-  audio.addEventListener('ended', () => URL.revokeObjectURL(url))
-  audio.play().catch((error) => {
+function getAudioContext(): AudioContext {
+  audioContext ??= new AudioContext()
+  return audioContext
+}
+
+export async function playAudioBuffer(buffer: ArrayBuffer): Promise<void> {
+  try {
+    const context = getAudioContext()
+    if (context.state === 'suspended') await context.resume()
+
+    const decoded = await context.decodeAudioData(buffer)
+    const source = context.createBufferSource()
+    source.buffer = decoded
+    source.connect(context.destination)
+    source.start()
+  } catch (error) {
     pushDebugLogs([
-      `[kokoro] playback failed: ${error instanceof Error ? error.message : String(error)}`,
+      `[speech] playback failed: ${error instanceof Error ? error.message : String(error)}`,
     ])
-    URL.revokeObjectURL(url)
-  })
+  }
 }
