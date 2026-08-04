@@ -37,7 +37,7 @@ export default defineManifest({
   host_permissions: ['http://localhost:8787/*'],
   web_accessible_resources: [
     {
-      resources: ['dock.css', 'selection-lookup.gif'],
+      resources: ['dock.css', 'selection-lookup.gif', 'audio/*'],
       matches: ['<all_urls>'],
     },
   ],

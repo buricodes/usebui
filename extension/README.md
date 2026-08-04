@@ -30,31 +30,38 @@ it something, it **points, scrolls, and highlights right there on the page you'r
 already looking at.**
 
 Ask "where's the sign out button" or "point to pricing", and watch Bui's own cursor
-glide across the page, scroll to the answer if it's off-screen, and pulse a
-highlight around it. No new tab, no copy-paste, no breaking your flow.
+glide across the page and scroll to the answer if it's off-screen. No new tab,
+no copy-paste, no breaking your flow.
 
 ## What's working right now
 
-- **A floating dock** (mic + wake button) that lives quietly in the corner of every
-  page, styled as its own isolated overlay — never touches the host page's CSS.
-  A small lock icon lets you unlock and drag it anywhere on the page — the
-  cursor switches to grab, and the dock is clamped to the viewport so it can
-  reach any corner but never go off-screen. Locked by default.
+- **A floating dock** that lives quietly in the corner of every page, styled as
+  its own isolated overlay — never touches the host page's CSS. It only shows
+  chat history and the input box when there's something to show; the one
+  persistent control on it is the lock icon, which unlocks it for dragging
+  anywhere on the page — the cursor switches to grab, and the dock is clamped
+  to the viewport so it can reach any corner but never go off-screen. Locked
+  by default. There's no button on it to start anything — see Voice input
+  below for the only way in.
 - **A custom cursor** with its own personality: a tilted, glowing triangle that
   follows your real mouse with a soft spring, fades out when you switch tabs, and
-  reappears instantly when you switch back.
+  reappears instantly when you switch back. Swaps to a different animated glyph
+  in the same spot depending on what Bui's doing — a pulsing 4-bar waveform while
+  it's listening to you, a spinning gradient loader while it's waiting on a
+  response — cross-fading between all three
+  ([`src/content/Cursor.tsx`](src/content/Cursor.tsx)).
 - **"Point to X"** — the actual mechanism, not just UI. Type _"where is the login
   button"_, _"I can't find pricing"_, _"show me the dashboard"_, or a dozen other
   natural phrasings, and Bui searches the real DOM, scrolls to the match if it's
-  off-screen, glides its cursor there, and pulses a highlight around it.
+  off-screen, and glides its cursor there.
 - **"Scroll to X"** — the same search, minus the cursor theater. Also understands
   "scroll to top/bottom" and landmarks like "scroll to footer". Say "it"/"that"
   instead of naming something again and Bui resolves it to whatever it last found —
   _"point to Submit"_ then just _"scroll to it"_ works.
 - **"Click X"** — the first action with a real side effect, so it doesn't fire
-  instantly: Bui glides the cursor there, highlights it, waits until the cursor has
-  actually arrived, plays a little press animation, and only then clicks for real —
-  with a small ripple confirming the moment it lands. Works with "it"/"that" too:
+  instantly: Bui glides the cursor there, waits until it has actually arrived,
+  plays a little press animation, and only then clicks for real — with a small
+  ripple confirming the moment it lands. Works with "it"/"that" too:
   _"point to Save changes"_ then _"click it"_.
 - **"Fill X with Y"** — types into a form field on command (_"fill email with
   test@example.com"_, _"type hello into the search box"_, _"set username to
@@ -69,28 +76,60 @@ highlight around it. No new tab, no copy-paste, no breaking your flow.
   email shape for an `email` input, a phone-shaped string for `tel`, and for
   generic text fields, a value inferred from the field's own label ("name" →
   a name, "message" → a sentence) rather than the same filler everywhere.
-- **Voice input** — press **Option+Space** (Mac) or **Ctrl+Shift+Space**
-  (Windows/Linux), or click the mic button, to start listening; press/click
-  again to stop (a toggle, not a hold). Speech transcribes live into the same
-  input box you'd otherwise type into — stopping submits the final transcript
-  exactly like pressing Enter would. Built behind a swappable `SpeechProvider`
-  interface ([`src/services/speech`](src/services/speech)) over today's free,
-  built-in Web Speech API, so a future paid streaming provider (Whisper,
-  Deepgram, ...) is a drop-in replacement, not a rewrite.
-  **Requires Google Chrome** — the underlying Web Speech API needs a
-  Google-issued key baked into the browser to reach its speech servers, which
-  privacy-focused Chromium forks like Brave deliberately don't ship with.
-  Everything else in Bui works the same in either browser; only voice needs
-  Chrome for now.
+- **Voice input** — hold **Cmd** then press **Ctrl** to start recording;
+  there's no mic button, that's the only way in. Stops itself — Bui watches
+  mic volume and cuts the recording after about a second of silence, so
+  there's no second key press needed (pressing the combo again while it's
+  listening still stops it early, if you want to cut it short). The combo
+  lives in one place
+  ([`src/hooks/useVoiceShortcut.ts`](src/hooks/useVoiceShortcut.ts)) if you
+  want to retune it — it relies on the Meta key, so it's only verified on
+  Mac; Windows/Linux (where Meta maps to the OS key, often intercepted
+  before it reaches the page) is untested. Records with `MediaRecorder`, uploads
+  the clip to [`server-bui`](../server-bui)'s `POST /api/v1/transcribe`
+  (ElevenLabs STT today), and the returned transcript is submitted exactly
+  like typing it and pressing Enter would. Transcription now happens
+  server-side after you stop talking rather than streaming live from the
+  browser, so there's no interim transcript while recording, unlike before.
+  Built behind a `VoiceService` abstraction
+  ([`src/services/voice`](src/services/voice)): the rest of the app only
+  ever consumes transcript/state/error events, not how the recording or
+  transcription actually happens — so swapping the upload endpoint for a
+  future streaming one only touches this layer.
+  No longer tied to Chrome specifically — the old Web Speech API dependency
+  (Google-key-gated, so Brave and other privacy-focused Chromium forks
+  couldn't use it) is gone, replaced by standard `MediaRecorder`/
+  `getUserMedia`, though this hasn't been verified on non-Chrome browsers
+  yet.
+- **Filler audio while Bui's thinking** — the moment you stop talking (or submit
+  typed text), a short spoken filler ("Checking...", "Let's see...", ...) plays
+  right away, so the real multi-second backend round trip doesn't feel like
+  dead air. Clips are grouped into categories
+  ([`src/services/fillerAudio`](src/services/fillerAudio)) with room to grow —
+  a `middle`/`end` escalation for waits that drag on is sketched but not wired
+  up; today it's one play per request. Fully cancellable: if the real reply
+  starts speaking, or a new request comes in, whatever filler is still playing
+  gets cut off immediately instead of overlapping
+  ([`src/hooks/useFillerAudio.ts`](src/hooks/useFillerAudio.ts)). TTS playback
+  itself ([`src/hooks/useTtsPlayback.ts`](src/hooks/useTtsPlayback.ts)) got the
+  same cancellable treatment, and both share one `AudioContext`
+  ([`src/services/tts/playAudio.ts`](src/services/tts/playAudio.ts)),
+  unlocked on the first real keypress/submit and re-resumed automatically if
+  Chrome suspends it while the tab's backgrounded.
 - **"Search X"** — _"search for react hooks"_, _"google the weather"_, _"look
   up cat pictures"_ opens a web search in a new tab; a domain-shaped query
   (_"google google.com"_) navigates straight there instead. Resolved from
   chat like every other action — no separate search UI.
-- **Marquee selection** — no setup needed: just hold the mouse down and drag
-  anywhere on the page to draw a selection box, same as a desktop file
-  manager, and everything it touches gets outlined. Visual only for now —
-  acting on a selection (highlight all, click all, ...) is the natural next
-  step.
+- **Marquee selection** — double-click anywhere on the page to arm it, then drag
+  to draw a selection box, same idea as a desktop file manager. The box is
+  dashed with a visible gap between dashes while dragging; once you release,
+  the finalized selection gets a solid highlight outline. The lookup popup that
+  used to appear after a selection (copy content, find the element, search the
+  web) has been pulled out for now — the underlying mechanism (drag-select,
+  capture the selected text/HTML, copy-to-clipboard) is still there in
+  [`useMarqueeSelection`](src/hooks/useMarqueeSelection.ts) and
+  [`useClipboardNotice`](src/hooks/useClipboardNotice.ts), just not wired to
+  any UI trigger right now.
 - **A persistent chat** — the input stays open across turns, so it's a real
   back-and-forth, not a one-shot dialog. History scrolls with the newest 5 messages
   visible, older ones fading out as new ones arrive.
@@ -135,6 +174,11 @@ regardless of which provider answered.
 - Options page and side panel content
 - An `offscreen`-document mic capture path, so voice input only needs
   microphone permission once (extension-wide) instead of per-website
+- Filler-audio escalation — `middle`/`end` clip tiers already exist
+  ([`src/services/fillerAudio`](src/services/fillerAudio)) but nothing plays
+  them yet for waits that drag on past the first filler
+- A way to open the input for typing that doesn't go through the voice
+  shortcut — right now opening it and starting to listen are the same action
 
 ## Getting started
 
@@ -165,7 +209,10 @@ like YouTube, Discord, or any HTTPS site. For testing on real websites, always u
    most UI updates automatically via HMR, but background/manifest changes and any
    `dist/` production rebuild need a manual reload
 
-Once loaded, open any page, click the orange wake button bottom-right, and try:
+Once loaded, open any page and hold **Cmd** then press **Ctrl** — this opens Bui's input and
+starts listening in the same motion. Say any of the following out loud and stop talking; Bui
+notices the silence and sends it itself. First use on a given site will prompt for microphone
+permission (per-site, a known limitation — see below).
 
 ```
 where is login
@@ -185,10 +232,9 @@ search for react hooks
 google google.com
 ```
 
-Or skip typing entirely — press **Option+Space** (Mac) / **Ctrl+Shift+Space** (Windows/Linux)
-anywhere on the page (or click the mic button), say any of the above out loud, then press/click
-again to stop. First use on a given site will prompt for microphone permission (per-site, a
-known limitation — see below).
+Prefer typing? The input stays open once it's been opened, so after that first voice prompt you
+can type straight into it and press Enter — there's currently no way to open it for typing
+without going through the voice shortcut first.
 
 ## Stack
 
@@ -252,9 +298,15 @@ src/
   session/        `TaskState` (the in-progress goal: original request, plan,
                   last interaction, iteration count) and its React-state mirror
   services/       DOM search + supporting browser-facing services
-    tts/          text-to-speech, proxied through server-bui's /api/v1/speech
-    speech/       SpeechProvider interface + createSpeechProvider() factory —
-                  the swap point for a future Whisper/Deepgram/etc. provider
+    tts/          text-to-speech, proxied through server-bui's /api/v1/speech;
+                  also owns the one shared AudioContext (playAudio.ts) every
+                  playback path decodes/plays through, and returns a
+                  cancellable handle rather than a bare promise
+    fillerAudio/  short local clips played while a request is in flight,
+                  decoded once and cached per clip, cancellable the same way
+    voice/        VoiceService interface + createVoiceService() factory —
+                  records with MediaRecorder, uploads to server-bui's
+                  /api/v1/transcribe (ElevenLabs STT)
     tabs/         chrome.tabs message protocol used by the search action (a
                   content script can't call chrome.tabs.create directly)
     tasks/        the relay client for saving/loading/clearing TaskState,

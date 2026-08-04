@@ -1,6 +1,6 @@
 import { pushDebugLogs } from '@/lib/debugLog'
 
-import { base64ToArrayBuffer } from './audioEncoding'
+import { base64ToArrayBuffer } from '@/utils/audioEncoding'
 import { BUI_SPEAK_MESSAGE } from './protocol'
 
 export type SpeechAudio = { buffer: ArrayBuffer; contentType: string }

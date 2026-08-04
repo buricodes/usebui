@@ -1,27 +1,30 @@
 import { useState } from 'react'
 
 import { useAutocorrect } from '@/hooks/useAutocorrect'
-import { useClipboardNotice } from '@/hooks/useClipboardNotice'
 import { useCursorTarget } from '@/hooks/useCursorTarget'
 import { useElementActions } from '@/browser/actions/useElementActions'
 import { useMarqueeSelection } from '@/hooks/useMarqueeSelection'
 import { useMousePosition } from '@/hooks/useMousePosition'
+import type { VoiceState } from '@/services/voice'
 
-import { AIOutput } from './AIOutput'
 import { AutocorrectSuggestion } from './AutocorrectSuggestion'
 import { ClickRipple } from './ClickRipple'
 import { Cursor } from './Cursor'
+import type { CursorMode } from './Cursor'
 import { FloatingDock } from './FloatingDock'
 import { Highlight } from './Highlight'
 import { MarqueeBox } from './MarqueeBox'
-import { SelectionDialog } from './SelectionDialog'
 
 export function App() {
   const [isThinking, setIsThinking] = useState(true)
+  const [voiceState, setVoiceState] = useState<VoiceState>('idle')
+  const [isAwaitingSpeech, setIsAwaitingSpeech] = useState(false)
+  const [hasAudioError, setHasAudioError] = useState(false)
   const { x, y, isVisible: isMouseVisible } = useMousePosition()
   const { targetX, targetY, isGliding, moveTo } = useCursorTarget(x, y, isThinking)
+  const cursorMode: CursorMode =
+    voiceState === 'listening' ? 'listening' : isAwaitingSpeech ? 'processing' : 'pointer'
   const {
-    highlightRect,
     ripple,
     cursorPressed,
     pointToElement,
@@ -30,20 +33,8 @@ export function App() {
     fillElement,
     autofillFields,
   } = useElementActions(moveTo)
-  const { marqueeRect, selectionRect, selectionText, selectionHtml, clearSelection } =
-    useMarqueeSelection()
+  const { marqueeRect, selectionRect } = useMarqueeSelection()
   const { suggestion, acceptSuggestion, dismissSuggestion } = useAutocorrect()
-  const { notice, copyToClipboard } = useClipboardNotice()
-
-  function handleCopyContent() {
-    clearSelection()
-    copyToClipboard(selectionText, "Couldn't find anything to copy.", 'Copied — ready to paste.')
-  }
-
-  function handleFindElement() {
-    clearSelection()
-    copyToClipboard(selectionHtml, "Couldn't find that element.", 'Found it — ready to paste.')
-  }
 
   return (
     <>
@@ -51,28 +42,14 @@ export function App() {
         color="var(--bui-primary)"
         x={targetX}
         y={targetY}
-        visible={isMouseVisible || isGliding}
+        visible={isMouseVisible || isGliding || cursorMode !== 'pointer'}
         pressed={cursorPressed}
+        mode={cursorMode}
+        hasAudioError={hasAudioError}
       />
-      {highlightRect && <Highlight rect={highlightRect} />}
       {selectionRect && <Highlight rect={selectionRect} />}
       {ripple && <ClickRipple x={ripple.x} y={ripple.y} />}
       {marqueeRect && <MarqueeBox {...marqueeRect} />}
-      {selectionRect && (
-        <SelectionDialog
-          snippet={selectionText}
-          onSearch={clearSelection}
-          onCopyContent={handleCopyContent}
-          onFindElement={handleFindElement}
-          onInstruction={clearSelection}
-          onCancel={clearSelection}
-        />
-      )}
-      {notice && (
-        <div className="bui-selection-toast">
-          <AIOutput text={notice} />
-        </div>
-      )}
       {suggestion && (
         <AutocorrectSuggestion
           correctedText={suggestion.correctedText}
@@ -88,6 +65,9 @@ export function App() {
         onFillElement={fillElement}
         onAutofillFields={autofillFields}
         onThinkingChange={setIsThinking}
+        onVoiceStateChange={setVoiceState}
+        onAwaitingSpeechChange={setIsAwaitingSpeech}
+        onAudioErrorChange={setHasAudioError}
       />
     </>
   )

@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { useChatMessages } from '@/hooks/useChatMessages'
-import { useSpeechInput } from '@/hooks/useSpeechInput'
+import { useVoiceInput } from '@/hooks/useVoiceInput'
 import { useVoiceShortcut } from '@/hooks/useVoiceShortcut'
 import { createStepExecutor } from '@/execution/executeStep'
 import type { ActionHandlers } from '@/execution/executeStep'
@@ -11,16 +11,20 @@ import { useSession } from '@/session/useSession'
 import { isTaskExpired } from '@/session/taskState'
 import type { TaskState } from '@/session/taskState'
 import { clearTaskState, loadTaskState, saveTaskState } from '@/services/tasks/taskClient'
-import type { SpeechErrorReason } from '@/services/speech'
-import { speakText } from '@/services/tts'
+import type { VoiceErrorReason, VoiceState } from '@/services/voice'
+import { useFillerAudio } from '@/hooks/useFillerAudio'
+import { useTtsPlayback } from '@/hooks/useTtsPlayback'
+import { unlockAudioContext } from '@/services/tts'
 
 const MAX_VISIBLE_MESSAGES = 5
 const FOCUS_GUARD_DURATION_MS = 1000
-
-export type MicState = 'idle' | 'listening' | 'processing'
+const AWAITING_SPEECH_TIMEOUT_MS = 15000
 
 type BuiConversationHandlers = ActionHandlers & {
   onThinkingChange?: (thinking: boolean) => void
+  onVoiceStateChange?: (state: VoiceState) => void
+  onAwaitingSpeechChange?: (waiting: boolean) => void
+  onAudioErrorChange?: (hasError: boolean) => void
 }
 
 export function useBuiConversation({
@@ -30,15 +34,41 @@ export function useBuiConversation({
   onFillElement,
   onAutofillFields,
   onThinkingChange,
+  onVoiceStateChange,
+  onAwaitingSpeechChange,
+  onAudioErrorChange,
 }: BuiConversationHandlers) {
   const [isInputOpen, setIsInputOpen] = useState(false)
   const [question, setQuestion] = useState('')
   const [focusToken, setFocusToken] = useState(0)
   const [focusGuardUntil, setFocusGuardUntil] = useState(0)
-  const [isResolving, setIsResolving] = useState(false)
+  const [isAwaitingSpeech, setIsAwaitingSpeechState] = useState(false)
+  const firedFillerForThisRequestRef = useRef(false)
   const { taskState, setTaskState, clearTask } = useSession()
   const { messages, createMessage, appendMessages, resetMessages } =
     useChatMessages(MAX_VISIBLE_MESSAGES)
+
+  function setIsAwaitingSpeech(next: boolean) {
+    setIsAwaitingSpeechState(next)
+    onAwaitingSpeechChange?.(next)
+  }
+
+  function setAudioError(next: boolean) {
+    onAudioErrorChange?.(next)
+  }
+
+  function handleAudioError() {
+    setAudioError(true)
+    setIsAwaitingSpeech(false)
+  }
+
+  const fillerAudio = useFillerAudio(handleAudioError)
+  const ttsPlayback = useTtsPlayback(handleAudioError)
+
+  function stopAllAudio() {
+    fillerAudio.stop()
+    ttsPlayback.stop()
+  }
 
   const executeStep = createStepExecutor({
     onPointToElement,
@@ -54,11 +84,14 @@ export function useBuiConversation({
   }
 
   function createAiMessage(text: string) {
-    speakText(text)
+    ttsPlayback.speak(text, () => {
+      fillerAudio.stop()
+      setIsAwaitingSpeech(false)
+    })
     return createMessage('ai', text)
   }
 
-  function describeSpeechError(reason: SpeechErrorReason): string | null {
+  function describeVoiceError(reason: VoiceErrorReason): string | null {
     switch (reason) {
       case 'permission-denied':
         return "I need microphone access — check this site's permissions and try again."
@@ -88,7 +121,13 @@ export function useBuiConversation({
 
   async function runLoop(userRequest: string, seed: ExecutionSeed) {
     onThinkingChange?.(true)
-    setIsResolving(true)
+    // INFO: consumes the per-request flag set by the transcribing trigger, not isAwaitingSpeech — that can be stale.
+    const skipFiller = firedFillerForThisRequestRef.current
+    firedFillerForThisRequestRef.current = false
+    setIsAwaitingSpeech(true)
+    setAudioError(false)
+    ttsPlayback.stop()
+    if (!skipFiller) fillerAudio.start('beginning')
 
     function onStep(step: ExecutionStep) {
       switch (step.kind) {
@@ -134,12 +173,12 @@ export function useBuiConversation({
     await runExecutionLoop(userRequest, seed, executeStep, onStep, onPersist, onTerminal)
 
     onThinkingChange?.(false)
-    setIsResolving(false)
     refocusInput()
     setQuestion('')
   }
 
   async function handleSubmit(value: string) {
+    unlockAudioContext()
     appendMessages(createMessage('user', value))
     await runLoop(value, {
       taskId: crypto.randomUUID(),
@@ -175,7 +214,7 @@ export function useBuiConversation({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  const speech = useSpeechInput({
+  const voice = useVoiceInput({
     onTranscript: (transcript, isFinal) => {
       setQuestion(transcript)
       if (isFinal && transcript.trim()) {
@@ -184,25 +223,49 @@ export function useBuiConversation({
     },
     onError: (reason) => {
       setQuestion('')
-      const message = describeSpeechError(reason)
-      if (message) appendMessages(createAiMessage(message))
+      // INFO: neither branch below goes through runLoop, so this flag must be reset here too.
+      firedFillerForThisRequestRef.current = false
+      const message = describeVoiceError(reason)
+      if (message) {
+        appendMessages(createAiMessage(message))
+      } else {
+        stopAllAudio()
+        setIsAwaitingSpeech(false)
+      }
       refocusInput()
+    },
+    onStateChange: (nextState) => {
+      if (nextState === 'transcribing') {
+        setIsAwaitingSpeech(true)
+        ttsPlayback.stop()
+        fillerAudio.start('beginning')
+        firedFillerForThisRequestRef.current = true
+      }
+      onVoiceStateChange?.(nextState)
     },
   })
 
   function toggleVoiceInput() {
-    if (speech.state === 'listening') {
-      speech.stop()
+    unlockAudioContext()
+    if (voice.state === 'listening') {
+      voice.stop()
       return
     }
     if (!isInputOpen) openInput()
-    speech.start()
+    voice.start()
   }
 
   useVoiceShortcut({ onTrigger: toggleVoiceInput })
 
-  const micState: MicState =
-    speech.state === 'listening' ? 'listening' : isResolving ? 'processing' : 'idle'
+  useEffect(() => {
+    if (!isAwaitingSpeech) return
+    const timer = setTimeout(() => {
+      stopAllAudio()
+      setIsAwaitingSpeech(false)
+    }, AWAITING_SPEECH_TIMEOUT_MS)
+    return () => clearTimeout(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isAwaitingSpeech])
 
   return {
     messages,
@@ -211,10 +274,8 @@ export function useBuiConversation({
     setQuestion,
     focusToken,
     focusGuardUntil,
-    micState,
     openInput,
     closeInput,
     handleSubmit,
-    toggleVoiceInput,
   }
 }

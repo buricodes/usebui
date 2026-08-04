@@ -9,6 +9,8 @@ const listeners = new Set<(entries: DebugLogEntry[]) => void>()
 export function pushDebugLogs(lines: string[]) {
   if (lines.length === 0) return
 
+  for (const line of lines) console.debug(`[bui] ${line}`)
+
   const timestamp = Date.now()
   entries = [...entries, ...lines.map((text) => ({ id: nextId++, timestamp, text }))].slice(
     -MAX_ENTRIES,

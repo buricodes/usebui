@@ -10,6 +10,8 @@ import {
 import type { ClearTaskRequest, LoadTaskRequest, SaveTaskRequest } from '@/services/tasks/protocol'
 import { arrayBufferToBase64, BUI_SPEAK_MESSAGE, synthesizeSpeech } from '@/services/tts'
 import type { SpeakMessageRequest } from '@/services/tts'
+import { BUI_TRANSCRIBE_MESSAGE, transcribeAudio } from '@/services/voice'
+import type { TranscribeMessageRequest } from '@/services/voice'
 import { clearTask, loadTask, registerTabCleanup, saveTask } from './taskStore'
 
 chrome.runtime.onInstalled.addListener(() => {
@@ -41,6 +43,12 @@ chrome.runtime.onMessage.addListener((message: SpeakMessageRequest, _sender, sen
         : null,
     )
   })
+  return true
+})
+
+chrome.runtime.onMessage.addListener((message: TranscribeMessageRequest, _sender, sendResponse) => {
+  if (message?.type !== BUI_TRANSCRIBE_MESSAGE) return undefined
+  transcribeAudio(message.audio, message.contentType, message.provider).then(sendResponse)
   return true
 })
 

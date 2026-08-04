@@ -5,7 +5,7 @@ type UseVoiceShortcutOptions = {
 }
 
 function isShortcut(event: KeyboardEvent): boolean {
-  return event.code === 'KeyB' && event.altKey
+  return event.key === 'Control' && event.metaKey
 }
 
 export function useVoiceShortcut({ onTrigger }: UseVoiceShortcutOptions) {
