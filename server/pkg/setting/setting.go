@@ -32,10 +32,21 @@ type ElevenLabsSettings struct {
 	MaxConcurrent  int    `yaml:"maxConcurrent"`
 }
 
+type STTElevenLabsSettings struct {
+	ModelID        string `yaml:"modelId"`
+	TimeoutSeconds int    `yaml:"timeoutSeconds"`
+	MaxConcurrent  int    `yaml:"maxConcurrent"`
+}
+
+type STTSettings struct {
+	ElevenLabs STTElevenLabsSettings `yaml:"elevenlabs"`
+}
+
 type Config struct {
 	Server     ServerSettings     `yaml:"server"`
 	Claude     ClaudeSettings     `yaml:"claude"`
 	Ollama     OllamaSettings     `yaml:"ollama"`
 	Kokoro     KokoroSettings     `yaml:"kokoro"`
 	ElevenLabs ElevenLabsSettings `yaml:"elevenlabs"`
+	STT        STTSettings        `yaml:"stt"`
 }

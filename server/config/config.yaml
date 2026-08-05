@@ -24,3 +24,9 @@ elevenlabs:
   modelId: eleven_turbo_v2_5
   timeoutSeconds: 30
   maxConcurrent: 2
+
+stt:
+  elevenlabs:
+    modelId: scribe_v1
+    timeoutSeconds: 30
+    maxConcurrent: 2

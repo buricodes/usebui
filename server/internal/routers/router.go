@@ -6,10 +6,11 @@ import (
 	"server-bui/internal/controller"
 	"server-bui/internal/middlewares"
 	"server-bui/internal/service/ai"
+	"server-bui/internal/service/stt"
 	"server-bui/internal/service/tts"
 )
 
-func New(aiService *ai.Service, ttsService *tts.Service) *gin.Engine {
+func New(aiService *ai.Service, ttsService *tts.Service, sttService *stt.Service) *gin.Engine {
 	router := gin.New()
 	router.Use(gin.Recovery(), middlewares.RequestLogger())
 
@@ -20,7 +21,8 @@ func New(aiService *ai.Service, ttsService *tts.Service) *gin.Engine {
 	health := controller.NewHealthController()
 	completion := controller.NewCompletionController(aiService)
 	speech := controller.NewSpeechController(ttsService)
-	availability := controller.NewAvailabilityController(aiService, ttsService)
+	transcription := controller.NewTranscriptionController(sttService)
+	availability := controller.NewAvailabilityController(aiService, ttsService, sttService)
 
 	v1 := router.Group("/api/v1")
 	{
@@ -28,6 +30,7 @@ func New(aiService *ai.Service, ttsService *tts.Service) *gin.Engine {
 		v1.POST("/complete", completion.Complete)
 		v1.GET("/availability", availability.Availability)
 		v1.POST("/speech", speech.Synthesize)
+		v1.POST("/transcribe", transcription.Transcribe)
 	}
 
 	return router
