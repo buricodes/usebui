@@ -25,6 +25,7 @@ export function formatBrowserContext(context: BrowserContext): string {
     `Visible inputs: ${listOrNone(inputSummaries)}`,
     `Open dialogs: ${listOrNone(context.dialogs)}`,
     context.selection ? `Selected text: "${context.selection}"` : null,
+    context.primaryContent ? `Primary content: "${context.primaryContent}"` : null,
     context.focusedElement
       ? `Currently focused: ${context.focusedElement.label ?? context.focusedElement.type}`
       : null,

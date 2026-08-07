@@ -4,21 +4,21 @@ import { createVoiceService } from '@/services/voice'
 import type { VoiceErrorReason, VoiceState } from '@/services/voice'
 
 type UseVoiceInputOptions = {
-  onTranscript: (transcript: string, isFinal: boolean) => void
+  onRecording: (blob: Blob, contentType: string) => void
   onError?: (reason: VoiceErrorReason) => void
   onStateChange?: (state: VoiceState) => void
 }
 
-export function useVoiceInput({ onTranscript, onError, onStateChange }: UseVoiceInputOptions) {
+export function useVoiceInput({ onRecording, onError, onStateChange }: UseVoiceInputOptions) {
   const [state, setState] = useState<VoiceState>('idle')
   const serviceRef = useRef(createVoiceService())
-  const onTranscriptRef = useRef(onTranscript)
+  const onRecordingRef = useRef(onRecording)
   const onErrorRef = useRef(onError)
   const onStateChangeRef = useRef(onStateChange)
 
   useEffect(() => {
-    onTranscriptRef.current = onTranscript
-  }, [onTranscript])
+    onRecordingRef.current = onRecording
+  }, [onRecording])
 
   useEffect(() => {
     onErrorRef.current = onError
@@ -31,8 +31,8 @@ export function useVoiceInput({ onTranscript, onError, onStateChange }: UseVoice
   useEffect(() => {
     const service = serviceRef.current
 
-    const unsubscribeTranscript = service.onTranscript((event) => {
-      onTranscriptRef.current(event.transcript, event.isFinal)
+    const unsubscribeRecording = service.onRecording((event) => {
+      onRecordingRef.current(event.blob, event.contentType)
     })
     const unsubscribeState = service.onStateChange((next) => {
       setState(next)
@@ -41,7 +41,7 @@ export function useVoiceInput({ onTranscript, onError, onStateChange }: UseVoice
     const unsubscribeError = service.onError((reason) => onErrorRef.current?.(reason))
 
     return () => {
-      unsubscribeTranscript()
+      unsubscribeRecording()
       unsubscribeState()
       unsubscribeError()
     }
@@ -55,5 +55,9 @@ export function useVoiceInput({ onTranscript, onError, onStateChange }: UseVoice
     serviceRef.current.stopListening()
   }
 
-  return { state, start, stop }
+  function finishTurn(error?: { reason: VoiceErrorReason }) {
+    serviceRef.current.finishTurn(error)
+  }
+
+  return { state, start, stop, finishTurn }
 }

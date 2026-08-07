@@ -7,6 +7,7 @@ import { collectForms, collectInputs } from './collectors/formCollector'
 import { collectHeadings } from './collectors/headingCollector'
 import { collectLinks } from './collectors/linkCollector'
 import { collectPage } from './collectors/pageCollector'
+import { collectPrimaryContent } from './collectors/primaryContentCollector'
 import { collectSelectedText } from './collectors/selectionCollector'
 import { collectViewport } from './collectors/viewportCollector'
 
@@ -36,6 +37,7 @@ export function getBrowserContext(): BrowserContext {
     },
     viewport: collectViewport(),
     selection: collectSelectedText(),
+    primaryContent: collectPrimaryContent(activeDialogElement ?? document),
     focusedElement: collectFocusedElement(),
     dialogs: collectDialogs(),
     activeDialog: activeDialogElement ? describeActiveDialog(activeDialogElement) : undefined,

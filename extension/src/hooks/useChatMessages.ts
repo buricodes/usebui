@@ -15,9 +15,15 @@ export function useChatMessages(maxVisible: number) {
     setMessages((prev) => [...prev, ...newMessages].slice(-maxVisible))
   }
 
+  function updateMessageText(id: string, text: string) {
+    setMessages((prev) =>
+      prev.map((message) => (message.id === id ? { ...message, text } : message)),
+    )
+  }
+
   function resetMessages() {
     setMessages([])
   }
 
-  return { messages, createMessage, appendMessages, resetMessages }
+  return { messages, createMessage, appendMessages, updateMessageText, resetMessages }
 }

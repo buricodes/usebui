@@ -7,7 +7,7 @@ import type { AiConfig } from './config'
 import type { LastInteraction } from '@/session/lastInteraction'
 import { createBackendProvider } from './providers/BackendProvider'
 
-const BACKEND_PROVIDERS = ['claude-cli', 'ollama']
+const BACKEND_PROVIDERS = ['claude-cli']
 
 export function createProviders(config: AiConfig): AIProvider[] {
   const { backendUrl } = config
@@ -44,31 +44,4 @@ export async function resolveAction(
   }
 
   return { action: { type: 'reply', text: OFFLINE_REPLY }, logs }
-}
-
-export type CorrectionResolution = { correction: string | null; logs: string[] }
-
-export async function resolveCorrection(
-  text: string,
-  providers: AIProvider[],
-): Promise<CorrectionResolution> {
-  const logs: string[] = []
-
-  for (const provider of providers) {
-    const name = provider.getName()
-    const available = await provider.isAvailable()
-    logs.push(`[${name}] available: ${available}`)
-    if (!available) continue
-
-    try {
-      const startedAt = Date.now()
-      const correction = await provider.resolveCorrection(text)
-      logs.push(`[${name}] responded in ${Date.now() - startedAt}ms`)
-      return { correction, logs }
-    } catch (error) {
-      logs.push(`[${name}] error: ${error instanceof Error ? error.message : String(error)}`)
-    }
-  }
-
-  return { correction: null, logs }
 }

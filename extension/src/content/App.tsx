@@ -1,17 +1,15 @@
 import { useState } from 'react'
 
-import { useAutocorrect } from '@/hooks/useAutocorrect'
+import { useBuiConversation } from '@/hooks/useBuiConversation'
 import { useCursorTarget } from '@/hooks/useCursorTarget'
 import { useElementActions } from '@/browser/actions/useElementActions'
 import { useMarqueeSelection } from '@/hooks/useMarqueeSelection'
 import { useMousePosition } from '@/hooks/useMousePosition'
 import type { VoiceState } from '@/services/voice'
 
-import { AutocorrectSuggestion } from './AutocorrectSuggestion'
 import { ClickRipple } from './ClickRipple'
 import { Cursor } from './Cursor'
 import type { CursorMode } from './Cursor'
-import { FloatingDock } from './FloatingDock'
 import { Highlight } from './Highlight'
 import { MarqueeBox } from './MarqueeBox'
 
@@ -32,9 +30,22 @@ export function App() {
     clickElement,
     fillElement,
     autofillFields,
+    readRelatedStatus,
   } = useElementActions(moveTo)
   const { marqueeRect, selectionRect } = useMarqueeSelection()
-  const { suggestion, acceptSuggestion, dismissSuggestion } = useAutocorrect()
+
+  useBuiConversation({
+    onPointToElement: pointToElement,
+    onScrollToElement: scrollToElement,
+    onClickElement: clickElement,
+    onFillElement: fillElement,
+    onAutofillFields: autofillFields,
+    onReadRelatedStatus: readRelatedStatus,
+    onThinkingChange: setIsThinking,
+    onVoiceStateChange: setVoiceState,
+    onAwaitingSpeechChange: setIsAwaitingSpeech,
+    onAudioErrorChange: setHasAudioError,
+  })
 
   return (
     <>
@@ -50,25 +61,6 @@ export function App() {
       {selectionRect && <Highlight rect={selectionRect} />}
       {ripple && <ClickRipple x={ripple.x} y={ripple.y} />}
       {marqueeRect && <MarqueeBox {...marqueeRect} />}
-      {suggestion && (
-        <AutocorrectSuggestion
-          correctedText={suggestion.correctedText}
-          rect={suggestion.rect}
-          onAccept={acceptSuggestion}
-          onDismiss={dismissSuggestion}
-        />
-      )}
-      <FloatingDock
-        onPointToElement={pointToElement}
-        onScrollToElement={scrollToElement}
-        onClickElement={clickElement}
-        onFillElement={fillElement}
-        onAutofillFields={autofillFields}
-        onThinkingChange={setIsThinking}
-        onVoiceStateChange={setVoiceState}
-        onAwaitingSpeechChange={setIsAwaitingSpeech}
-        onAudioErrorChange={setHasAudioError}
-      />
     </>
   )
 }

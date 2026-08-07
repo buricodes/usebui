@@ -29,10 +29,6 @@ function openSearch(query: string, task: TaskState): Promise<boolean> {
   return Promise.resolve(true)
 }
 
-function foundMessage(target: string, successMessage: string) {
-  return (found: boolean) => (found ? successMessage : `I couldn't find "${target}" on this page.`)
-}
-
 async function performAction(
   action: ExecutableAction,
   handlers: ActionHandlers,
@@ -54,43 +50,16 @@ async function performAction(
   }
 }
 
-function formatResultMessage(action: ExecutableAction, result: unknown): string {
-  switch (action.type) {
-    case 'point':
-      return foundMessage(action.target, 'Found it.')(result as boolean)
-    case 'scroll':
-      return foundMessage(action.target, 'Scrolled there.')(result as boolean)
-    case 'click':
-      return foundMessage(action.target, 'Clicked it.')(result as boolean)
-    case 'fill': {
-      const { found, valueConfirmed } = result as FillResult
-      if (!found) return `I couldn't find "${action.target}" on this page.`
-      return valueConfirmed
-        ? 'Done.'
-        : `I tried filling "${action.target}", but it doesn't look like it took — can you check?`
-    }
-    case 'autofill': {
-      const count = result as number
-      return count > 0
-        ? `Filled ${count} field${count === 1 ? '' : 's'}.`
-        : 'Nothing empty to fill.'
-    }
-    case 'search':
-      return 'Opened that in a new tab.'
-  }
-}
-
 export function createStepExecutor(handlers: ActionHandlers): StepExecutor {
   return async function executeStep(
     action: ExecutableAction,
     task: TaskState,
-  ): Promise<{ message: string; verification: ContextVerification; events: ObservationEvent[] }> {
+  ): Promise<{ verification: ContextVerification; events: ObservationEvent[] }> {
     const { result, before, after, verification } = await withVerification(() =>
       performAction(action, handlers, task),
     )
     const enrichedVerification = enrichVerification(action, result, verification)
     return {
-      message: formatResultMessage(action, result),
       verification: enrichedVerification,
       events: deriveObservationEvents(before, after, action, enrichedVerification),
     }

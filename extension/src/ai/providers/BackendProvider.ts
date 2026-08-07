@@ -2,13 +2,8 @@ import { pushDebugLogs } from '@/lib/debugLog'
 import { formatBrowserContext } from '@/browser/context/formatForPrompt'
 import type { BrowserContext } from '@/types/browserContext'
 
-import { ACTION_RESPONSE_SCHEMA, ACTION_SYSTEM_INSTRUCTION, parseBuiAction } from '../actionSchema'
+import { parseBuiAction } from '../actionSchema'
 import type { AIProvider } from '../AIProvider'
-import {
-  CORRECTION_RESPONSE_SCHEMA,
-  CORRECTION_SYSTEM_INSTRUCTION,
-  parseCorrection,
-} from '../correctionSchema'
 import { formatLastInteraction, formatPlan } from '@/ai/promptContext'
 import type { LastInteraction } from '@/session/lastInteraction'
 
@@ -22,14 +17,60 @@ function truncateForLog(text: string): string {
   return text.length > RAW_LOG_MAX_CHARS ? `${text.slice(0, RAW_LOG_MAX_CHARS)}…` : text
 }
 
+function repairUnescapedQuotes(jsonLike: string): string {
+  let result = ''
+  let inString = false
+
+  for (let i = 0; i < jsonLike.length; i++) {
+    const char = jsonLike[i]
+
+    if (char === '\\' && inString) {
+      result += char + (jsonLike[i + 1] ?? '')
+      i += 1
+      continue
+    }
+
+    if (char !== '"') {
+      result += char
+      continue
+    }
+
+    if (!inString) {
+      inString = true
+      result += char
+      continue
+    }
+
+    let next = i + 1
+    while (next < jsonLike.length && /\s/.test(jsonLike[next] ?? '')) next += 1
+    const nextChar = jsonLike[next]
+    const isRealEnd = nextChar === undefined || ',:}]'.includes(nextChar)
+
+    if (isRealEnd) {
+      inString = false
+      result += char
+    } else {
+      result += '\\"'
+    }
+  }
+
+  return result
+}
+
 function extractJson(raw: string): unknown {
   const start = raw.indexOf('{')
   const end = raw.lastIndexOf('}')
   if (start === -1 || end === -1 || end < start) return null
+
+  const candidate = raw.slice(start, end + 1)
   try {
-    return JSON.parse(raw.slice(start, end + 1))
+    return JSON.parse(candidate)
   } catch {
-    return null
+    try {
+      return JSON.parse(repairUnescapedQuotes(candidate))
+    } catch {
+      return null
+    }
   }
 }
 
@@ -59,11 +100,11 @@ export function createBackendProvider(baseUrl: string, provider: string): AIProv
     }
   }
 
-  async function complete(systemInstruction: string, message: string, format: object) {
+  async function complete(message: string) {
     const response = await fetch(`${baseUrl}/api/v1/complete`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ provider, systemInstruction, message, format }),
+      body: JSON.stringify({ provider, message }),
     })
     if (!response.ok) throw new Error(`backend request failed with ${response.status}`)
 
@@ -80,7 +121,7 @@ export function createBackendProvider(baseUrl: string, provider: string): AIProv
     const previousSection = lastInteraction ? `${formatLastInteraction(lastInteraction)}\n\n` : ''
     const planSection = plan && plan.length > 0 ? `${formatPlan(plan)}\n\n` : ''
     const prompt = `${previousSection}${planSection}${formatBrowserContext(context)}\n\nUser message: ${message}`
-    const raw = await complete(ACTION_SYSTEM_INSTRUCTION, prompt, ACTION_RESPONSE_SCHEMA)
+    const raw = await complete(prompt)
     if (!raw) {
       pushDebugLogs([`[${provider}] resolveAction: no content returned`])
       return null
@@ -94,16 +135,5 @@ export function createBackendProvider(baseUrl: string, provider: string): AIProv
     return resolved
   }
 
-  async function resolveCorrection(text: string) {
-    const raw = await complete(CORRECTION_SYSTEM_INSTRUCTION, text, CORRECTION_RESPONSE_SCHEMA)
-    if (!raw) {
-      pushDebugLogs([`[${provider}] resolveCorrection: no content returned`])
-      return null
-    }
-    // parseCorrection legitimately returns null when there's nothing worth fixing, not just on
-    // a malformed response, so unlike resolveAction this isn't logged as a failure.
-    return parseCorrection(extractJson(raw), text)
-  }
-
-  return { getName: () => provider, isAvailable, resolveAction, resolveCorrection }
+  return { getName: () => provider, isAvailable, resolveAction }
 }

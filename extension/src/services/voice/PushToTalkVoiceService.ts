@@ -1,16 +1,12 @@
-import { arrayBufferToBase64 } from '@/utils/audioEncoding'
-import { pushDebugLogs } from '@/lib/debugLog'
+import { playChime } from '@/services/fillerAudio'
 
 import type {
   VoiceErrorReason,
+  VoiceRecordingEvent,
   VoiceService,
   VoiceState,
-  VoiceTranscriptEvent,
 } from './VoiceService'
-import { BUI_TRANSCRIBE_MESSAGE } from './protocol'
-import type { TranscribeMessageRequest, TranscribeMessageResponse } from './protocol'
 
-const STT_PROVIDER = 'elevenlabs'
 const PREFERRED_MIME_TYPE = 'audio/webm'
 const SILENCE_RMS_THRESHOLD = 0.02
 const SILENCE_DURATION_MS = 1000
@@ -50,7 +46,7 @@ function computeRms(data: Uint8Array): number {
 }
 
 export function createPushToTalkVoiceService(): VoiceService {
-  const transcriptListeners = new Set<(event: VoiceTranscriptEvent) => void>()
+  const recordingListeners = new Set<(event: VoiceRecordingEvent) => void>()
   const stateListeners = new Set<(state: VoiceState) => void>()
   const errorListeners = new Set<(reason: VoiceErrorReason) => void>()
 
@@ -121,7 +117,7 @@ export function createPushToTalkVoiceService(): VoiceService {
     maxRecordingTimer = setTimeout(() => stopListening(), MAX_RECORDING_MS)
   }
 
-  async function handleRecordingStopped() {
+  function handleRecordingStopped() {
     const contentType = stripCodecParams(mediaRecorder?.mimeType || PREFERRED_MIME_TYPE)
     const blob = new Blob(chunks, { type: contentType })
     chunks = []
@@ -134,31 +130,12 @@ export function createPushToTalkVoiceService(): VoiceService {
     }
 
     setState('transcribing')
+    recordingListeners.forEach((listener) => listener({ blob, contentType }))
+  }
 
-    const request: TranscribeMessageRequest = {
-      type: BUI_TRANSCRIBE_MESSAGE,
-      audio: arrayBufferToBase64(await blob.arrayBuffer()),
-      contentType,
-      provider: STT_PROVIDER,
-    }
-
-    try {
-      const response = (await chrome.runtime.sendMessage(request)) as TranscribeMessageResponse
-      if (!response || !response.text.trim()) {
-        emitError('no-speech')
-      } else {
-        transcriptListeners.forEach((listener) =>
-          listener({ transcript: response.text.trim(), isFinal: true }),
-        )
-      }
-    } catch (error) {
-      pushDebugLogs([
-        `[voice] transcribe request failed: ${error instanceof Error ? error.message : String(error)}`,
-      ])
-      emitError('network')
-    } finally {
-      setState('idle')
-    }
+  function finishTurn(error?: { reason: VoiceErrorReason }) {
+    if (error) emitError(error.reason)
+    setState('idle')
   }
 
   async function startListening() {
@@ -178,6 +155,7 @@ export function createPushToTalkVoiceService(): VoiceService {
       if (event.data.size > 0) chunks.push(event.data)
     }
     mediaRecorder.onstop = () => {
+      playChime()
       stopSilenceWatcher()
       handleRecordingStopped()
     }
@@ -197,9 +175,9 @@ export function createPushToTalkVoiceService(): VoiceService {
     setState('idle')
   }
 
-  function onTranscript(listener: (event: VoiceTranscriptEvent) => void) {
-    transcriptListeners.add(listener)
-    return () => transcriptListeners.delete(listener)
+  function onRecording(listener: (event: VoiceRecordingEvent) => void) {
+    recordingListeners.add(listener)
+    return () => recordingListeners.delete(listener)
   }
 
   function onStateChange(listener: (state: VoiceState) => void) {
@@ -212,5 +190,5 @@ export function createPushToTalkVoiceService(): VoiceService {
     return () => errorListeners.delete(listener)
   }
 
-  return { startListening, stopListening, onTranscript, onStateChange, onError }
+  return { startListening, stopListening, onRecording, onStateChange, onError, finishTurn }
 }

@@ -8,6 +8,7 @@ import {
   resolveFillableField,
 } from '@/browser/actions/elementFinder'
 import { generateRandomFieldValue } from '@/browser/actions/randomFieldValue'
+import { readRelatedStatusText } from '@/verification/readRelatedStatusText'
 
 const SCROLL_SETTLE_DELAY = 450
 const HIGHLIGHT_DURATION = 2000
@@ -52,6 +53,11 @@ export function useElementActions(moveTo: (x: number, y: number) => void) {
 
   function resolveFillTarget(target: string): HTMLElement | null {
     return resolveWithPronoun(target, resolveFillableField)
+  }
+
+  async function readRelatedStatus(target: string): Promise<string | undefined> {
+    const element = resolveElement(target)
+    return element ? readRelatedStatusText(element) : undefined
   }
 
   function flashHighlight(rect: DOMRect, requestId: number) {
@@ -213,5 +219,6 @@ export function useElementActions(moveTo: (x: number, y: number) => void) {
     clickElement,
     fillElement,
     autofillFields,
+    readRelatedStatus,
   }
 }

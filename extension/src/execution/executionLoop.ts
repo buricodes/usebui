@@ -11,14 +11,29 @@ const MAX_ITERATIONS = 8
 export type StepExecutor = (
   action: Exclude<BuiAction, { type: 'reply' }>,
   task: TaskState,
-) => Promise<{ message: string; verification: ContextVerification; events: ObservationEvent[] }>
+) => Promise<{ verification: ContextVerification; events: ObservationEvent[] }>
 
 export type ExecutionStep =
-  | { kind: 'action'; action: BuiAction; message: string; verification: ContextVerification }
+  | {
+      kind: 'action'
+      action: BuiAction
+      verification: ContextVerification
+      events: ObservationEvent[]
+    }
   | { kind: 'reply'; action: Extract<BuiAction, { type: 'reply' }> }
   | { kind: 'capped' }
-  | { kind: 'stuck'; action: BuiAction }
-  | { kind: 'already-done'; action: BuiAction }
+  | {
+      kind: 'stuck'
+      action: BuiAction
+      verification: ContextVerification
+      events: ObservationEvent[]
+    }
+  | {
+      kind: 'already-done'
+      action: BuiAction
+      verification: ContextVerification
+      events: ObservationEvent[]
+    }
   | { kind: 'error' }
 
 export type ExecutionSeed = {
@@ -36,6 +51,18 @@ function isSameAction(a: BuiAction, b: BuiAction): boolean {
   return JSON.stringify(a) === JSON.stringify(b)
 }
 
+function actionTarget(action: BuiAction): string | undefined {
+  switch (action.type) {
+    case 'point':
+    case 'scroll':
+    case 'click':
+    case 'fill':
+      return action.target
+    default:
+      return undefined
+  }
+}
+
 export async function runExecutionLoop(
   userRequest: string,
   seed: ExecutionSeed,
@@ -43,6 +70,7 @@ export async function runExecutionLoop(
   onStep: (step: ExecutionStep) => void,
   onPersist: (task: TaskState) => Promise<void>,
   onTerminal: (status: TaskStatus) => Promise<void>,
+  readRelatedStatus: (target: string) => Promise<string | undefined>,
 ): Promise<void> {
   let lastInteraction = seed.lastInteraction
   let plan = seed.plan
@@ -69,8 +97,25 @@ export async function runExecutionLoop(
         lastInteraction.verification,
         lastInteraction.events,
       )
-      onStep({ kind: previousOutcome.succeeded ? 'already-done' : 'stuck', action })
-      await onTerminal(previousOutcome.succeeded ? 'completed' : 'stuck')
+      let succeeded = previousOutcome.succeeded
+      pushDebugLogs([`[repeat] confidence: ${previousOutcome.confidence}, succeeded: ${succeeded}`])
+
+      if (succeeded && previousOutcome.confidence === 'weak') {
+        const target = actionTarget(action)
+        const statusText = target ? await readRelatedStatus(target) : undefined
+        pushDebugLogs([
+          `[repeat] readRelatedStatus("${target}") -> ${statusText ?? '(none found)'}`,
+        ])
+        if (statusText) succeeded = false
+      }
+
+      onStep({
+        kind: succeeded ? 'already-done' : 'stuck',
+        action,
+        verification: lastInteraction.verification,
+        events: lastInteraction.events,
+      })
+      await onTerminal(succeeded ? 'completed' : 'stuck')
       return
     }
 
@@ -99,12 +144,12 @@ export async function runExecutionLoop(
     await onPersist(task)
 
     try {
-      const { message, verification, events } = await executeStep(action, task)
+      const { verification, events } = await executeStep(action, task)
       pushDebugLogs([
         `[verify] ${JSON.stringify(verification)}`,
         `[events] ${JSON.stringify(events)}`,
       ])
-      onStep({ kind: 'action', action, message, verification })
+      onStep({ kind: 'action', action, verification, events })
       lastInteraction = { userRequest, action, verification, events }
     } catch {
       onStep({ kind: 'error' })

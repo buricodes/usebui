@@ -35,14 +35,11 @@ no copy-paste, no breaking your flow.
 
 ## What's working right now
 
-- **A floating dock** that lives quietly in the corner of every page, styled as
-  its own isolated overlay — never touches the host page's CSS. It only shows
-  chat history and the input box when there's something to show; the one
-  persistent control on it is the lock icon, which unlocks it for dragging
-  anywhere on the page — the cursor switches to grab, and the dock is clamped
-  to the viewport so it can reach any corner but never go off-screen. Locked
-  by default. There's no button on it to start anything — see Voice input
-  below for the only way in.
+- **No visible chat UI, by design** — Bui used to show a floating dock with
+  chat history and an input box; removed 2026-08-07 in favor of voice-only
+  interaction, with the extension's own debug logs (`pushDebugLogs`, visible
+  in the page's console) covering what the dock used to show visually. The
+  cursor (below) is still the one on-page indicator of what Bui's doing.
 - **A custom cursor** with its own personality: a tilted, glowing triangle that
   follows your real mouse with a soft spring, fades out when you switch tabs, and
   reappears instantly when you switch back. Swaps to a different animated glyph
@@ -85,17 +82,29 @@ no copy-paste, no breaking your flow.
   ([`src/hooks/useVoiceShortcut.ts`](src/hooks/useVoiceShortcut.ts)) if you
   want to retune it — it relies on the Meta key, so it's only verified on
   Mac; Windows/Linux (where Meta maps to the OS key, often intercepted
-  before it reaches the page) is untested. Records with `MediaRecorder`, uploads
-  the clip to [`server-bui`](../server-bui)'s `POST /api/v1/transcribe`
-  (ElevenLabs STT today), and the returned transcript is submitted exactly
-  like typing it and pressing Enter would. Transcription now happens
-  server-side after you stop talking rather than streaming live from the
-  browser, so there's no interim transcript while recording, unlike before.
-  Built behind a `VoiceService` abstraction
-  ([`src/services/voice`](src/services/voice)): the rest of the app only
-  ever consumes transcript/state/error events, not how the recording or
-  transcription actually happens — so swapping the upload endpoint for a
-  future streaming one only touches this layer.
+  before it reaches the page) is untested. Records with `MediaRecorder`; the
+  moment recording stops, a short chime confirms Bui heard you before any
+  network call happens
+  ([`src/services/fillerAudio/chime.ts`](src/services/fillerAudio/chime.ts)).
+  The raw audio blob then goes to [`server-bui`](../server-bui)'s
+  `POST /api/v1/turn` — one streaming (SSE) call that does STT, the model
+  call, and per-sentence TTS server-side, emitting events back as each stage
+  finishes: the transcript as soon as it's ready, each reply sentence as
+  it's composed, and that sentence's audio right behind it. Playback starts
+  on the first sentence instead of waiting for the whole reply, and speaks
+  sentence-by-sentence back-to-back via a small reorder/playback queue
+  ([`src/services/tts/audioQueue.ts`](src/services/tts/audioQueue.ts))
+  rather than one long clip. An action (point/click/fill/...) comes back as
+  its own event and runs through the same execution pipeline typed input
+  uses. Built behind a `VoiceService` abstraction
+  ([`src/services/voice`](src/services/voice)): it only hands off the raw
+  recording plus mic/state events — it never transcribes or talks to the
+  backend itself, that's `useBuiConversation.ts`'s job as the turn's owner
+  ([`src/services/turn`](src/services/turn) is the SSE client it drives).
+  **One utterance is one turn** — unlike typed input's execution loop, a
+  spoken multi-step request ("open the form and fill it") runs one action
+  and stops; no auto-continuation yet, see Coming next. Full architecture:
+  [`docs/turn-pipeline-design.md`](docs/turn-pipeline-design.md).
   No longer tied to Chrome specifically — the old Web Speech API dependency
   (Google-key-gated, so Brave and other privacy-focused Chromium forks
   couldn't use it) is gone, replaced by standard `MediaRecorder`/
@@ -130,15 +139,14 @@ no copy-paste, no breaking your flow.
   [`useMarqueeSelection`](src/hooks/useMarqueeSelection.ts) and
   [`useClipboardNotice`](src/hooks/useClipboardNotice.ts), just not wired to
   any UI trigger right now.
-- **A persistent chat** — the input stays open across turns, so it's a real
-  back-and-forth, not a one-shot dialog. History scrolls with the newest 5 messages
-  visible, older ones fading out as new ones arrive.
-- **Real language understanding, via a local backend** — every message goes to
-  [`server-bui`](../server-bui), a small Go service, which routes it to a
-  configured AI provider (`claude-cli` today, `ollama` as a fallback) and
-  decides point/scroll/click/fill/autofill/reply from natural phrasing instead
-  of exact wording. If the backend is unreachable, or every provider fails,
-  Bui replies that it can't reach its backend rather than guessing.
+- **Real language understanding, via a local backend** — every message goes
+  to [`server-bui`](../server-bui), a small Go service, which decides
+  point/scroll/click/fill/autofill/reply from natural phrasing instead of
+  exact wording. Typed input calls `POST /api/v1/complete` with `claude-cli`
+  as the provider; voice's `/api/v1/turn` call picks its own model tier
+  server-side instead of the frontend choosing one. If the backend is
+  unreachable, or the provider fails, Bui replies that it can't reach its
+  backend rather than guessing.
 - **Multi-step tasks that survive navigation** — a request that takes several
   actions (open a form, fill it, submit) is tracked as a `TaskState`
   ([`src/session/taskState.ts`](src/session/taskState.ts)), persisted per-tab
@@ -157,7 +165,21 @@ no copy-paste, no breaking your flow.
   ([`src/browser/context`](src/browser/context)) stays a purely factual
   description of the DOM; it never decides what a fact means, that's the
   Observer's job, kept deliberately separate so it doesn't turn into a pile of
-  special cases.
+  special cases. Repeat-detection now grades its own confidence too
+  ([`src/observation/index.ts`](src/observation/index.ts)) — a modal actually
+  opening is treated as strong evidence something happened, but a generic
+  page-diff alone is only weak evidence, and a weak "already done" verdict
+  gets one more check before Bui says so: is there an unverified status
+  marker (`aria-describedby`/`role="status"`/`aria-live`) sitting near the
+  target ([`src/verification/readRelatedStatusText.ts`](src/verification/readRelatedStatusText.ts))?
+  If so, it's not actually done.
+- **A Narrator, separate from the Executor** — the execution loop itself
+  ([`src/execution`](src/execution)) no longer produces any user-facing text;
+  it only reports what happened (the action, the verification, the events).
+  [`src/narration/narrateStep.ts`](src/narration/narrateStep.ts) is the one
+  place that turns a step's outcome into words, and decides chat text vs.
+  spoken text independently — a plain "clicked it" only shows up in chat,
+  while "looks like that's already done" gets said out loud too.
 
 Point, Scroll, Click, Fill, Autofill, and Search are the browser action engine
 so far (highlight-many next), all resolved through the same `BuiAction` shape
@@ -166,7 +188,15 @@ regardless of which provider answered.
 ## Coming next
 
 - Expanding the action vocabulary — select/dropdown, checkbox/radio, and
-  actual form submission are still missing, needed for real-world forms
+  actual form submission are still missing, needed for real-world forms.
+  Also a real Observer gap, not just a missing action: clicking a
+  listbox/menu/combobox popover open produces zero verification signal today
+  (`compareContexts.ts` and `dialogCollector.ts` only track buttons/links/
+  inputs/forms/`role="dialog"`, nothing for `role="listbox"`/`role="menu"`
+  popovers), so Bui can't tell a dropdown click worked at all — confirmed on
+  a real page, not yet fixed
+- Selection-aware operations (explain/summarize/rewrite/fix selected text) —
+  designed but not built yet, see `docs/context-operations-design.md`
 - Rich-text/contentEditable field support (many real "description" fields
   aren't plain inputs)
 - Highlight-many — extending the same action engine
@@ -179,6 +209,10 @@ regardless of which provider answered.
   them yet for waits that drag on past the first filler
 - A way to open the input for typing that doesn't go through the voice
   shortcut — right now opening it and starting to listen are the same action
+- Voice multi-step continuation — one utterance is one `/api/v1/turn` call
+  today, so a spoken multi-step request runs one action and stops; typed
+  input's 8-iteration execution loop doesn't apply to voice yet, even though
+  backend's action events already carry a `plan`
 
 ## Getting started
 
@@ -209,10 +243,11 @@ like YouTube, Discord, or any HTTPS site. For testing on real websites, always u
    most UI updates automatically via HMR, but background/manifest changes and any
    `dist/` production rebuild need a manual reload
 
-Once loaded, open any page and hold **Cmd** then press **Ctrl** — this opens Bui's input and
-starts listening in the same motion. Say any of the following out loud and stop talking; Bui
-notices the silence and sends it itself. First use on a given site will prompt for microphone
-permission (per-site, a known limitation — see below).
+Once loaded, open any page and hold **Cmd** then press **Ctrl** — this starts listening
+immediately, no visible UI involved. Say any of the following out loud and stop talking; Bui
+notices the silence and sends it itself. Watch the page's console for debug logs if you want to
+see what's happening. First use on a given site will prompt for microphone permission (per-site,
+a known limitation — see below).
 
 ```
 where is login
@@ -232,16 +267,12 @@ search for react hooks
 google google.com
 ```
 
-Prefer typing? The input stays open once it's been opened, so after that first voice prompt you
-can type straight into it and press Enter — there's currently no way to open it for typing
-without going through the voice shortcut first.
-
 ## Stack
 
 - React 19 + TypeScript (strict)
 - Vite + `@crxjs/vite-plugin` (MV3 build pipeline, HMR)
 - Tailwind CSS v4 + shadcn/ui (configured, no components installed yet)
-- Motion (cursor physics, chat animation)
+- Motion (cursor physics)
 - Lucide React (icons)
 - ESLint + Prettier
 
@@ -267,17 +298,24 @@ src/
   components/
     ui/           shadcn/ui primitives (generated via `npx shadcn add <name>`)
     common/       shared, hand-written components
-  content/        the on-page overlay: dock, cursor, highlight, chat
+  content/        the on-page overlay: cursor, highlight, marquee selection —
+                  no chat/dock UI, voice-only, see "No visible chat UI" above
   hooks/          shared React hooks (mouse tracking, cursor targeting, ...)
     useBuiConversation.ts   orchestrates a whole task: submits, resumes a
                   pending task on mount, wires the execution loop's callbacks
   lib/            framework-agnostic library code (e.g. `cn`, `wait`)
-  ai/             AI decision layer — provider interface, ProviderResolver
-                  (tries each configured provider in order, falls back to an
-                  offline reply if none answer), and the action/correction
-                  prompt schemas. `plan: string[]` (remaining sub-goals) rides
-                  alongside the chosen action as advisory context, never
-                  overriding what the live page snapshot says to actually do
+  ai/             AI decision layer for typed input — provider interface,
+                  ProviderResolver (tries each configured provider in order,
+                  falls back to an offline reply if none answer), and
+                  parseBuiAction, which validates the JSON that comes back
+                  into a typed BuiAction. The system instruction itself is
+                  backend-owned (server-bui's internal/prompt package) for
+                  both /api/v1/complete and /api/v1/turn now — this layer
+                  only sends the raw message/context and parses the result,
+                  it doesn't compose or send a prompt. `plan: string[]`
+                  (remaining sub-goals) rides alongside the chosen action as
+                  advisory context, never overriding what the live page
+                  snapshot says to actually do
     providers/    BackendProvider — talks to server-bui's /api/v1/complete
   browser/
     context/      the Observer's factual layer — collectors gather raw DOM
@@ -294,19 +332,39 @@ src/
   observation/    the Observer's semantic layer — turns the mechanical diff into
                   named `ObservationEvent`s (a dialog opened/closed, a field's
                   value was confirmed, a target wasn't found), added only when
-                  a real reproduced failure justifies a new event type
+                  a real reproduced failure justifies a new event type.
+                  `Observation.confidence` ('strong'/'weak') separates a
+                  specific confirmation from a generic page-diff fallback
+  narration/      the Narrator — narrateStep.ts is the only place an
+                  ExecutionStep becomes user-facing text, and the only place
+                  that decides chat vs. speech; the Executor itself never
+                  produces text
   session/        `TaskState` (the in-progress goal: original request, plan,
                   last interaction, iteration count) and its React-state mirror
   services/       DOM search + supporting browser-facing services
-    tts/          text-to-speech, proxied through server-bui's /api/v1/speech;
-                  also owns the one shared AudioContext (playAudio.ts) every
-                  playback path decodes/plays through, and returns a
-                  cancellable handle rather than a bare promise
+    turn/         the /api/v1/turn SSE client — sseStream.ts parses the raw
+                  byte stream into typed events, runTurn.ts drives one turn
+                  from the background service worker and relays each event
+                  to the tab as it arrives; one AbortController per in-flight
+                  turn so starting a new recording supersedes (barge-in) the
+                  last one
+    tts/          text-to-speech. playAudio.ts/speakText is the one-shot
+                  path (proxied through server-bui's /api/v1/speech, used by
+                  typed input and by narrateStep's spoken narration);
+                  audioQueue.ts is the turn-specific sentence-by-sentence
+                  playback queue voice uses instead, with its own reorder
+                  buffer and stall-then-skip degradation. Both decode/play
+                  through the one shared AudioContext (playAudio.ts) and
+                  return a cancellable handle rather than a bare promise
     fillerAudio/  short local clips played while a request is in flight,
-                  decoded once and cached per clip, cancellable the same way
-    voice/        VoiceService interface + createVoiceService() factory —
-                  records with MediaRecorder, uploads to server-bui's
-                  /api/v1/transcribe (ElevenLabs STT)
+                  decoded once and cached per clip, cancellable the same
+                  way; also owns the short confirmation chime played the
+                  instant recording stops, before any network call
+    voice/        VoiceService interface + createPushToTalkVoiceService() —
+                  records with MediaRecorder and hands the raw blob off via
+                  onRecording(); no longer transcribes or talks to the
+                  backend itself, that moved to services/turn/ +
+                  useBuiConversation.ts
     tabs/         chrome.tabs message protocol used by the search action (a
                   content script can't call chrome.tabs.create directly)
     tasks/        the relay client for saving/loading/clearing TaskState,
@@ -321,10 +379,11 @@ src/
   options/        options page entry (HTML + React root)
 ```
 
-The Planner/Executor/Observer split referenced in `docs/*.md`'s design discussions maps onto this
-structure informally today: `browser/context` + `verification` + `observation` together are the
-Observer, `execution/*` is the Executor, and there's no separate Planner module yet — the plan is
-still produced by the same call that picks the action (`ai/actionSchema.ts`'s `plan` field).
+The Planner/Executor/Observer/Narrator split referenced in `docs/*.md`'s design discussions maps
+onto this structure informally today: `browser/context` + `verification` + `observation` together
+are the Observer, `execution/*` is the Executor, `narration/*` is the Narrator, and there's no
+separate Planner module yet — the plan is still produced by the same call that picks the action
+(`ai/actionSchema.ts`'s `plan` field).
 
 Path alias `@` points to `src/` (configured in both `vite.config.ts` and `tsconfig.app.json`).
 

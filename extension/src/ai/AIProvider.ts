@@ -12,5 +12,4 @@ export type AIProvider = {
     lastInteraction?: LastInteraction,
     plan?: string[],
   ) => Promise<ResolvedAction | null>
-  resolveCorrection: (text: string) => Promise<string | null>
 }

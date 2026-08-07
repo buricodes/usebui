@@ -1,5 +1,5 @@
-import { BUI_CHAT_MESSAGE, BUI_CORRECT_MESSAGE, resolveAiAction, resolveAiCorrection } from '@/ai'
-import type { ChatMessageRequest, CorrectMessageRequest } from '@/ai'
+import { BUI_CHAT_MESSAGE, resolveAiAction } from '@/ai'
+import type { ChatMessageRequest } from '@/ai'
 import { BUI_OPEN_URL_MESSAGE } from '@/services/tabs/protocol'
 import type { OpenUrlRequest } from '@/services/tabs/protocol'
 import {
@@ -10,8 +10,10 @@ import {
 import type { ClearTaskRequest, LoadTaskRequest, SaveTaskRequest } from '@/services/tasks/protocol'
 import { arrayBufferToBase64, BUI_SPEAK_MESSAGE, synthesizeSpeech } from '@/services/tts'
 import type { SpeakMessageRequest } from '@/services/tts'
-import { BUI_TRANSCRIBE_MESSAGE, transcribeAudio } from '@/services/voice'
-import type { TranscribeMessageRequest } from '@/services/voice'
+import { BUI_TURN_EVENT_MESSAGE, BUI_TURN_MESSAGE, runTurn } from '@/services/turn'
+import type { TurnMessageRequest } from '@/services/turn'
+import { BUI_BACKEND_URL } from '@/lib/env'
+import { base64ToArrayBuffer } from '@/utils/audioEncoding'
 import { clearTask, loadTask, registerTabCleanup, saveTask } from './taskStore'
 
 chrome.runtime.onInstalled.addListener(() => {
@@ -28,12 +30,6 @@ chrome.runtime.onMessage.addListener((message: ChatMessageRequest, _sender, send
   return true
 })
 
-chrome.runtime.onMessage.addListener((message: CorrectMessageRequest, _sender, sendResponse) => {
-  if (message?.type !== BUI_CORRECT_MESSAGE) return undefined
-  resolveAiCorrection(message.text).then(sendResponse)
-  return true
-})
-
 chrome.runtime.onMessage.addListener((message: SpeakMessageRequest, _sender, sendResponse) => {
   if (message?.type !== BUI_SPEAK_MESSAGE) return undefined
   synthesizeSpeech(message.text).then((speech) => {
@@ -46,10 +42,41 @@ chrome.runtime.onMessage.addListener((message: SpeakMessageRequest, _sender, sen
   return true
 })
 
-chrome.runtime.onMessage.addListener((message: TranscribeMessageRequest, _sender, sendResponse) => {
-  if (message?.type !== BUI_TRANSCRIBE_MESSAGE) return undefined
-  transcribeAudio(message.audio, message.contentType, message.provider).then(sendResponse)
-  return true
+let activeTurnController: AbortController | null = null
+
+chrome.runtime.onMessage.addListener((message: TurnMessageRequest, sender) => {
+  if (message?.type !== BUI_TURN_MESSAGE) return undefined
+  const tabId = sender.tab?.id
+  if (tabId === undefined) return undefined
+
+  activeTurnController?.abort()
+  const controller = new AbortController()
+  activeTurnController = controller
+
+  const relay = (event: string, data: unknown) => {
+    chrome.tabs.sendMessage(tabId, {
+      type: BUI_TURN_EVENT_MESSAGE,
+      turnId: message.turnId,
+      event,
+      data,
+    })
+  }
+
+  const formData = new FormData()
+  formData.set(
+    'audio',
+    new Blob([base64ToArrayBuffer(message.audio)], { type: message.contentType }),
+  )
+  formData.set('sttProvider', message.sttProvider)
+  formData.set('context', message.context)
+  if (message.lastInteraction) formData.set('lastInteraction', message.lastInteraction)
+  if (message.plan) formData.set('plan', message.plan)
+
+  runTurn(formData, BUI_BACKEND_URL, relay, controller.signal).then((outcome) => {
+    if (outcome.kind === 'stream-incomplete') relay('turn.incomplete', {})
+  })
+
+  return undefined
 })
 
 chrome.runtime.onMessage.addListener((message: OpenUrlRequest, sender) => {

@@ -13,12 +13,13 @@ export {
   watchAudioContextLifecycle,
 } from './playAudio'
 export type { AudioPlayback } from './playAudio'
+export { createTurnAudioQueue } from './audioQueue'
+export type { AudioChunk, TurnAudioQueue } from './audioQueue'
 
 export type SpeechPlayback = {
   cancel: () => void
 }
 
-// INFO: same handle shape as playAudioBuffer/startFillerAudio — cancel() works before or during playback.
 export function speakText(
   text: string,
   onStart?: () => void,

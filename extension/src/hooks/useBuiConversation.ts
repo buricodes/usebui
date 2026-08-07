@@ -14,13 +14,24 @@ import { clearTaskState, loadTaskState, saveTaskState } from '@/services/tasks/t
 import type { VoiceErrorReason, VoiceState } from '@/services/voice'
 import { useFillerAudio } from '@/hooks/useFillerAudio'
 import { useTtsPlayback } from '@/hooks/useTtsPlayback'
-import { unlockAudioContext } from '@/services/tts'
+import { narrateStep } from '@/narration'
+import type { NarratedMessage } from '@/narration'
+import { createTurnAudioQueue, unlockAudioContext } from '@/services/tts'
+import type { AudioChunk, TurnAudioQueue } from '@/services/tts'
+import { BUI_TURN_EVENT_MESSAGE, BUI_TURN_MESSAGE } from '@/services/turn'
+import type { TurnEventMessage, TurnMessageRequest } from '@/services/turn'
+import { parseBuiAction } from '@/ai/actionSchema'
+import { getBrowserContext } from '@/browser/context'
+import { arrayBufferToBase64 } from '@/utils/audioEncoding'
+import { pushDebugLogs } from '@/lib/debugLog'
 
 const MAX_VISIBLE_MESSAGES = 5
 const FOCUS_GUARD_DURATION_MS = 1000
 const AWAITING_SPEECH_TIMEOUT_MS = 15000
+const STT_PROVIDER = 'elevenlabs'
 
 type BuiConversationHandlers = ActionHandlers & {
+  onReadRelatedStatus: (target: string) => Promise<string | undefined>
   onThinkingChange?: (thinking: boolean) => void
   onVoiceStateChange?: (state: VoiceState) => void
   onAwaitingSpeechChange?: (waiting: boolean) => void
@@ -33,6 +44,7 @@ export function useBuiConversation({
   onClickElement,
   onFillElement,
   onAutofillFields,
+  onReadRelatedStatus,
   onThinkingChange,
   onVoiceStateChange,
   onAwaitingSpeechChange,
@@ -43,10 +55,10 @@ export function useBuiConversation({
   const [focusToken, setFocusToken] = useState(0)
   const [focusGuardUntil, setFocusGuardUntil] = useState(0)
   const [isAwaitingSpeech, setIsAwaitingSpeechState] = useState(false)
-  const firedFillerForThisRequestRef = useRef(false)
   const { taskState, setTaskState, clearTask } = useSession()
-  const { messages, createMessage, appendMessages, resetMessages } =
+  const { messages, createMessage, appendMessages, updateMessageText, resetMessages } =
     useChatMessages(MAX_VISIBLE_MESSAGES)
+  const activeAudioQueueRef = useRef<TurnAudioQueue | null>(null)
 
   function setIsAwaitingSpeech(next: boolean) {
     setIsAwaitingSpeechState(next)
@@ -91,6 +103,17 @@ export function useBuiConversation({
     return createMessage('ai', text)
   }
 
+  function applyNarration(narrated: NarratedMessage | null) {
+    if (!narrated) return
+    if (narrated.chat) appendMessages(createMessage('ai', narrated.chat))
+    if (narrated.speech) {
+      ttsPlayback.speak(narrated.speech, () => {
+        fillerAudio.stop()
+        setIsAwaitingSpeech(false)
+      })
+    }
+  }
+
   function describeVoiceError(reason: VoiceErrorReason): string | null {
     switch (reason) {
       case 'permission-denied':
@@ -119,45 +142,19 @@ export function useBuiConversation({
     setQuestion('')
   }
 
-  async function runLoop(userRequest: string, seed: ExecutionSeed) {
+  function beginTurn() {
     onThinkingChange?.(true)
-    // INFO: consumes the per-request flag set by the transcribing trigger, not isAwaitingSpeech — that can be stale.
-    const skipFiller = firedFillerForThisRequestRef.current
-    firedFillerForThisRequestRef.current = false
     setIsAwaitingSpeech(true)
     setAudioError(false)
     ttsPlayback.stop()
-    if (!skipFiller) fillerAudio.start('beginning')
+    fillerAudio.start('beginning')
+  }
+
+  async function runLoop(userRequest: string, seed: ExecutionSeed) {
+    beginTurn()
 
     function onStep(step: ExecutionStep) {
-      switch (step.kind) {
-        case 'reply':
-          appendMessages(createAiMessage(step.action.text))
-          break
-        case 'action':
-          appendMessages(createMessage('ai', step.message))
-          break
-        case 'capped':
-          appendMessages(
-            createAiMessage(
-              "I've taken a few steps already — let me know if you'd like me to keep going.",
-            ),
-          )
-          break
-        case 'stuck':
-          appendMessages(
-            createAiMessage(
-              'I tried that and nothing happened — could you point me at the exact button or field?',
-            ),
-          )
-          break
-        case 'already-done':
-          appendMessages(createAiMessage("Looks like that's already done!"))
-          break
-        case 'error':
-          appendMessages(createAiMessage('Something went wrong trying to do that.'))
-          break
-      }
+      applyNarration(narrateStep(step))
     }
 
     async function onPersist(task: TaskState) {
@@ -170,7 +167,15 @@ export function useBuiConversation({
       await clearTaskState()
     }
 
-    await runExecutionLoop(userRequest, seed, executeStep, onStep, onPersist, onTerminal)
+    await runExecutionLoop(
+      userRequest,
+      seed,
+      executeStep,
+      onStep,
+      onPersist,
+      onTerminal,
+      onReadRelatedStatus,
+    )
 
     onThinkingChange?.(false)
     refocusInput()
@@ -214,17 +219,133 @@ export function useBuiConversation({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  const voice = useVoiceInput({
-    onTranscript: (transcript, isFinal) => {
-      setQuestion(transcript)
-      if (isFinal && transcript.trim()) {
-        handleSubmit(transcript.trim())
+  async function startVoiceTurn(blob: Blob, contentType: string) {
+    const turnId = crypto.randomUUID()
+    beginTurn()
+
+    const audioQueue = createTurnAudioQueue(
+      (sentenceIndex, error) =>
+        pushDebugLogs([
+          `[turn] sentence ${sentenceIndex} degraded: ${error instanceof Error ? error.message : String(error)}`,
+        ]),
+      () => fillerAudio.stop(),
+    )
+    activeAudioQueueRef.current = audioQueue
+
+    let sentenceText = ''
+    let aiMessageId: string | null = null
+
+    function finish(error?: { reason: VoiceErrorReason }) {
+      chrome.runtime.onMessage.removeListener(handleMessage)
+      if (error) audioQueue.cancel()
+      voice.finishTurn(error)
+      onThinkingChange?.(false)
+      setIsAwaitingSpeech(false)
+      refocusInput()
+      setQuestion('')
+    }
+
+    async function handleAction(data: unknown, transcriptText: string) {
+      const resolved = parseBuiAction(data)
+      if (!resolved || resolved.action.type === 'reply') return
+      const action = resolved.action
+
+      const task: TaskState = {
+        taskId: turnId,
+        userRequest: transcriptText,
+        plan: [],
+        lastInteraction: undefined,
+        iterationCount: 0,
+        updatedAt: Date.now(),
+        status: 'active',
       }
+
+      try {
+        const { verification, events } = await executeStep(action, task)
+        applyNarration(narrateStep({ kind: 'action', action, verification, events }))
+      } catch {
+        applyNarration(narrateStep({ kind: 'error' }))
+      }
+    }
+
+    let transcriptText = ''
+
+    function handleMessage(message: TurnEventMessage) {
+      if (message?.type !== BUI_TURN_EVENT_MESSAGE || message.turnId !== turnId) return
+
+      switch (message.event) {
+        case 'transcript.final': {
+          const { text } = message.data as { text: string }
+          transcriptText = text
+          setQuestion(text)
+          appendMessages(createMessage('user', text))
+          break
+        }
+        case 'action':
+          handleAction(message.data, transcriptText)
+          break
+        case 'reply.sentence': {
+          const { text } = message.data as { text: string }
+          sentenceText = sentenceText ? `${sentenceText} ${text}` : text
+          if (aiMessageId === null) {
+            const aiMessage = createMessage('ai', sentenceText)
+            aiMessageId = aiMessage.id
+            appendMessages(aiMessage)
+          } else {
+            updateMessageText(aiMessageId, sentenceText)
+          }
+          break
+        }
+        case 'audio.chunk':
+          audioQueue.enqueue(message.data as AudioChunk)
+          break
+        case 'error': {
+          const { stage, message: errorMessage } = message.data as {
+            stage: string
+            message: string
+          }
+          pushDebugLogs([`[turn] ${stage} error: ${errorMessage}`])
+          if (stage === 'stt' || stage === 'llm') {
+            appendMessages(
+              createAiMessage('Having trouble reaching the speech service — try again.'),
+            )
+            finish({ reason: 'network' })
+          }
+          break
+        }
+        case 'done':
+          finish()
+          break
+        case 'turn.incomplete':
+          finish({ reason: 'network' })
+          break
+      }
+    }
+
+    chrome.runtime.onMessage.addListener(handleMessage)
+
+    const request: TurnMessageRequest = {
+      type: BUI_TURN_MESSAGE,
+      turnId,
+      audio: arrayBufferToBase64(await blob.arrayBuffer()),
+      contentType,
+      sttProvider: STT_PROVIDER,
+      context: JSON.stringify(getBrowserContext()),
+      lastInteraction: taskState?.lastInteraction
+        ? JSON.stringify(taskState.lastInteraction)
+        : undefined,
+      plan:
+        taskState?.plan && taskState.plan.length > 0 ? JSON.stringify(taskState.plan) : undefined,
+    }
+    chrome.runtime.sendMessage(request)
+  }
+
+  const voice = useVoiceInput({
+    onRecording: (blob, contentType) => {
+      startVoiceTurn(blob, contentType)
     },
     onError: (reason) => {
       setQuestion('')
-      // INFO: neither branch below goes through runLoop, so this flag must be reset here too.
-      firedFillerForThisRequestRef.current = false
       const message = describeVoiceError(reason)
       if (message) {
         appendMessages(createAiMessage(message))
@@ -235,12 +356,6 @@ export function useBuiConversation({
       refocusInput()
     },
     onStateChange: (nextState) => {
-      if (nextState === 'transcribing') {
-        setIsAwaitingSpeech(true)
-        ttsPlayback.stop()
-        fillerAudio.start('beginning')
-        firedFillerForThisRequestRef.current = true
-      }
       onVoiceStateChange?.(nextState)
     },
   })
@@ -251,6 +366,7 @@ export function useBuiConversation({
       voice.stop()
       return
     }
+    activeAudioQueueRef.current?.cancel()
     if (!isInputOpen) openInput()
     voice.start()
   }

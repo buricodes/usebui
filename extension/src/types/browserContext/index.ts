@@ -57,6 +57,7 @@ export type BrowserContext = {
     height: number
   }
   selection?: string
+  primaryContent?: string
   focusedElement?: FocusedElementInfo
   dialogs: string[]
   activeDialog?: ActiveDialog
