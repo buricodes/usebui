@@ -6,9 +6,6 @@ import (
 	"strings"
 )
 
-// LoadDotEnv reads simple KEY=value lines from path into the process environment.
-// Existing environment variables always win, a real `export` still overrides the file.
-// Returns false if the file doesn't exist, that's expected and not an error.
 func LoadDotEnv(path string) bool {
 	file, err := os.Open(path)
 	if err != nil {

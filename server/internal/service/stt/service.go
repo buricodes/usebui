@@ -18,7 +18,6 @@ func NewService(providers map[string]Provider, defaultProvider string) *Service 
 	return &Service{providers: providers, defaultProvider: defaultProvider}
 }
 
-// resolve falls back to the configured default provider when the caller doesn't name one
 func (s *Service) resolve(provider string) string {
 	if provider == "" {
 		return s.defaultProvider

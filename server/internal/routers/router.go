@@ -23,6 +23,7 @@ func New(aiService *ai.Service, ttsService *tts.Service, sttService *stt.Service
 	speech := controller.NewSpeechController(ttsService)
 	transcription := controller.NewTranscriptionController(sttService)
 	availability := controller.NewAvailabilityController(aiService, ttsService, sttService)
+	turn := controller.NewTurnController(aiService, ttsService, sttService)
 
 	v1 := router.Group("/api/v1")
 	{
@@ -31,6 +32,7 @@ func New(aiService *ai.Service, ttsService *tts.Service, sttService *stt.Service
 		v1.GET("/availability", availability.Availability)
 		v1.POST("/speech", speech.Synthesize)
 		v1.POST("/transcribe", transcription.Transcribe)
+		v1.POST("/turn", turn.Turn)
 	}
 
 	return router

@@ -7,6 +7,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"server-bui/internal/models"
+	"server-bui/internal/prompt"
 	"server-bui/internal/service/ai"
 	"server-bui/pkg/response"
 )
@@ -26,7 +27,7 @@ func (cc *CompletionController) Complete(c *gin.Context) {
 		return
 	}
 
-	content, err := cc.service.Complete(c.Request.Context(), req.Provider, req.SystemInstruction, req.Message, req.Format)
+	content, err := cc.service.Complete(c.Request.Context(), req.Provider, prompt.ActionSystemInstruction, req.Message, prompt.ActionResponseSchema, nil)
 	if err != nil {
 		status := http.StatusInternalServerError
 		if errors.Is(err, ai.ErrUnknownProvider) {

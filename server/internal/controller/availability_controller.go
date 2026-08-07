@@ -21,8 +21,7 @@ func NewAvailabilityController(aiService *ai.Service, ttsService *tts.Service, s
 
 func (ac *AvailabilityController) Availability(c *gin.Context) {
 	provider := c.Query("provider")
-	// service disambiguates provider names that exist in more than one service (e.g. "elevenlabs"
-	// is both a TTS and an STT provider, with different Available() semantics for each)
+
 	service := c.Query("service")
 	ctx := c.Request.Context()
 

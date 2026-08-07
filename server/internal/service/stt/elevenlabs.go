@@ -23,9 +23,6 @@ type ElevenLabsSTTProvider struct {
 	client  *http.Client
 }
 
-// enabled gates the provider off the USE_ELEVENLABS env var (same one TTS uses to pick its
-// default provider). Unlike TTS, STT has no free fallback provider, so without this gate any
-// call to /transcribe would silently spend paid ElevenLabs credits.
 func NewElevenLabsSTTProvider(apiKey string, enabled bool, cfg setting.STTElevenLabsSettings) *ElevenLabsSTTProvider {
 	return &ElevenLabsSTTProvider{
 		apiKey:  apiKey,

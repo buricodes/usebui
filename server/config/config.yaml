@@ -6,19 +6,6 @@ claude:
   timeoutSeconds: 90
   maxConcurrent: 2
 
-ollama:
-  baseUrl: http://localhost:11434
-  model: qwen3:8b
-  timeoutSeconds: 60
-  maxConcurrent: 2
-
-kokoro:
-  baseUrl: http://localhost:8880
-  defaultVoice: af_bella
-  responseFormat: wav
-  timeoutSeconds: 30
-  maxConcurrent: 2
-
 elevenlabs:
   defaultVoiceId: g14YnDYCsy3k7XLlcKlO
   modelId: eleven_turbo_v2_5
