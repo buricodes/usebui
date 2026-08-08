@@ -55,10 +55,15 @@ export type AudioPlayback = {
   cancel: () => void
 }
 
+export type PlayAudioBufferOptions = {
+  onStart?: () => void
+  onEnd?: () => void
+  onError?: (error: unknown) => void
+}
+
 export function playAudioBuffer(
   buffer: ArrayBuffer,
-  onStart?: () => void,
-  onError?: (error: unknown) => void,
+  { onStart, onEnd, onError }: PlayAudioBufferOptions = {},
 ): AudioPlayback {
   let cancelled = false
   let source: AudioBufferSourceNode | null = null
@@ -80,6 +85,11 @@ export function playAudioBuffer(
       source = context.createBufferSource()
       source.buffer = decoded
       source.connect(context.destination)
+      // onended fires both on natural completion and on cancel()'s source.stop() — only the
+      // former should count as "finished speaking", so guard on cancelled here.
+      source.onended = () => {
+        if (!cancelled) onEnd?.()
+      }
       onStart?.()
       source.start()
       pushDebugLogs(['[speech] playAudioBuffer: source.start() called'])
@@ -88,7 +98,10 @@ export function playAudioBuffer(
       pushDebugLogs([
         `[speech] playback failed: ${error instanceof Error ? error.message : String(error)}`,
       ])
-      if (!cancelled) onError?.(error)
+      if (!cancelled) {
+        onError?.(error)
+        onEnd?.()
+      }
     }
   })()
 

@@ -20,14 +20,20 @@ export type SpeechPlayback = {
   cancel: () => void
 }
 
+export type SpeakTextOptions = {
+  onStart?: () => void
+  onEnd?: () => void
+  onError?: (error: unknown) => void
+}
+
 export function speakText(
   text: string,
-  onStart?: () => void,
-  onError?: (error: unknown) => void,
+  { onStart, onEnd, onError }: SpeakTextOptions = {},
 ): SpeechPlayback {
   const trimmed = text.trim()
   if (!trimmed) {
     onStart?.()
+    onEnd?.()
     return { cancel: () => {} }
   }
 
@@ -37,9 +43,10 @@ export function speakText(
   requestSpeechAudio(trimmed).then((speech) => {
     if (cancelled) return
     if (speech) {
-      playback = playAudioBuffer(speech.buffer, onStart, onError)
+      playback = playAudioBuffer(speech.buffer, { onStart, onEnd, onError })
     } else {
       onStart?.()
+      onEnd?.()
     }
   })
 

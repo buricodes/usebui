@@ -71,6 +71,7 @@ chrome.runtime.onMessage.addListener((message: TurnMessageRequest, sender) => {
   formData.set('context', message.context)
   if (message.lastInteraction) formData.set('lastInteraction', message.lastInteraction)
   if (message.plan) formData.set('plan', message.plan)
+  if (message.teachContext) formData.set('teachContext', message.teachContext)
 
   runTurn(formData, BUI_BACKEND_URL, relay, controller.signal).then((outcome) => {
     if (outcome.kind === 'stream-incomplete') relay('turn.incomplete', {})

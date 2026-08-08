@@ -1,3 +1,5 @@
+export type TeachStep = { target: string; explanation: string }
+
 export type BuiAction =
   | { type: 'point'; target: string }
   | { type: 'scroll'; target: string }
@@ -6,6 +8,7 @@ export type BuiAction =
   | { type: 'autofill' }
   | { type: 'search'; query: string }
   | { type: 'reply'; text: string }
+  | { type: 'teach'; steps: TeachStep[]; closing?: string }
 
 export type ResolvedAction = {
   action: BuiAction

@@ -18,7 +18,7 @@ export type ActionHandlers = {
   onAutofillFields: () => Promise<number>
 }
 
-type ExecutableAction = Exclude<BuiAction, { type: 'reply' }>
+type ExecutableAction = Exclude<BuiAction, { type: 'reply' } | { type: 'teach' }>
 
 function openSearch(query: string, task: TaskState): Promise<boolean> {
   chrome.runtime.sendMessage({

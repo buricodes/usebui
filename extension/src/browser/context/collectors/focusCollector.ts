@@ -1,4 +1,5 @@
 import { getFieldLabel } from '@/browser/actions/elementFinder'
+import { readElementValue } from '@/browser/actions/elementFiller'
 import type { FocusedElementInfo } from '@/types/browserContext'
 
 const MAX_LABEL_LENGTH = 80
@@ -17,10 +18,15 @@ export function collectFocusedElement(): FocusedElementInfo | undefined {
     active.getAttribute('contenteditable') === 'true'
 
   if (isFillable) {
+    // INFO: never expose password contents to the model — nothing legitimate to "fix" there anyway.
+    const isPassword = active instanceof HTMLInputElement && active.type === 'password'
+    const value = isPassword ? undefined : readElementValue(active)
+
     return {
       type: active.tagName.toLowerCase(),
       label: getFieldLabel(active) || undefined,
       placeholder: active.getAttribute('placeholder') ?? undefined,
+      value: value || undefined,
     }
   }
 

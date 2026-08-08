@@ -20,6 +20,7 @@ export type FocusedElementInfo = {
   type: string
   label?: string
   placeholder?: string
+  value?: string
 }
 
 export type ContextVerification = {

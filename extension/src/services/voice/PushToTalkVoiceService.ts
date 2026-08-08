@@ -1,4 +1,4 @@
-import { playChime } from '@/services/fillerAudio'
+import { playWakeChime } from '@/services/fillerAudio'
 
 import type {
   VoiceErrorReason,
@@ -139,6 +139,8 @@ export function createPushToTalkVoiceService(): VoiceService {
   }
 
   async function startListening() {
+    playWakeChime()
+
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true })
     } catch (error) {
@@ -155,7 +157,7 @@ export function createPushToTalkVoiceService(): VoiceService {
       if (event.data.size > 0) chunks.push(event.data)
     }
     mediaRecorder.onstop = () => {
-      playChime()
+      playWakeChime()
       stopSilenceWatcher()
       handleRecordingStopped()
     }

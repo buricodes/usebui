@@ -14,6 +14,8 @@ import { clearTaskState, loadTaskState, saveTaskState } from '@/services/tasks/t
 import type { VoiceErrorReason, VoiceState } from '@/services/voice'
 import { useFillerAudio } from '@/hooks/useFillerAudio'
 import { useTtsPlayback } from '@/hooks/useTtsPlayback'
+import { useTeachMode } from '@/hooks/useTeachMode'
+import type { TeachStatus } from '@/hooks/useTeachMode'
 import { narrateStep } from '@/narration'
 import type { NarratedMessage } from '@/narration'
 import { createTurnAudioQueue, unlockAudioContext } from '@/services/tts'
@@ -36,6 +38,7 @@ type BuiConversationHandlers = ActionHandlers & {
   onVoiceStateChange?: (state: VoiceState) => void
   onAwaitingSpeechChange?: (waiting: boolean) => void
   onAudioErrorChange?: (hasError: boolean) => void
+  onTeachStatusChange?: (status: TeachStatus) => void
 }
 
 export function useBuiConversation({
@@ -49,6 +52,7 @@ export function useBuiConversation({
   onVoiceStateChange,
   onAwaitingSpeechChange,
   onAudioErrorChange,
+  onTeachStatusChange,
 }: BuiConversationHandlers) {
   const [isInputOpen, setIsInputOpen] = useState(false)
   const [question, setQuestion] = useState('')
@@ -81,6 +85,18 @@ export function useBuiConversation({
     fillerAudio.stop()
     ttsPlayback.stop()
   }
+
+  const teachMode = useTeachMode({
+    onPointToElement,
+    speak: ttsPlayback.speak,
+    stopSpeaking: ttsPlayback.stop,
+    onNarrate: (text) => appendMessages(createMessage('ai', text)),
+  })
+
+  useEffect(() => {
+    onTeachStatusChange?.(teachMode.status)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [teachMode.status])
 
   const executeStep = createStepExecutor({
     onPointToElement,
@@ -172,6 +188,7 @@ export function useBuiConversation({
       seed,
       executeStep,
       onStep,
+      teachMode.start,
       onPersist,
       onTerminal,
       onReadRelatedStatus,
@@ -249,6 +266,11 @@ export function useBuiConversation({
       const resolved = parseBuiAction(data)
       if (!resolved || resolved.action.type === 'reply') return
       const action = resolved.action
+
+      if (action.type === 'teach') {
+        teachMode.start(action.steps, action.closing)
+        return
+      }
 
       const task: TaskState = {
         taskId: turnId,
@@ -336,6 +358,10 @@ export function useBuiConversation({
         : undefined,
       plan:
         taskState?.plan && taskState.plan.length > 0 ? JSON.stringify(taskState.plan) : undefined,
+      teachContext:
+        teachMode.status === 'paused'
+          ? JSON.stringify({ steps: teachMode.steps, currentIndex: teachMode.currentIndex })
+          : undefined,
     }
     chrome.runtime.sendMessage(request)
   }
@@ -366,6 +392,8 @@ export function useBuiConversation({
       voice.stop()
       return
     }
+    stopAllAudio()
+    teachMode.interrupt()
     activeAudioQueueRef.current?.cancel()
     if (!isInputOpen) openInput()
     voice.start()

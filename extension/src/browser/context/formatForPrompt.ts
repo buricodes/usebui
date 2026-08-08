@@ -27,7 +27,8 @@ export function formatBrowserContext(context: BrowserContext): string {
     context.selection ? `Selected text: "${context.selection}"` : null,
     context.primaryContent ? `Primary content: "${context.primaryContent}"` : null,
     context.focusedElement
-      ? `Currently focused: ${context.focusedElement.label ?? context.focusedElement.type}`
+      ? `Currently focused: ${context.focusedElement.label ?? context.focusedElement.type}` +
+        (context.focusedElement.value ? ` (current value: "${context.focusedElement.value}")` : '')
       : null,
   ]
 

@@ -169,6 +169,11 @@ export function useElementActions(moveTo: (x: number, y: number) => void) {
     await wait(CURSOR_GLIDE_DURATION_MS)
     if (latestRequest.current !== located.requestId) return { found: true, valueConfirmed: false }
 
+    setCursorPressed(true)
+    await wait(CLICK_PRESS_DURATION)
+    setCursorPressed(false)
+    if (latestRequest.current !== located.requestId) return { found: true, valueConfirmed: false }
+
     located.element.focus()
     fillElementValue(located.element, value)
     triggerRipple({

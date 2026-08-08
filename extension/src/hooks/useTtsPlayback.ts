@@ -12,9 +12,9 @@ export function useTtsPlayback(onError?: (error: unknown) => void) {
   }, [])
 
   const speak = useCallback(
-    (text: string, onStart?: () => void) => {
+    (text: string, onStart?: () => void, onEnd?: () => void) => {
       stop()
-      activeRef.current = speakText(text, onStart, onError)
+      activeRef.current = speakText(text, { onStart, onEnd, onError })
     },
     [stop, onError],
   )

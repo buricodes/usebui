@@ -36,7 +36,7 @@ function describeAction(
     case 'fill': {
       if (!verification.targetFound) return `I couldn't find "${action.target}" on this page.`
       return verification.fieldValueConfirmed
-        ? 'Done.'
+        ? "Done — that's updated, you're good to go."
         : `I tried filling "${action.target}", but it doesn't look like it took — can you check?`
     }
     case 'autofill': {
@@ -49,6 +49,10 @@ function describeAction(
       return 'Opened that in a new tab.'
     case 'reply':
       return action.text
+    case 'teach':
+      // INFO: unreachable in practice — teach actions exit the execution loop before reaching
+      // executeStep/narrateStep, but the switch must stay exhaustive over BuiAction.
+      return "Let's walk through it."
   }
 }
 
@@ -65,7 +69,7 @@ export function narrateStep(step: ExecutionStep): NarratedMessage | null {
     case 'reply':
       return both(step.action.text)
     case 'action':
-      return { chat: describeAction(step.action, step.verification, step.events) }
+      return both(describeAction(step.action, step.verification, step.events))
     case 'capped':
       return both("I've taken a few steps already — let me know if you'd like me to keep going.")
     case 'stuck':

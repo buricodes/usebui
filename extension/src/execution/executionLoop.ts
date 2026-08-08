@@ -2,14 +2,14 @@ import { pushDebugLogs } from '@/lib/debugLog'
 import { observeOutcome } from '@/observation'
 import type { ObservationEvent } from '@/observation'
 import { resolveBuiAction } from '@/ai/resolveBuiAction'
-import type { BuiAction, LastInteraction } from '@/ai/resolveBuiAction'
+import type { BuiAction, LastInteraction, TeachStep } from '@/ai/resolveBuiAction'
 import type { TaskState, TaskStatus } from '@/session/taskState'
 import type { ContextVerification } from '@/types/browserContext'
 
 const MAX_ITERATIONS = 8
 
 export type StepExecutor = (
-  action: Exclude<BuiAction, { type: 'reply' }>,
+  action: Exclude<BuiAction, { type: 'reply' } | { type: 'teach' }>,
   task: TaskState,
 ) => Promise<{ verification: ContextVerification; events: ObservationEvent[] }>
 
@@ -47,6 +47,10 @@ function isTerminalAction(action: BuiAction): action is Extract<BuiAction, { typ
   return action.type === 'reply'
 }
 
+function isTeachAction(action: BuiAction): action is Extract<BuiAction, { type: 'teach' }> {
+  return action.type === 'teach'
+}
+
 function isSameAction(a: BuiAction, b: BuiAction): boolean {
   return JSON.stringify(a) === JSON.stringify(b)
 }
@@ -68,6 +72,7 @@ export async function runExecutionLoop(
   seed: ExecutionSeed,
   executeStep: StepExecutor,
   onStep: (step: ExecutionStep) => void,
+  onTeach: (steps: TeachStep[], closing?: string) => void,
   onPersist: (task: TaskState) => Promise<void>,
   onTerminal: (status: TaskStatus) => Promise<void>,
   readRelatedStatus: (target: string) => Promise<string | undefined>,
@@ -87,6 +92,12 @@ export async function runExecutionLoop(
 
     if (isTerminalAction(action)) {
       onStep({ kind: 'reply', action })
+      await onTerminal('completed')
+      return
+    }
+
+    if (isTeachAction(action)) {
+      onTeach(action.steps, action.closing)
       await onTerminal('completed')
       return
     }
