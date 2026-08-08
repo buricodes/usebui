@@ -22,6 +22,7 @@ type FocusedElementInfo struct {
 	Type        string `json:"type"`
 	Label       string `json:"label,omitempty"`
 	Placeholder string `json:"placeholder,omitempty"`
+	Value       string `json:"value,omitempty"`
 }
 
 type ActiveDialog struct {
@@ -89,4 +90,14 @@ type LastInteraction struct {
 	Action       BuiActionInput      `json:"action"`
 	Verification ContextVerification `json:"verification"`
 	Events       []ObservationEvent  `json:"events"`
+}
+
+type ConversationTurn struct {
+	User string `json:"user"`
+	Bui  string `json:"bui"`
+}
+
+type TeachContext struct {
+	Steps        []TeachStep `json:"steps"`
+	CurrentIndex int         `json:"currentIndex"`
 }

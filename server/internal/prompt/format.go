@@ -58,7 +58,11 @@ func FormatBrowserContext(ctx models.BrowserContext) string {
 		if label == "" {
 			label = ctx.FocusedElement.Type
 		}
-		lines = append(lines, "Currently focused: "+label)
+		line := "Currently focused: " + label
+		if ctx.FocusedElement.Value != "" {
+			line += fmt.Sprintf(` (current value: "%s")`, ctx.FocusedElement.Value)
+		}
+		lines = append(lines, line)
 	}
 
 	if ctx.ActiveDialog != nil {
@@ -195,6 +199,28 @@ func FormatLastInteraction(last models.LastInteraction) string {
 		fmt.Sprintf("Previous action taken: %s", string(actionJSON)),
 		describeOutcome(last.Action, last.Verification, last.Events),
 	}, "\n")
+}
+
+func FormatHistory(history []models.ConversationTurn) string {
+	lines := make([]string, 0, len(history)*2+1)
+	lines = append(lines, "Conversation so far:")
+	for _, turn := range history {
+		lines = append(lines, fmt.Sprintf(`User: "%s"`, turn.User))
+		lines = append(lines, fmt.Sprintf(`Bui: "%s"`, turn.Bui))
+	}
+	return strings.Join(lines, "\n")
+}
+
+func FormatTeachContext(tc models.TeachContext) string {
+	lines := []string{"A teach walkthrough is currently paused. Its original steps:"}
+	for i, step := range tc.Steps {
+		marker := ""
+		if i == tc.CurrentIndex {
+			marker = " <- showing when interrupted"
+		}
+		lines = append(lines, fmt.Sprintf(`%d. target: "%s", explanation: "%s"%s`, i+1, step.Target, step.Explanation, marker))
+	}
+	return strings.Join(lines, "\n")
 }
 
 func FormatPlan(plan []string) string {

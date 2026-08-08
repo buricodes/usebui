@@ -16,12 +16,19 @@ type AudioChunkEvent struct {
 	B64           string `json:"b64"`
 }
 
+type TeachStep struct {
+	Target      string `json:"target"`
+	Explanation string `json:"explanation"`
+}
+
 type ActionEvent struct {
-	Type   string   `json:"type"`
-	Target string   `json:"target,omitempty"`
-	Value  string   `json:"value,omitempty"`
-	Query  string   `json:"query,omitempty"`
-	Plan   []string `json:"plan,omitempty"`
+	Type    string      `json:"type"`
+	Target  string      `json:"target,omitempty"`
+	Value   string      `json:"value,omitempty"`
+	Query   string      `json:"query,omitempty"`
+	Plan    []string    `json:"plan,omitempty"`
+	Steps   []TeachStep `json:"steps,omitempty"`
+	Closing string      `json:"closing,omitempty"`
 }
 
 type ErrorEvent struct {

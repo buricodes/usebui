@@ -31,12 +31,14 @@ func NewTurnController(aiService *ai.Service, ttsService *tts.Service, sttServic
 }
 
 type turnCompletion struct {
-	Type   string   `json:"type"`
-	Target string   `json:"target"`
-	Value  string   `json:"value"`
-	Query  string   `json:"query"`
-	Text   string   `json:"text"`
-	Plan   []string `json:"plan"`
+	Type    string             `json:"type"`
+	Target  string             `json:"target"`
+	Value   string             `json:"value"`
+	Query   string             `json:"query"`
+	Text    string             `json:"text"`
+	Plan    []string           `json:"plan"`
+	Steps   []models.TeachStep `json:"steps"`
+	Closing string             `json:"closing"`
 }
 
 type turnRequest struct {
@@ -47,6 +49,8 @@ type turnRequest struct {
 	sttProvider      string
 	contextRaw       string
 	browserCtx       models.BrowserContext
+	history          []models.ConversationTurn
+	teachContext     *models.TeachContext
 	lastInteraction  *models.LastInteraction
 	plan             []string
 }
@@ -86,6 +90,22 @@ func parseTurnRequest(c *gin.Context) (req turnRequest, ok bool) {
 		)
 		response.Fail(c, http.StatusBadRequest, "context is required and must be valid BrowserContext JSON")
 		return req, false
+	}
+
+	if raw := c.PostForm("history"); raw != "" {
+		if err := json.Unmarshal([]byte(raw), &req.history); err != nil {
+			response.Fail(c, http.StatusBadRequest, "history must be a valid JSON array of {user, bui} turns")
+			return req, false
+		}
+	}
+
+	if raw := c.PostForm("teachContext"); raw != "" {
+		var tctx models.TeachContext
+		if err := json.Unmarshal([]byte(raw), &tctx); err != nil {
+			response.Fail(c, http.StatusBadRequest, "teachContext must be valid JSON")
+			return req, false
+		}
+		req.teachContext = &tctx
 	}
 
 	if raw := c.PostForm("lastInteraction"); raw != "" {
@@ -132,7 +152,7 @@ func (tc *TurnController) Turn(c *gin.Context) {
 	global.Logger.Info("stt done", "elapsedMs", time.Since(start).Milliseconds(), "audioBytes", len(req.audio))
 	tc.emit(c, "transcript.final", models.TranscriptEvent{Text: transcript})
 
-	composedMessage := prompt.ComposeActionPrompt(transcript, req.browserCtx, req.lastInteraction, req.plan)
+	composedMessage := prompt.ComposeActionPrompt(transcript, req.browserCtx, req.history, req.teachContext, req.lastInteraction, req.plan)
 	global.Logger.Info("composed turn prompt",
 		"promptVersion", prompt.ActionPromptVersion,
 		"aiProvider", req.aiProvider,
@@ -176,19 +196,31 @@ func (tc *TurnController) Turn(c *gin.Context) {
 	}
 
 	var parsed turnCompletion
+	var parseFailed bool
 	if extracted := extractJSON(content); extracted != nil {
 		if err := json.Unmarshal(extracted, &parsed); err != nil {
-			_ = json.Unmarshal(repairUnescapedQuotes(extracted), &parsed)
+			if err := json.Unmarshal(repairUnescapedQuotes(extracted), &parsed); err != nil {
+				parseFailed = true
+			}
 		}
+	}
+
+	if parseFailed {
+		global.Logger.Warn("model returned malformed JSON", "contentPreview", previewString(content, 500))
+		tc.emit(c, "error", models.ErrorEvent{Stage: "llm", Message: "model returned malformed JSON"})
+		tc.emit(c, "done", models.DoneEvent{TotalSentences: sentenceIndex})
+		return
 	}
 
 	if parsed.Type != "" && parsed.Type != "reply" {
 		tc.emit(c, "action", models.ActionEvent{
-			Type:   parsed.Type,
-			Target: parsed.Target,
-			Value:  parsed.Value,
-			Query:  parsed.Query,
-			Plan:   parsed.Plan,
+			Type:    parsed.Type,
+			Target:  parsed.Target,
+			Value:   parsed.Value,
+			Query:   parsed.Query,
+			Plan:    parsed.Plan,
+			Steps:   parsed.Steps,
+			Closing: parsed.Closing,
 		})
 		tc.emit(c, "done", models.DoneEvent{TotalSentences: 0})
 		return
