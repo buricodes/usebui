@@ -1,4 +1,5 @@
-export type TeachStep = { target: string; explanation: string }
+export type TeachStepType = 'move' | 'click' | 'highlight' | 'message'
+export type TeachStep = { type: TeachStepType; target?: string; explanation: string }
 
 export type BuiAction =
   | { type: 'point'; target: string }

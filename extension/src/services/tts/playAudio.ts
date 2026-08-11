@@ -1,10 +1,30 @@
 import { pushDebugLogs } from '@/lib/debugLog'
 
+const NAVIGATION_FADE_DURATION_S = 0.15
+
 let audioContext: AudioContext | null = null
+let masterGain: GainNode | null = null
 
 export function getSharedAudioContext(): AudioContext {
   audioContext ??= new AudioContext()
   return audioContext
+}
+
+export function getMasterGain(): GainNode {
+  if (!masterGain) {
+    masterGain = getSharedAudioContext().createGain()
+    masterGain.connect(getSharedAudioContext().destination)
+  }
+  return masterGain
+}
+
+export function fadeOutAudio(): void {
+  const context = getSharedAudioContext()
+  const gain = getMasterGain()
+  const now = context.currentTime
+  gain.gain.cancelScheduledValues(now)
+  gain.gain.setValueAtTime(gain.gain.value, now)
+  gain.gain.linearRampToValueAtTime(0, now + NAVIGATION_FADE_DURATION_S)
 }
 
 export function unlockAudioContext(): void {
@@ -84,7 +104,7 @@ export function playAudioBuffer(
 
       source = context.createBufferSource()
       source.buffer = decoded
-      source.connect(context.destination)
+      source.connect(getMasterGain())
       // onended fires both on natural completion and on cancel()'s source.stop() — only the
       // former should count as "finished speaking", so guard on cancelled here.
       source.onended = () => {

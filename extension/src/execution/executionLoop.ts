@@ -55,7 +55,7 @@ function isSameAction(a: BuiAction, b: BuiAction): boolean {
   return JSON.stringify(a) === JSON.stringify(b)
 }
 
-function actionTarget(action: BuiAction): string | undefined {
+export function actionTarget(action: BuiAction): string | undefined {
   switch (action.type) {
     case 'point':
     case 'scroll':
@@ -151,6 +151,7 @@ export async function runExecutionLoop(
       iterationCount: iteration,
       updatedAt: Date.now(),
       status: 'active',
+      hostname: window.location.hostname,
     }
     await onPersist(task)
 

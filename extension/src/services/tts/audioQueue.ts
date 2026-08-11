@@ -1,7 +1,12 @@
 import { base64ToArrayBuffer } from '@/utils/audioEncoding'
 import { pushDebugLogs } from '@/lib/debugLog'
 
-import { decodeAudioBuffer, getSharedAudioContext, safeStopSource } from './playAudio'
+import {
+  decodeAudioBuffer,
+  getMasterGain,
+  getSharedAudioContext,
+  safeStopSource,
+} from './playAudio'
 
 const SENTENCE_STALL_TIMEOUT_MS = 1500
 
@@ -129,7 +134,7 @@ export function createTurnAudioQueue(
 
     const source = context.createBufferSource()
     source.buffer = decoded
-    source.connect(context.destination)
+    source.connect(getMasterGain())
     scheduledSources.add(source)
     source.onended = () => scheduledSources.delete(source)
     source.start(startAt)

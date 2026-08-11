@@ -10,10 +10,15 @@ export type TaskState = {
   iterationCount: number
   updatedAt: number
   status: TaskStatus
+  hostname: string
 }
 
 export const TASK_IDLE_EXPIRY_MS = 75000
 
+export function isExpired(updatedAt: number): boolean {
+  return Date.now() - updatedAt > TASK_IDLE_EXPIRY_MS
+}
+
 export function isTaskExpired(task: TaskState): boolean {
-  return Date.now() - task.updatedAt > TASK_IDLE_EXPIRY_MS
+  return isExpired(task.updatedAt)
 }

@@ -1,11 +1,16 @@
-import type { ResolvedAction, TeachStep } from '@/ai/buiAction'
+import type { ResolvedAction, TeachStep, TeachStepType } from '@/ai/buiAction'
+
+const TEACH_STEP_TYPES: readonly TeachStepType[] = ['move', 'click', 'highlight', 'message']
 
 function isTeachStep(step: unknown): step is TeachStep {
+  if (typeof step !== 'object' || step === null) return false
+  const { type, target, explanation } = step as Record<string, unknown>
+
   return (
-    typeof step === 'object' &&
-    step !== null &&
-    typeof (step as Record<string, unknown>).target === 'string' &&
-    typeof (step as Record<string, unknown>).explanation === 'string'
+    typeof type === 'string' &&
+    (TEACH_STEP_TYPES as string[]).includes(type) &&
+    (target === undefined || typeof target === 'string') &&
+    typeof explanation === 'string'
   )
 }
 

@@ -30,9 +30,7 @@ function describeAction(
         ? 'Scrolled there.'
         : `I couldn't find "${action.target}" on this page.`
     case 'click':
-      return verification.targetFound
-        ? 'Clicked it.'
-        : `I couldn't find "${action.target}" on this page.`
+      return verification.targetFound ? '' : `I couldn't find "${action.target}" on this page.`
     case 'fill': {
       if (!verification.targetFound) return `I couldn't find "${action.target}" on this page.`
       return verification.fieldValueConfirmed

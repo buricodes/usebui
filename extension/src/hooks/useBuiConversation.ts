@@ -1,16 +1,23 @@
 import { useEffect, useRef, useState } from 'react'
 
 import { useChatMessages } from '@/hooks/useChatMessages'
+import type { GestureCandidatePayload } from '@/hooks/useGestureCapture'
 import { useVoiceInput } from '@/hooks/useVoiceInput'
 import { useVoiceShortcut } from '@/hooks/useVoiceShortcut'
 import { createStepExecutor } from '@/execution/executeStep'
 import type { ActionHandlers } from '@/execution/executeStep'
-import { runExecutionLoop } from '@/execution/executionLoop'
+import { actionTarget, runExecutionLoop } from '@/execution/executionLoop'
 import type { ExecutionSeed, ExecutionStep } from '@/execution/executionLoop'
 import { useSession } from '@/session/useSession'
 import { isTaskExpired } from '@/session/taskState'
 import type { TaskState } from '@/session/taskState'
 import { clearTaskState, loadTaskState, saveTaskState } from '@/services/tasks/taskClient'
+import { clearTeachState, loadTeachState } from '@/services/teach/teachClient'
+import { isTeachExpired } from '@/session/teachState'
+import { loadConversationMemory, saveConversationMemory } from '@/services/memory/memoryClient'
+import { mergeConversationMemory } from '@/session/conversationMemory'
+import { loadPendingReply, savePendingReply } from '@/services/pendingReply/pendingReplyClient'
+import { isPendingReplyExpired } from '@/session/pendingReply'
 import type { VoiceErrorReason, VoiceState } from '@/services/voice'
 import { useFillerAudio } from '@/hooks/useFillerAudio'
 import { useTtsPlayback } from '@/hooks/useTtsPlayback'
@@ -18,7 +25,7 @@ import { useTeachMode } from '@/hooks/useTeachMode'
 import type { TeachStatus } from '@/hooks/useTeachMode'
 import { narrateStep } from '@/narration'
 import type { NarratedMessage } from '@/narration'
-import { createTurnAudioQueue, unlockAudioContext } from '@/services/tts'
+import { createTurnAudioQueue, fadeOutAudio, unlockAudioContext } from '@/services/tts'
 import type { AudioChunk, TurnAudioQueue } from '@/services/tts'
 import { BUI_TURN_EVENT_MESSAGE, BUI_TURN_MESSAGE } from '@/services/turn'
 import type { TurnEventMessage, TurnMessageRequest } from '@/services/turn'
@@ -32,13 +39,20 @@ const FOCUS_GUARD_DURATION_MS = 1000
 const AWAITING_SPEECH_TIMEOUT_MS = 15000
 const STT_PROVIDER = 'elevenlabs'
 
+type PendingSpeech = { unspokenText: string; expectedPage: string; finished: boolean }
+type PendingReplyToSend = { unspokenText: string; expectedPage: string; landingMatched: boolean }
+
 type BuiConversationHandlers = ActionHandlers & {
   onReadRelatedStatus: (target: string) => Promise<string | undefined>
+  onHighlightElement: (target: string) => Promise<boolean>
+  onDemonstrateClick: (target: string) => Promise<boolean>
   onThinkingChange?: (thinking: boolean) => void
   onVoiceStateChange?: (state: VoiceState) => void
   onAwaitingSpeechChange?: (waiting: boolean) => void
   onAudioErrorChange?: (hasError: boolean) => void
   onTeachStatusChange?: (status: TeachStatus) => void
+  gestureCandidates: GestureCandidatePayload[]
+  onGestureCandidatesUsed: () => void
 }
 
 export function useBuiConversation({
@@ -48,11 +62,15 @@ export function useBuiConversation({
   onFillElement,
   onAutofillFields,
   onReadRelatedStatus,
+  onHighlightElement,
+  onDemonstrateClick,
   onThinkingChange,
   onVoiceStateChange,
   onAwaitingSpeechChange,
   onAudioErrorChange,
   onTeachStatusChange,
+  gestureCandidates,
+  onGestureCandidatesUsed,
 }: BuiConversationHandlers) {
   const [isInputOpen, setIsInputOpen] = useState(false)
   const [question, setQuestion] = useState('')
@@ -63,6 +81,8 @@ export function useBuiConversation({
   const { messages, createMessage, appendMessages, updateMessageText, resetMessages } =
     useChatMessages(MAX_VISIBLE_MESSAGES)
   const activeAudioQueueRef = useRef<TurnAudioQueue | null>(null)
+  const pendingSpeechRef = useRef<PendingSpeech | null>(null)
+  const voiceFinishRef = useRef<((error?: { reason: VoiceErrorReason }) => void) | null>(null)
 
   function setIsAwaitingSpeech(next: boolean) {
     setIsAwaitingSpeechState(next)
@@ -88,6 +108,8 @@ export function useBuiConversation({
 
   const teachMode = useTeachMode({
     onPointToElement,
+    onHighlightElement,
+    onDemonstrateClick,
     speak: ttsPlayback.speak,
     stopSpeaking: ttsPlayback.stop,
     onNarrate: (text) => appendMessages(createMessage('ai', text)),
@@ -97,6 +119,10 @@ export function useBuiConversation({
     onTeachStatusChange?.(teachMode.status)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [teachMode.status])
+
+  useEffect(() => {
+    window.__buiTeach = teachMode.start
+  }, [teachMode.start])
 
   const executeStep = createStepExecutor({
     onPointToElement,
@@ -111,23 +137,22 @@ export function useBuiConversation({
     setFocusGuardUntil(Date.now() + FOCUS_GUARD_DURATION_MS)
   }
 
-  function createAiMessage(text: string) {
+  function speakAndClearOnFinish(text: string) {
     ttsPlayback.speak(text, () => {
       fillerAudio.stop()
       setIsAwaitingSpeech(false)
     })
+  }
+
+  function createAiMessage(text: string) {
+    speakAndClearOnFinish(text)
     return createMessage('ai', text)
   }
 
   function applyNarration(narrated: NarratedMessage | null) {
     if (!narrated) return
     if (narrated.chat) appendMessages(createMessage('ai', narrated.chat))
-    if (narrated.speech) {
-      ttsPlayback.speak(narrated.speech, () => {
-        fillerAudio.stop()
-        setIsAwaitingSpeech(false)
-      })
-    }
+    if (narrated.speech) speakAndClearOnFinish(narrated.speech)
   }
 
   function describeVoiceError(reason: VoiceErrorReason): string | null {
@@ -210,35 +235,16 @@ export function useBuiConversation({
     })
   }
 
-  useEffect(() => {
-    let cancelled = false
-
-    loadTaskState().then((task) => {
-      if (cancelled) return
-      if (!task || task.status !== 'active' || isTaskExpired(task)) {
-        onThinkingChange?.(false)
-        return
-      }
-
-      setTaskState(task)
-      appendMessages(createMessage('ai', `Picking back up: "${task.userRequest}"...`))
-      runLoop(task.userRequest, {
-        taskId: task.taskId,
-        lastInteraction: task.lastInteraction,
-        plan: task.plan,
-        iterationCount: task.iterationCount,
-      })
-    })
-
-    return () => {
-      cancelled = true
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-
-  async function startVoiceTurn(blob: Blob, contentType: string) {
+  async function sendTurnRequest(
+    source: { kind: 'voice'; blob: Blob; contentType: string } | { kind: 'proactive' },
+    pendingReplyToSend: PendingReplyToSend | null,
+  ) {
     const turnId = crypto.randomUUID()
     beginTurn()
+
+    const memory = await loadConversationMemory()
+
+    pendingSpeechRef.current = { unspokenText: '', expectedPage: '', finished: false }
 
     const audioQueue = createTurnAudioQueue(
       (sentenceIndex, error) =>
@@ -253,9 +259,10 @@ export function useBuiConversation({
     let aiMessageId: string | null = null
 
     function finish(error?: { reason: VoiceErrorReason }) {
+      if (pendingSpeechRef.current) pendingSpeechRef.current.finished = true
       chrome.runtime.onMessage.removeListener(handleMessage)
       if (error) audioQueue.cancel()
-      voice.finishTurn(error)
+      voiceFinishRef.current?.(error)
       onThinkingChange?.(false)
       setIsAwaitingSpeech(false)
       refocusInput()
@@ -268,9 +275,15 @@ export function useBuiConversation({
       const action = resolved.action
 
       if (action.type === 'teach') {
+        if (pendingSpeechRef.current) {
+          pendingSpeechRef.current.unspokenText = action.closing || 'Started a guided walkthrough.'
+        }
         teachMode.start(action.steps, action.closing)
         return
       }
+
+      const target = actionTarget(action)
+      if (pendingSpeechRef.current && target) pendingSpeechRef.current.expectedPage = target
 
       const task: TaskState = {
         taskId: turnId,
@@ -280,11 +293,15 @@ export function useBuiConversation({
         iterationCount: 0,
         updatedAt: Date.now(),
         status: 'active',
+        hostname: window.location.hostname,
       }
 
       try {
         const { verification, events } = await executeStep(action, task)
-        applyNarration(narrateStep({ kind: 'action', action, verification, events }))
+        const narrated = narrateStep({ kind: 'action', action, verification, events })
+        const spoken = narrated?.chat || narrated?.speech
+        if (spoken && pendingSpeechRef.current) pendingSpeechRef.current.unspokenText = spoken
+        applyNarration(narrated)
       } catch {
         applyNarration(narrateStep({ kind: 'error' }))
       }
@@ -309,6 +326,7 @@ export function useBuiConversation({
         case 'reply.sentence': {
           const { text } = message.data as { text: string }
           sentenceText = sentenceText ? `${sentenceText} ${text}` : text
+          if (pendingSpeechRef.current) pendingSpeechRef.current.unspokenText = sentenceText
           if (aiMessageId === null) {
             const aiMessage = createMessage('ai', sentenceText)
             aiMessageId = aiMessage.id
@@ -335,9 +353,16 @@ export function useBuiConversation({
           }
           break
         }
-        case 'done':
+        case 'done': {
+          const { summary } = message.data as { totalSentences: number; summary?: string }
+          const buiReplyText = pendingSpeechRef.current?.unspokenText ?? ''
+          const exchange =
+            transcriptText && buiReplyText ? { user: transcriptText, bui: buiReplyText } : null
+          const updated = mergeConversationMemory(memory, summary, exchange)
+          saveConversationMemory(updated)
           finish()
           break
+        }
         case 'turn.incomplete':
           finish({ reason: 'network' })
           break
@@ -346,12 +371,9 @@ export function useBuiConversation({
 
     chrome.runtime.onMessage.addListener(handleMessage)
 
-    const request: TurnMessageRequest = {
-      type: BUI_TURN_MESSAGE,
+    const baseRequest = {
+      type: BUI_TURN_MESSAGE as typeof BUI_TURN_MESSAGE,
       turnId,
-      audio: arrayBufferToBase64(await blob.arrayBuffer()),
-      contentType,
-      sttProvider: STT_PROVIDER,
       context: JSON.stringify(getBrowserContext()),
       lastInteraction: taskState?.lastInteraction
         ? JSON.stringify(taskState.lastInteraction)
@@ -362,9 +384,131 @@ export function useBuiConversation({
         teachMode.status === 'paused'
           ? JSON.stringify({ steps: teachMode.steps, currentIndex: teachMode.currentIndex })
           : undefined,
+      gestureCandidates:
+        gestureCandidates.length > 0 ? JSON.stringify(gestureCandidates) : undefined,
+      historySummary: memory?.summary || undefined,
+      recentTurns:
+        memory?.recentTurns && memory.recentTurns.length > 0
+          ? JSON.stringify(memory.recentTurns)
+          : undefined,
+      pendingReply: pendingReplyToSend ? JSON.stringify(pendingReplyToSend) : undefined,
     }
+
+    const request: TurnMessageRequest =
+      source.kind === 'voice'
+        ? {
+            ...baseRequest,
+            audio: arrayBufferToBase64(await source.blob.arrayBuffer()),
+            contentType: source.contentType,
+            sttProvider: STT_PROVIDER,
+          }
+        : { ...baseRequest, proactive: 'true' }
+
     chrome.runtime.sendMessage(request)
+    if (gestureCandidates.length > 0) onGestureCandidatesUsed()
   }
+
+  async function startVoiceTurn(blob: Blob, contentType: string) {
+    await sendTurnRequest({ kind: 'voice', blob, contentType }, null)
+  }
+
+  async function startProactiveTurn(pending: PendingReplyToSend) {
+    await sendTurnRequest({ kind: 'proactive' }, pending)
+  }
+
+  useEffect(() => {
+    let cancelled = false
+
+    loadTaskState().then((task) => {
+      if (cancelled) return
+      if (!task || task.status !== 'active' || isTaskExpired(task)) {
+        onThinkingChange?.(false)
+        return
+      }
+      if (task.hostname !== window.location.hostname) {
+        clearTaskState()
+        onThinkingChange?.(false)
+        return
+      }
+
+      setTaskState(task)
+      appendMessages(createMessage('ai', `Picking back up: "${task.userRequest}"...`))
+      runLoop(task.userRequest, {
+        taskId: task.taskId,
+        lastInteraction: task.lastInteraction,
+        plan: task.plan,
+        iterationCount: task.iterationCount,
+      })
+    })
+
+    return () => {
+      cancelled = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  useEffect(() => {
+    let cancelled = false
+
+    loadTeachState().then((teach) => {
+      if (cancelled || !teach) return
+      if (isTeachExpired(teach) || teach.hostname !== window.location.hostname) {
+        clearTeachState()
+        return
+      }
+
+      teachMode.restore(teach)
+    })
+
+    return () => {
+      cancelled = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  useEffect(() => {
+    let cancelled = false
+
+    loadPendingReply().then((pending) => {
+      if (cancelled || !pending) return
+      if (isPendingReplyExpired(pending) || pending.hostname !== window.location.hostname) return
+
+      const expected = pending.expectedPage.trim().toLowerCase()
+      const landingMatched =
+        expected !== '' &&
+        `${document.title} ${window.location.href}`.toLowerCase().includes(expected)
+
+      startProactiveTurn({
+        unspokenText: pending.unspokenText,
+        expectedPage: pending.expectedPage,
+        landingMatched,
+      })
+    })
+
+    return () => {
+      cancelled = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  useEffect(() => {
+    function handlePageHide() {
+      fadeOutAudio()
+
+      const pending = pendingSpeechRef.current
+      if (!pending || pending.finished || !pending.unspokenText.trim()) return
+
+      savePendingReply({
+        unspokenText: pending.unspokenText,
+        expectedPage: pending.expectedPage,
+        hostname: window.location.hostname,
+        updatedAt: Date.now(),
+      })
+    }
+
+    window.addEventListener('pagehide', handlePageHide)
+    return () => window.removeEventListener('pagehide', handlePageHide)
+  }, [])
 
   const voice = useVoiceInput({
     onRecording: (blob, contentType) => {
@@ -385,6 +529,10 @@ export function useBuiConversation({
       onVoiceStateChange?.(nextState)
     },
   })
+
+  useEffect(() => {
+    voiceFinishRef.current = voice.finishTurn
+  }, [voice.finishTurn])
 
   function toggleVoiceInput() {
     unlockAudioContext()

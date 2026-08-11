@@ -7,6 +7,7 @@ export { synthesizeSpeech } from './speechClient'
 export { BUI_SPEAK_MESSAGE } from './protocol'
 export type { SpeakMessageRequest } from './protocol'
 export {
+  fadeOutAudio,
   getSharedAudioContext,
   playAudioBuffer,
   unlockAudioContext,

@@ -12,11 +12,21 @@ type CursorProps = {
   y: MotionValue<number>
   visible: boolean
   pressed: boolean
+  anticipating?: boolean
   mode: CursorMode
   hasAudioError?: boolean
 }
 
-export function Cursor({ color, x, y, visible, pressed, mode, hasAudioError }: CursorProps) {
+export function Cursor({
+  color,
+  x,
+  y,
+  visible,
+  pressed,
+  anticipating,
+  mode,
+  hasAudioError,
+}: CursorProps) {
   const cursorX = useSpring(x, CURSOR_SPRING)
   const cursorY = useSpring(y, CURSOR_SPRING)
 
@@ -62,6 +72,9 @@ export function Cursor({ color, x, y, visible, pressed, mode, hasAudioError }: C
             transition={{ duration: 0.15, ease: 'easeOut' }}
           >
             <div className="bui-cursor-glow" style={{ background: color }} />
+            {anticipating && (
+              <div className="bui-cursor-anticipate" style={{ borderColor: color }} />
+            )}
             <svg
               xmlns="http://www.w3.org/2000/svg"
               width="18"

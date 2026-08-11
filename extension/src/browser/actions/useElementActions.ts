@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 
-import { CURSOR_GLIDE_DURATION_MS, wait } from '@/lib/timing'
+import { CURSOR_ANTICIPATE_DURATION_MS, CURSOR_GLIDE_DURATION_MS, wait } from '@/lib/timing'
 import { fillElementValue, readElementValue } from '@/browser/actions/elementFiller'
 import {
   findEmptyFillableFields,
@@ -34,8 +34,18 @@ export function useElementActions(moveTo: (x: number, y: number) => void) {
   const [highlightRect, setHighlightRect] = useState<DOMRect | null>(null)
   const [ripple, setRipple] = useState<Point | null>(null)
   const [cursorPressed, setCursorPressed] = useState(false)
+  const [isAnticipating, setIsAnticipating] = useState(false)
   const latestRequest = useRef(0)
   const lastElement = useRef<HTMLElement | null>(null)
+
+  // INFO: a brief beat before the cursor commits to moving or clicking — gives Bui's actions a
+  // bit of "wind-up" instead of feeling instant/robotic. Purely a timing+visual layer on top of
+  // the existing glide/press choreography, doesn't touch how movement itself works.
+  async function anticipate() {
+    setIsAnticipating(true)
+    await wait(CURSOR_ANTICIPATE_DURATION_MS)
+    setIsAnticipating(false)
+  }
 
   function resolveWithPronoun(
     target: string,
@@ -103,18 +113,44 @@ export function useElementActions(moveTo: (x: number, y: number) => void) {
     return { status: 'found', requestId, element, rect: settled.rect }
   }
 
-  function revealLocated(located: Extract<LocateResult, { status: 'found' }>) {
+  async function moveCursorTo(located: Extract<LocateResult, { status: 'found' }>) {
+    await anticipate()
+    if (latestRequest.current !== located.requestId) return
+
     moveTo(located.rect.left + located.rect.width / 2, located.rect.top + located.rect.height / 2)
+  }
+
+  async function revealLocated(located: Extract<LocateResult, { status: 'found' }>) {
+    await moveCursorTo(located)
+    if (latestRequest.current !== located.requestId) return
+
     flashHighlight(located.rect, located.requestId)
   }
 
-  async function pointToElement(target: string): Promise<boolean> {
-    const located = await locateAndSettle(target)
+  async function revealResult(located: LocateResult): Promise<boolean> {
     if (located.status === 'not-found') return false
     if (located.status === 'stale') return true
 
-    revealLocated(located)
+    await revealLocated(located)
     return true
+  }
+
+  async function pointToElement(target: string): Promise<boolean> {
+    return revealResult(await locateAndSettle(target))
+  }
+
+  // INFO: highlight without moving the cursor there — extracted out of revealLocated so it can
+  // stand alone as its own step, not just a side effect bundled into point/click/fill.
+  async function highlightResult(located: LocateResult): Promise<boolean> {
+    if (located.status === 'not-found') return false
+    if (located.status === 'stale') return true
+
+    flashHighlight(located.rect, located.requestId)
+    return true
+  }
+
+  async function highlightElement(target: string): Promise<boolean> {
+    return highlightResult(await locateAndSettle(target))
   }
 
   async function scrollToElement(target: string): Promise<boolean> {
@@ -138,12 +174,11 @@ export function useElementActions(moveTo: (x: number, y: number) => void) {
     return true
   }
 
-  async function clickElement(target: string): Promise<boolean> {
-    const located = await locateAndSettle(target)
+  async function clickResult(located: LocateResult, fireEvent: boolean): Promise<boolean> {
     if (located.status === 'not-found') return false
     if (located.status === 'stale') return true
 
-    revealLocated(located)
+    await revealLocated(located)
     await wait(CURSOR_GLIDE_DURATION_MS)
     if (latestRequest.current !== located.requestId) return true
 
@@ -152,7 +187,10 @@ export function useElementActions(moveTo: (x: number, y: number) => void) {
     setCursorPressed(false)
     if (latestRequest.current !== located.requestId) return true
 
-    located.element.click()
+    await anticipate()
+    if (latestRequest.current !== located.requestId) return true
+
+    if (fireEvent) located.element.click()
     triggerRipple({
       x: located.rect.left + located.rect.width / 2,
       y: located.rect.top + located.rect.height / 2,
@@ -160,12 +198,21 @@ export function useElementActions(moveTo: (x: number, y: number) => void) {
     return true
   }
 
+  async function clickElement(target: string): Promise<boolean> {
+    return clickResult(await locateAndSettle(target), true)
+  }
+
+  // INFO: teach mode's "click" step is a demo — cursor-click animation only, no real DOM event.
+  async function demonstrateClick(target: string): Promise<boolean> {
+    return clickResult(await locateAndSettle(target), false)
+  }
+
   async function fillElement(target: string, value: string): Promise<FillResult> {
     const located = await locateAndSettle(target, resolveFillTarget)
     if (located.status === 'not-found') return { found: false, valueConfirmed: false }
     if (located.status === 'stale') return { found: true, valueConfirmed: false }
 
-    revealLocated(located)
+    await moveCursorTo(located)
     await wait(CURSOR_GLIDE_DURATION_MS)
     if (latestRequest.current !== located.requestId) return { found: true, valueConfirmed: false }
 
@@ -219,9 +266,12 @@ export function useElementActions(moveTo: (x: number, y: number) => void) {
     highlightRect,
     ripple,
     cursorPressed,
+    isAnticipating,
     pointToElement,
+    highlightElement,
     scrollToElement,
     clickElement,
+    demonstrateClick,
     fillElement,
     autofillFields,
     readRelatedStatus,
