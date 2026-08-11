@@ -17,7 +17,8 @@ type AudioChunkEvent struct {
 }
 
 type TeachStep struct {
-	Target      string `json:"target"`
+	Type        string `json:"type"`
+	Target      string `json:"target,omitempty"`
 	Explanation string `json:"explanation"`
 }
 
@@ -37,5 +38,6 @@ type ErrorEvent struct {
 }
 
 type DoneEvent struct {
-	TotalSentences int `json:"totalSentences"`
+	TotalSentences int    `json:"totalSentences"`
+	Summary        string `json:"summary,omitempty"`
 }

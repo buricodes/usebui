@@ -15,6 +15,13 @@ func listOrNone(items []string) string {
 	return strings.Join(items, ", ")
 }
 
+func orNone(s string) string {
+	if s == "" {
+		return "none"
+	}
+	return fmt.Sprintf(`"%s"`, s)
+}
+
 func describeLabeledElement(el models.LabeledElement) string {
 	if el.Selected {
 		return el.Label + " (currently selected)"
@@ -201,12 +208,17 @@ func FormatLastInteraction(last models.LastInteraction) string {
 	}, "\n")
 }
 
-func FormatHistory(history []models.ConversationTurn) string {
-	lines := make([]string, 0, len(history)*2+1)
-	lines = append(lines, "Conversation so far:")
-	for _, turn := range history {
-		lines = append(lines, fmt.Sprintf(`User: "%s"`, turn.User))
-		lines = append(lines, fmt.Sprintf(`Bui: "%s"`, turn.Bui))
+func FormatConversationMemory(summary string, recentTurns []models.ConversationTurn) string {
+	var lines []string
+	if summary != "" {
+		lines = append(lines, fmt.Sprintf(`Summary of the conversation so far: %s`, summary))
+	}
+	if len(recentTurns) > 0 {
+		lines = append(lines, "Most recent exchange(s), verbatim:")
+		for _, turn := range recentTurns {
+			lines = append(lines, fmt.Sprintf(`User: "%s"`, turn.User))
+			lines = append(lines, fmt.Sprintf(`Bui: "%s"`, turn.Bui))
+		}
 	}
 	return strings.Join(lines, "\n")
 }
@@ -218,7 +230,36 @@ func FormatTeachContext(tc models.TeachContext) string {
 		if i == tc.CurrentIndex {
 			marker = " <- showing when interrupted"
 		}
-		lines = append(lines, fmt.Sprintf(`%d. target: "%s", explanation: "%s"%s`, i+1, step.Target, step.Explanation, marker))
+		lines = append(lines, fmt.Sprintf(`%d. type: "%s", target: "%s", explanation: "%s"%s`, i+1, step.Type, step.Target, step.Explanation, marker))
+	}
+	return strings.Join(lines, "\n")
+}
+
+func FormatGestureCandidates(candidates []models.GestureCandidate) string {
+	lines := []string{"The user pointed at or circled something on the page while asking their question. Ranked candidates for what they're referring to, best match first:"}
+	for i, cand := range candidates {
+		role := cand.Role
+		if role == "" {
+			role = "none"
+		}
+		lines = append(lines, fmt.Sprintf(
+			`%d. tag: %s, role: %s, text: %s, value: %s, url: %s, style: {color: "%s", background: "%s", fontSize: "%s"} (score %.2f)`,
+			i+1, cand.Tag, role, orNone(cand.Text), orNone(cand.Value), orNone(cand.URL),
+			cand.Style.Color, cand.Style.BackgroundColor, cand.Style.FontSize, cand.Score,
+		))
+	}
+	return strings.Join(lines, "\n")
+}
+
+func FormatPendingReply(pr models.PendingReply) string {
+	lines := []string{
+		"Left unsaid before the navigation: " + orNone(pr.UnspokenText),
+		"Expected landing page: " + orNone(pr.ExpectedPage),
+	}
+	if pr.LandingMatched {
+		lines = append(lines, "The user landed where expected.")
+	} else {
+		lines = append(lines, "The user landed somewhere other than expected.")
 	}
 	return strings.Join(lines, "\n")
 }

@@ -39,42 +39,59 @@ type turnCompletion struct {
 	Plan    []string           `json:"plan"`
 	Steps   []models.TeachStep `json:"steps"`
 	Closing string             `json:"closing"`
+	Summary string             `json:"summary"`
 }
 
 type turnRequest struct {
-	audio            []byte
-	audioContentType string
-	aiProvider       string
-	ttsProvider      string
-	sttProvider      string
-	contextRaw       string
-	browserCtx       models.BrowserContext
-	history          []models.ConversationTurn
-	teachContext     *models.TeachContext
-	lastInteraction  *models.LastInteraction
-	plan             []string
+	audio             []byte
+	audioContentType  string
+	aiProvider        string
+	ttsProvider       string
+	sttProvider       string
+	contextRaw        string
+	browserCtx        models.BrowserContext
+	historySummary    string
+	recentTurns       []models.ConversationTurn
+	teachContext      *models.TeachContext
+	lastInteraction   *models.LastInteraction
+	plan              []string
+	gestureCandidates []models.GestureCandidate
+	pendingReply      *models.PendingReply
+	proactive         bool
+}
+
+func bindOptionalJSONForm(c *gin.Context, field string, dest any) (present bool, err error) {
+	raw := c.PostForm(field)
+	if raw == "" {
+		return false, nil
+	}
+	return true, json.Unmarshal([]byte(raw), dest)
 }
 
 func parseTurnRequest(c *gin.Context) (req turnRequest, ok bool) {
-	fileHeader, err := c.FormFile("audio")
-	if err != nil {
-		response.Fail(c, http.StatusBadRequest, "missing audio file")
-		return req, false
-	}
-	file, err := fileHeader.Open()
-	if err != nil {
-		response.Fail(c, http.StatusBadRequest, "could not open audio file")
-		return req, false
-	}
-	defer file.Close()
+	req.proactive = c.PostForm("proactive") == "true"
 
-	audio, err := io.ReadAll(file)
-	if err != nil {
-		response.Fail(c, http.StatusBadRequest, "could not read audio file")
-		return req, false
+	if !req.proactive {
+		fileHeader, err := c.FormFile("audio")
+		if err != nil {
+			response.Fail(c, http.StatusBadRequest, "missing audio file")
+			return req, false
+		}
+		file, err := fileHeader.Open()
+		if err != nil {
+			response.Fail(c, http.StatusBadRequest, "could not open audio file")
+			return req, false
+		}
+		defer file.Close()
+
+		audio, err := io.ReadAll(file)
+		if err != nil {
+			response.Fail(c, http.StatusBadRequest, "could not read audio file")
+			return req, false
+		}
+		req.audio = audio
+		req.audioContentType = fileHeader.Header.Get("Content-Type")
 	}
-	req.audio = audio
-	req.audioContentType = fileHeader.Header.Get("Content-Type")
 
 	req.aiProvider = c.PostForm("aiProvider")
 	if req.aiProvider == "" {
@@ -92,36 +109,45 @@ func parseTurnRequest(c *gin.Context) (req turnRequest, ok bool) {
 		return req, false
 	}
 
-	if raw := c.PostForm("history"); raw != "" {
-		if err := json.Unmarshal([]byte(raw), &req.history); err != nil {
-			response.Fail(c, http.StatusBadRequest, "history must be a valid JSON array of {user, bui} turns")
-			return req, false
-		}
+	req.historySummary = c.PostForm("historySummary")
+
+	if _, err := bindOptionalJSONForm(c, "recentTurns", &req.recentTurns); err != nil {
+		response.Fail(c, http.StatusBadRequest, "recentTurns must be a valid JSON array of {user, bui} turns")
+		return req, false
 	}
 
-	if raw := c.PostForm("teachContext"); raw != "" {
-		var tctx models.TeachContext
-		if err := json.Unmarshal([]byte(raw), &tctx); err != nil {
-			response.Fail(c, http.StatusBadRequest, "teachContext must be valid JSON")
-			return req, false
-		}
+	var tctx models.TeachContext
+	if present, err := bindOptionalJSONForm(c, "teachContext", &tctx); err != nil {
+		response.Fail(c, http.StatusBadRequest, "teachContext must be valid JSON")
+		return req, false
+	} else if present {
 		req.teachContext = &tctx
 	}
 
-	if raw := c.PostForm("lastInteraction"); raw != "" {
-		var li models.LastInteraction
-		if err := json.Unmarshal([]byte(raw), &li); err != nil {
-			response.Fail(c, http.StatusBadRequest, "lastInteraction must be valid JSON")
-			return req, false
-		}
+	var li models.LastInteraction
+	if present, err := bindOptionalJSONForm(c, "lastInteraction", &li); err != nil {
+		response.Fail(c, http.StatusBadRequest, "lastInteraction must be valid JSON")
+		return req, false
+	} else if present {
 		req.lastInteraction = &li
 	}
 
-	if raw := c.PostForm("plan"); raw != "" {
-		if err := json.Unmarshal([]byte(raw), &req.plan); err != nil {
-			response.Fail(c, http.StatusBadRequest, "plan must be a valid JSON array of strings")
-			return req, false
-		}
+	if _, err := bindOptionalJSONForm(c, "plan", &req.plan); err != nil {
+		response.Fail(c, http.StatusBadRequest, "plan must be a valid JSON array of strings")
+		return req, false
+	}
+
+	if _, err := bindOptionalJSONForm(c, "gestureCandidates", &req.gestureCandidates); err != nil {
+		response.Fail(c, http.StatusBadRequest, "gestureCandidates must be a valid JSON array of candidate objects")
+		return req, false
+	}
+
+	var pr models.PendingReply
+	if present, err := bindOptionalJSONForm(c, "pendingReply", &pr); err != nil {
+		response.Fail(c, http.StatusBadRequest, "pendingReply must be valid JSON")
+		return req, false
+	} else if present {
+		req.pendingReply = &pr
 	}
 
 	req.ttsProvider = c.PostForm("ttsProvider")
@@ -144,20 +170,31 @@ func (tc *TurnController) Turn(c *gin.Context) {
 
 	ctx := c.Request.Context()
 
-	transcript, _, err := tc.sttService.Transcribe(ctx, req.sttProvider, req.audio, req.audioContentType)
-	if err != nil {
-		tc.emit(c, "error", models.ErrorEvent{Stage: "stt", Message: err.Error()})
-		return
+	var transcript string
+	if req.proactive {
+		global.Logger.Info("proactive turn, skipping STT", "elapsedMs", time.Since(start).Milliseconds())
+	} else {
+		var err error
+		transcript, _, err = tc.sttService.Transcribe(ctx, req.sttProvider, req.audio, req.audioContentType)
+		if err != nil {
+			tc.emit(c, "error", models.ErrorEvent{Stage: "stt", Message: err.Error()})
+			return
+		}
+		global.Logger.Info("stt done", "elapsedMs", time.Since(start).Milliseconds(), "audioBytes", len(req.audio))
+		tc.emit(c, "transcript.final", models.TranscriptEvent{Text: transcript})
 	}
-	global.Logger.Info("stt done", "elapsedMs", time.Since(start).Milliseconds(), "audioBytes", len(req.audio))
-	tc.emit(c, "transcript.final", models.TranscriptEvent{Text: transcript})
 
-	composedMessage := prompt.ComposeActionPrompt(transcript, req.browserCtx, req.history, req.teachContext, req.lastInteraction, req.plan)
+	composedMessage := prompt.ComposeActionPrompt(transcript, req.browserCtx, req.historySummary, req.recentTurns, req.teachContext, req.lastInteraction, req.plan, req.gestureCandidates, req.pendingReply)
 	global.Logger.Info("composed turn prompt",
 		"promptVersion", prompt.ActionPromptVersion,
 		"aiProvider", req.aiProvider,
 		"contextBytes", len(req.contextRaw),
 		"promptBytes", len(composedMessage),
+		"gestureCandidateCount", len(req.gestureCandidates),
+		"historySummaryBytes", len(req.historySummary),
+		"recentTurnCount", len(req.recentTurns),
+		"hasPendingReply", req.pendingReply != nil,
+		"proactive", req.proactive,
 	)
 
 	sentenceCh := make(chan string, 4)
@@ -213,6 +250,12 @@ func (tc *TurnController) Turn(c *gin.Context) {
 	}
 
 	if parsed.Type != "" && parsed.Type != "reply" {
+		if sentenceIndex > 0 {
+			global.Logger.Warn("action turn also produced spoken sentences before resolving — model likely included a stray \"text\" field alongside a non-reply type",
+				"type", parsed.Type,
+				"sentencesSpoken", sentenceIndex,
+			)
+		}
 		tc.emit(c, "action", models.ActionEvent{
 			Type:    parsed.Type,
 			Target:  parsed.Target,
@@ -222,7 +265,7 @@ func (tc *TurnController) Turn(c *gin.Context) {
 			Steps:   parsed.Steps,
 			Closing: parsed.Closing,
 		})
-		tc.emit(c, "done", models.DoneEvent{TotalSentences: 0})
+		tc.emit(c, "done", models.DoneEvent{TotalSentences: sentenceIndex, Summary: parsed.Summary})
 		return
 	}
 
@@ -236,7 +279,7 @@ func (tc *TurnController) Turn(c *gin.Context) {
 	}
 
 	global.Logger.Info("turn done", "elapsedMs", time.Since(start).Milliseconds(), "totalSentences", sentenceIndex)
-	tc.emit(c, "done", models.DoneEvent{TotalSentences: sentenceIndex})
+	tc.emit(c, "done", models.DoneEvent{TotalSentences: sentenceIndex, Summary: parsed.Summary})
 }
 
 func (tc *TurnController) speakSentence(c *gin.Context, ctx context.Context, ttsProvider string, index int, text string, turnStart time.Time) {
