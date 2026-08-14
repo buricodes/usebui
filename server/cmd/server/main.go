@@ -21,7 +21,12 @@ func main() {
 	aiService := initialize.AIService()
 	ttsService := initialize.TTSService()
 	sttService := initialize.STTService()
-	router := initialize.Routers(aiService, ttsService, sttService)
+
+	pool := initialize.Database()
+	defer pool.Close()
+	userService := initialize.UserService(pool)
+
+	router := initialize.Routers(aiService, ttsService, sttService, userService)
 
 	addr := fmt.Sprintf(":%d", global.Config.Server.Port)
 	global.Logger.Info("server-bui starting", "addr", addr)

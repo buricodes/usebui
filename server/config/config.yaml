@@ -17,3 +17,6 @@ stt:
     modelId: scribe_v1
     timeoutSeconds: 30
     maxConcurrent: 2
+
+db:
+  maxConns: 10

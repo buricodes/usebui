@@ -27,9 +27,14 @@ type STTSettings struct {
 	ElevenLabs STTElevenLabsSettings `yaml:"elevenlabs"`
 }
 
+type DBSettings struct {
+	MaxConns int32 `yaml:"maxConns"`
+}
+
 type Config struct {
 	Server     ServerSettings     `yaml:"server"`
 	Claude     ClaudeSettings     `yaml:"claude"`
 	ElevenLabs ElevenLabsSettings `yaml:"elevenlabs"`
 	STT        STTSettings        `yaml:"stt"`
+	DB         DBSettings         `yaml:"db"`
 }

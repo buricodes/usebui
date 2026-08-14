@@ -8,9 +8,10 @@ import (
 	"server-bui/internal/service/ai"
 	"server-bui/internal/service/stt"
 	"server-bui/internal/service/tts"
+	"server-bui/internal/service/user"
 )
 
-func New(aiService *ai.Service, ttsService *tts.Service, sttService *stt.Service) *gin.Engine {
+func New(aiService *ai.Service, ttsService *tts.Service, sttService *stt.Service, userService *user.Service) *gin.Engine {
 	router := gin.New()
 	router.Use(gin.Recovery(), middlewares.RequestLogger())
 
@@ -24,6 +25,7 @@ func New(aiService *ai.Service, ttsService *tts.Service, sttService *stt.Service
 	transcription := controller.NewTranscriptionController(sttService)
 	availability := controller.NewAvailabilityController(aiService, ttsService, sttService)
 	turn := controller.NewTurnController(aiService, ttsService, sttService)
+	webhook := controller.NewWebhookController(userService)
 
 	v1 := router.Group("/api/v1")
 	{
@@ -33,6 +35,7 @@ func New(aiService *ai.Service, ttsService *tts.Service, sttService *stt.Service
 		v1.POST("/speech", speech.Synthesize)
 		v1.POST("/transcribe", transcription.Transcribe)
 		v1.POST("/turn", turn.Turn)
+		v1.POST("/webhooks/clerk", webhook.ClerkWebhook)
 	}
 
 	return router
