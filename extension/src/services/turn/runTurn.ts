@@ -1,4 +1,5 @@
 import { pushDebugLogs } from '@/lib/debugLog'
+import { getAuthHeaders } from '@/background/clerkAuth'
 
 import { iterateSseEvents } from './sseStream'
 
@@ -13,9 +14,16 @@ export async function runTurn(
   onEvent: (event: string, data: unknown) => void,
   signal: AbortSignal,
 ): Promise<TurnOutcome> {
+  const headers = await getAuthHeaders()
+
   let response: Response
   try {
-    response = await fetch(`${backendUrl}/api/v1/turn`, { method: 'POST', body: formData, signal })
+    response = await fetch(`${backendUrl}/api/v1/turn`, {
+      method: 'POST',
+      body: formData,
+      headers,
+      signal,
+    })
   } catch (error) {
     pushDebugLogs([
       `[turn] fetch failed: ${error instanceof Error ? error.message : String(error)}`,

@@ -1,4 +1,5 @@
 import { pushDebugLogs } from '@/lib/debugLog'
+import { getAuthHeaders } from '@/background/clerkAuth'
 import { formatBrowserContext } from '@/browser/context/formatForPrompt'
 import type { BrowserContext } from '@/types/browserContext'
 
@@ -101,9 +102,14 @@ export function createBackendProvider(baseUrl: string, provider: string): AIProv
   }
 
   async function complete(message: string) {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      ...(await getAuthHeaders()),
+    }
+
     const response = await fetch(`${baseUrl}/api/v1/complete`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify({ provider, message }),
     })
     if (!response.ok) throw new Error(`backend request failed with ${response.status}`)

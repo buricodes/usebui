@@ -9,6 +9,9 @@ dist-ssr
 .env.*
 !.env.example
 
+# generated dev signing key (only the public half is committed, in manifest.config.ts)
+.secrets/
+
 # logs
 *.log
 

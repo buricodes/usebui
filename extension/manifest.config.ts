@@ -1,8 +1,26 @@
 import { defineManifest } from '@crxjs/vite-plugin'
+import { loadEnv } from 'vite'
 
 import pkg from './package.json'
 
+const env = loadEnv(process.env.NODE_ENV ?? 'development', process.cwd())
+
+function clerkFrontendApiFromPublishableKey(publishableKey: string): string {
+  const encodedHost = publishableKey.replace(/^pk_(test|live)_/, '')
+  const host = Buffer.from(encodedHost, 'base64').toString('utf-8').replace(/\$$/, '')
+  return `https://${host}`
+}
+
+const CLERK_SYNC_HOST = env.VITE_CLERK_SYNC_HOST
+const CLERK_FRONTEND_API = clerkFrontendApiFromPublishableKey(env.VITE_CLERK_PUBLISHABLE_KEY)
+
+const DEV_EXTENSION_PUBLIC_KEY =
+  'MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAtqGdn3IBXIBpB3dPAESv9e7WCzxxhMlXjnLURMj5TYHHCxMw6KKbvW5L+3Bjckd9WQhtIfhpBERUwiozYHgk1sssP4f6Hx7BHI/o1DqkoRXjEK2WbkqdQRNKTfl7ne1BiDLiKF59mmG8a/b1TdoovzQ2TGcnYQ0LOnwXL4osPmKJ61pg8UFZ2lyh5ed7iXSUMHSZls3L4vAiYVKPr4L4mJeo2oNzpoQ9w9/ds7FouornIkXkhKOTm7uEmPqHsXbU/lTd95zZX0AhbVGWysGEHYRe2AVO8US3Bwhqc8p7+zF6FQGvOvtg0fEsRUm9gXLWhnWYvi0k8xwcUkXFQ1hRoQIDAQAB'
+
+const IS_DEVELOPMENT = env.VITE_ENVIRONMENT === 'development'
+
 export default defineManifest({
+  ...(IS_DEVELOPMENT ? { key: DEV_EXTENSION_PUBLIC_KEY } : {}),
   manifest_version: 3,
   name: 'Bui',
   description: 'Bui — an AI-powered browser assistant',
@@ -33,8 +51,8 @@ export default defineManifest({
       run_at: 'document_idle',
     },
   ],
-  permissions: ['storage', 'tabs', 'activeTab'],
-  host_permissions: ['http://localhost:8787/*'],
+  permissions: ['storage', 'tabs', 'activeTab', 'cookies'],
+  host_permissions: ['http://localhost:8787/*', `${CLERK_SYNC_HOST}/*`, `${CLERK_FRONTEND_API}/*`],
   web_accessible_resources: [
     {
       resources: ['dock.css', 'selection-lookup.gif', 'audio/*'],

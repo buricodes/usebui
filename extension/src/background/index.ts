@@ -33,6 +33,7 @@ import type { SpeakMessageRequest } from '@/services/tts'
 import { BUI_TURN_EVENT_MESSAGE, BUI_TURN_MESSAGE, runTurn } from '@/services/turn'
 import type { TurnMessageRequest } from '@/services/turn'
 import { BUI_BACKEND_URL } from '@/lib/env'
+import { warmClerkClient } from '@/background/clerkAuth'
 import { base64ToArrayBuffer } from '@/utils/audioEncoding'
 import { loadMemory, registerMemoryTabCleanup, saveMemory } from './conversationMemoryStore'
 import {
@@ -47,6 +48,8 @@ import { clearTeach, loadTeach, registerTeachTabCleanup, saveTeach } from './tea
 chrome.runtime.onInstalled.addListener(() => {
   console.log('Bui background service worker started.')
 })
+
+warmClerkClient()
 
 registerTabCleanup()
 registerTeachTabCleanup()
