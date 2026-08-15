@@ -27,14 +27,16 @@ func New(aiService *ai.Service, ttsService *tts.Service, sttService *stt.Service
 	turn := controller.NewTurnController(aiService, ttsService, sttService)
 	webhook := controller.NewWebhookController(userService)
 
+	clerkAuth := middlewares.ClerkAuth(userService)
+
 	v1 := router.Group("/api/v1")
 	{
 		v1.GET("/health", health.Health)
-		v1.POST("/complete", completion.Complete)
+		v1.POST("/complete", clerkAuth, completion.Complete)
 		v1.GET("/availability", availability.Availability)
 		v1.POST("/speech", speech.Synthesize)
 		v1.POST("/transcribe", transcription.Transcribe)
-		v1.POST("/turn", turn.Turn)
+		v1.POST("/turn", clerkAuth, turn.Turn)
 		v1.POST("/webhooks/clerk", webhook.ClerkWebhook)
 	}
 

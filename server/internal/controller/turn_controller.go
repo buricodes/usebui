@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"io"
+	"math/rand"
 	"net/http"
 	"strings"
 	"time"
@@ -186,6 +187,7 @@ func (tc *TurnController) Turn(c *gin.Context) {
 
 	composedMessage := prompt.ComposeActionPrompt(transcript, req.browserCtx, req.historySummary, req.recentTurns, req.teachContext, req.lastInteraction, req.plan, req.gestureCandidates, req.pendingReply)
 	global.Logger.Info("composed turn prompt",
+		"elapsedMs", time.Since(start).Milliseconds(),
 		"promptVersion", prompt.ActionPromptVersion,
 		"aiProvider", req.aiProvider,
 		"contextBytes", len(req.contextRaw),
@@ -203,10 +205,12 @@ func (tc *TurnController) Turn(c *gin.Context) {
 
 	tracker := newSentenceTracker(sentenceCh)
 	firstTokenLogged := false
+	firstTokenSignal := make(chan struct{})
 	onDelta := func(delta string) {
 		if !firstTokenLogged {
 			firstTokenLogged = true
 			global.Logger.Info("first llm token", "elapsedMs", time.Since(start).Milliseconds())
+			close(firstTokenSignal)
 		}
 		tracker.onDelta(delta)
 	}
@@ -218,15 +222,48 @@ func (tc *TurnController) Turn(c *gin.Context) {
 	}()
 
 	sentenceIndex := 0
-	for sentence := range sentenceCh {
-		if sentenceIndex == 0 {
-			global.Logger.Info("first sentence ready", "elapsedMs", time.Since(start).Milliseconds())
+	realSentenceSpoken := false
+	fillerDelay := time.Duration(global.Config.Turn.FillerDelaySeconds) * time.Second
+	firstTokenWait := firstTokenSignal
+	var fillerTimerC <-chan time.Time
+
+collectingSentences:
+	for {
+		select {
+		case sentence, ok := <-sentenceCh:
+			if !ok {
+				break collectingSentences
+			}
+			if sentenceIndex == 0 {
+				global.Logger.Info("first sentence ready", "elapsedMs", time.Since(start).Milliseconds())
+			}
+			realSentenceSpoken = true
+			tc.speakSentence(c, ctx, req.ttsProvider, sentenceIndex, sentence, start)
+			sentenceIndex++
+
+		case <-firstTokenWait:
+			firstTokenWait = nil
+			fillerTimerC = time.After(fillerDelay)
+
+		case <-fillerTimerC:
+			fillerTimerC = nil
+			if sentenceIndex == 0 {
+				global.Logger.Info("speaking filler", "elapsedMs", time.Since(start).Milliseconds())
+				tc.speakSentence(c, ctx, req.ttsProvider, sentenceIndex, pickFiller(), start)
+				sentenceIndex++
+			}
 		}
-		tc.speakSentence(c, ctx, req.ttsProvider, sentenceIndex, sentence, start)
-		sentenceIndex++
 	}
 
+	global.Logger.Info("llm completion finished",
+		"elapsedMs", time.Since(start).Milliseconds(),
+		"contentBytes", len(content),
+		"sentencesSpokenSoFar", sentenceIndex,
+		"hasError", completionErr != nil,
+	)
+
 	if completionErr != nil {
+		global.Logger.Error("turn failed at llm stage", "elapsedMs", time.Since(start).Milliseconds(), "error", completionErr.Error())
 		tc.emit(c, "error", models.ErrorEvent{Stage: "llm", Message: completionErr.Error()})
 		tc.emit(c, "done", models.DoneEvent{TotalSentences: sentenceIndex})
 		return
@@ -243,19 +280,20 @@ func (tc *TurnController) Turn(c *gin.Context) {
 	}
 
 	if parseFailed {
-		global.Logger.Warn("model returned malformed JSON", "contentPreview", previewString(content, 500))
+		global.Logger.Warn("model returned malformed JSON", "elapsedMs", time.Since(start).Milliseconds(), "contentPreview", previewString(content, 500))
 		tc.emit(c, "error", models.ErrorEvent{Stage: "llm", Message: "model returned malformed JSON"})
 		tc.emit(c, "done", models.DoneEvent{TotalSentences: sentenceIndex})
 		return
 	}
 
 	if parsed.Type != "" && parsed.Type != "reply" {
-		if sentenceIndex > 0 {
+		if realSentenceSpoken {
 			global.Logger.Warn("action turn also produced spoken sentences before resolving — model likely included a stray \"text\" field alongside a non-reply type",
 				"type", parsed.Type,
 				"sentencesSpoken", sentenceIndex,
 			)
 		}
+		global.Logger.Info("turn done (action)", "elapsedMs", time.Since(start).Milliseconds(), "type", parsed.Type, "stepCount", len(parsed.Steps))
 		tc.emit(c, "action", models.ActionEvent{
 			Type:    parsed.Type,
 			Target:  parsed.Target,
@@ -280,6 +318,18 @@ func (tc *TurnController) Turn(c *gin.Context) {
 
 	global.Logger.Info("turn done", "elapsedMs", time.Since(start).Milliseconds(), "totalSentences", sentenceIndex)
 	tc.emit(c, "done", models.DoneEvent{TotalSentences: sentenceIndex, Summary: parsed.Summary})
+}
+
+var fillerLines = []string{
+	"One sec, working on it.",
+	"On it!",
+	"Give me just a moment.",
+	"Okay, let's see...",
+	"Working on that now.",
+}
+
+func pickFiller() string {
+	return fillerLines[rand.Intn(len(fillerLines))]
 }
 
 func (tc *TurnController) speakSentence(c *gin.Context, ctx context.Context, ttsProvider string, index int, text string, turnStart time.Time) {

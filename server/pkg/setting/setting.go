@@ -31,10 +31,15 @@ type DBSettings struct {
 	MaxConns int32 `yaml:"maxConns"`
 }
 
+type TurnSettings struct {
+	FillerDelaySeconds int `yaml:"fillerDelaySeconds"`
+}
+
 type Config struct {
 	Server     ServerSettings     `yaml:"server"`
 	Claude     ClaudeSettings     `yaml:"claude"`
 	ElevenLabs ElevenLabsSettings `yaml:"elevenlabs"`
 	STT        STTSettings        `yaml:"stt"`
 	DB         DBSettings         `yaml:"db"`
+	Turn       TurnSettings       `yaml:"turn"`
 }

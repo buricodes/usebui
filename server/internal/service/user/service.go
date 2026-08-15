@@ -27,6 +27,10 @@ func (s *Service) UpsertFromClerk(ctx context.Context, data models.ClerkUserData
 	})
 }
 
+func (s *Service) GetByClerkID(ctx context.Context, clerkID string) (repo.User, error) {
+	return s.queries.GetUserByClerkID(ctx, clerkID)
+}
+
 func toText(s *string) pgtype.Text {
 	if s == nil {
 		return pgtype.Text{}

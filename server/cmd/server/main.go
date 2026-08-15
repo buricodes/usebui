@@ -2,6 +2,9 @@ package main
 
 import (
 	"fmt"
+	"os"
+
+	"github.com/clerk/clerk-sdk-go/v2"
 
 	"server-bui/global"
 	"server-bui/internal/initialize"
@@ -13,6 +16,12 @@ func main() {
 
 	initialize.LoadConfig("config/config.yaml")
 	initialize.LoadLogger()
+
+	if clerkSecretKey := os.Getenv("CLERK_SECRET_KEY"); clerkSecretKey != "" {
+		clerk.SetKey(clerkSecretKey)
+	} else {
+		global.Logger.Warn("CLERK_SECRET_KEY not set, session verification will fail")
+	}
 
 	if loadedEnv {
 		global.Logger.Info("loaded .env file")

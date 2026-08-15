@@ -20,3 +20,6 @@ stt:
 
 db:
   maxConns: 10
+
+turn:
+  fillerDelaySeconds: 3
