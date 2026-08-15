@@ -147,6 +147,17 @@ no copy-paste, no breaking your flow.
   server-side instead of the frontend choosing one. If the backend is
   unreachable, or the provider fails, Bui replies that it can't reach its
   backend rather than guessing.
+- **Real, verified user identity on every backend call** — the background
+  service worker syncs a live Clerk session from smartBui-web
+  ([`src/background/clerkAuth.ts`](src/background/clerkAuth.ts), via
+  [`@clerk/chrome-extension`](https://clerk.com/docs/guides/sessions/sync-host)'s
+  Sync Host) and sends it as `Authorization: Bearer <token>` on both
+  `/api/v1/complete` and `/api/v1/turn`. `server-bui` verifies the token
+  against Clerk's JWKS (`clerk-sdk-go/v2`) and resolves it to a real user row
+  rather than trusting anything the extension claims — no more manual test
+  header. The Clerk client is warmed at service worker startup rather than on
+  the first turn, since it's the one meaningfully-sized dependency in the
+  background bundle and cold-initializing it costs real time otherwise.
 - **Multi-step tasks that survive navigation** — a request that takes several
   actions (open a form, fill it, submit) is tracked as a `TaskState`
   ([`src/session/taskState.ts`](src/session/taskState.ts)), persisted per-tab
@@ -408,6 +419,16 @@ Set `VITE_BUI_BACKEND_URL` to where [`server-bui`](../server-bui) is running
 and speech. Without it, or if the backend is unreachable, Bui still runs but
 just replies that it can't reach its backend instead of resolving an action.
 
-Secrets (AI provider keys, ElevenLabs) live in `server-bui`'s own environment,
-never in this extension's `.env` — nothing secret should ever ship inside the
-built extension bundle.
+Set `VITE_CLERK_PUBLISHABLE_KEY` (from Clerk's API keys page) and
+`VITE_CLERK_SYNC_HOST` (smartBui-web's origin, `http://localhost:3000` in
+development) to enable real auth. Both are read at build time too —
+`manifest.config.ts` decodes the Clerk Frontend API domain straight out of
+the publishable key and adds both domains to `host_permissions`, so a stale
+value there means the extension can't reach Clerk at all, not just a runtime
+config issue. Without a valid session, backend calls simply go out
+unauthenticated and `server-bui` rejects them.
+
+Secrets (AI provider keys, ElevenLabs, `CLERK_SECRET_KEY`) live in
+`server-bui`'s own environment, never in this extension's `.env` — nothing
+secret should ever ship inside the built extension bundle. The publishable
+key is the exception; it's meant to be public.
