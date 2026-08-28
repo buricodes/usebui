@@ -1,5 +1,7 @@
 import { BUI_CHAT_MESSAGE, resolveAiAction } from '@/ai'
 import type { ChatMessageRequest } from '@/ai'
+import { BUI_HAS_SESSION_MESSAGE } from '@/services/auth/protocol'
+import type { HasSessionRequest, HasSessionResponse } from '@/services/auth/protocol'
 import { BUI_OPEN_URL_MESSAGE } from '@/services/tabs/protocol'
 import type { OpenUrlRequest } from '@/services/tabs/protocol'
 import {
@@ -32,9 +34,26 @@ import { arrayBufferToBase64, BUI_SPEAK_MESSAGE, synthesizeSpeech } from '@/serv
 import type { SpeakMessageRequest } from '@/services/tts'
 import { BUI_TURN_EVENT_MESSAGE, BUI_TURN_MESSAGE, runTurn } from '@/services/turn'
 import type { TurnMessageRequest } from '@/services/turn'
+import {
+  BUI_ADD_AGENT_JOB_MESSAGE,
+  BUI_DELIVER_JOB_MESSAGE,
+  BUI_FETCH_JOB_RESULT_MESSAGE,
+  BUI_LOAD_AGENT_JOBS_MESSAGE,
+  BUI_REMOVE_AGENT_JOB_MESSAGE,
+} from '@/services/agentJobs/protocol'
+import type {
+  AddAgentJobRequest,
+  DeliverJobRequest,
+  FetchJobResultRequest,
+  FetchJobResultResponse,
+  LoadAgentJobsRequest,
+  RemoveAgentJobRequest,
+} from '@/services/agentJobs/protocol'
 import { BUI_BACKEND_URL } from '@/lib/env'
-import { warmClerkClient } from '@/background/clerkAuth'
+import { getAuthHeaders, hasClerkSession, warmClerkClient } from '@/background/clerkAuth'
+import { pushDebugLogs } from '@/lib/debugLog'
 import { base64ToArrayBuffer } from '@/utils/audioEncoding'
+import { addAgentJob, loadAgentJobs, removeAgentJob } from './agentJobStore'
 import { loadMemory, registerMemoryTabCleanup, saveMemory } from './conversationMemoryStore'
 import {
   clearPendingReplyForTab,
@@ -64,6 +83,12 @@ chrome.runtime.onMessage.addListener((message: ChatMessageRequest, _sender, send
   return true
 })
 
+chrome.runtime.onMessage.addListener((message: HasSessionRequest, _sender, sendResponse) => {
+  if (message?.type !== BUI_HAS_SESSION_MESSAGE) return undefined
+  hasClerkSession().then((hasSession) => sendResponse({ hasSession } satisfies HasSessionResponse))
+  return true
+})
+
 chrome.runtime.onMessage.addListener((message: SpeakMessageRequest, _sender, sendResponse) => {
   if (message?.type !== BUI_SPEAK_MESSAGE) return undefined
   synthesizeSpeech(message.text).then((speech) => {
@@ -74,6 +99,95 @@ chrome.runtime.onMessage.addListener((message: SpeakMessageRequest, _sender, sen
     )
   })
   return true
+})
+
+chrome.runtime.onMessage.addListener((message: AddAgentJobRequest) => {
+  if (message?.type !== BUI_ADD_AGENT_JOB_MESSAGE) return undefined
+  addAgentJob(message.job)
+  return undefined
+})
+
+chrome.runtime.onMessage.addListener((message: LoadAgentJobsRequest, _sender, sendResponse) => {
+  if (message?.type !== BUI_LOAD_AGENT_JOBS_MESSAGE) return undefined
+  loadAgentJobs().then(sendResponse)
+  return true
+})
+
+chrome.runtime.onMessage.addListener((message: RemoveAgentJobRequest) => {
+  if (message?.type !== BUI_REMOVE_AGENT_JOB_MESSAGE) return undefined
+  removeAgentJob(message.jobId)
+  return undefined
+})
+
+chrome.runtime.onMessage.addListener((message: FetchJobResultRequest, _sender, sendResponse) => {
+  if (message?.type !== BUI_FETCH_JOB_RESULT_MESSAGE) return undefined
+  ;(async () => {
+    try {
+      const headers = await getAuthHeaders()
+      const response = await fetch(`${BUI_BACKEND_URL}/api/v1/jobs/${message.jobId}`, { headers })
+      if (response.status === 401) {
+        sendResponse({ kind: 'unauthorized' } satisfies FetchJobResultResponse)
+        return
+      }
+      if (!response.ok) {
+        pushDebugLogs([`[agentJobs] fetch result failed: HTTP ${response.status}`])
+        sendResponse({ kind: 'error' } satisfies FetchJobResultResponse)
+        return
+      }
+
+      const envelope = await response.json()
+      const data = envelope?.data
+      const deliveredAt: string | null = data?.deliveredAt ?? null
+
+      if (data?.status === 'succeeded') {
+        sendResponse({
+          kind: 'succeeded',
+          jobType: data.type,
+          result: data.result,
+          deliveredAt,
+        } satisfies FetchJobResultResponse)
+      } else if (data?.status === 'failed') {
+        sendResponse({
+          kind: 'failed',
+          error: data.error,
+          deliveredAt,
+        } satisfies FetchJobResultResponse)
+      } else {
+        const stage = data?.progress?.stage
+        sendResponse({
+          kind: 'not-ready',
+          stage: typeof stage === 'string' ? stage : undefined,
+        } satisfies FetchJobResultResponse)
+      }
+    } catch (error) {
+      pushDebugLogs([
+        `[agentJobs] fetch result failed: ${error instanceof Error ? error.message : String(error)}`,
+      ])
+      sendResponse({ kind: 'error' } satisfies FetchJobResultResponse)
+    }
+  })()
+  return true
+})
+
+chrome.runtime.onMessage.addListener((message: DeliverJobRequest) => {
+  if (message?.type !== BUI_DELIVER_JOB_MESSAGE) return undefined
+  ;(async () => {
+    try {
+      const headers = await getAuthHeaders()
+      const response = await fetch(`${BUI_BACKEND_URL}/api/v1/jobs/${message.jobId}/deliver`, {
+        method: 'POST',
+        headers,
+      })
+      if (!response.ok) {
+        pushDebugLogs([`[agentJobs] deliver failed: HTTP ${response.status}`])
+      }
+    } catch (error) {
+      pushDebugLogs([
+        `[agentJobs] deliver failed: ${error instanceof Error ? error.message : String(error)}`,
+      ])
+    }
+  })()
+  return undefined
 })
 
 let activeTurnController: AbortController | null = null
@@ -113,9 +227,13 @@ chrome.runtime.onMessage.addListener((message: TurnMessageRequest, sender) => {
   if (message.recentTurns) formData.set('recentTurns', message.recentTurns)
   if (message.pendingReply) formData.set('pendingReply', message.pendingReply)
   if (message.proactive) formData.set('proactive', message.proactive)
+  if (message.pendingJobId) formData.set('pendingJobId', message.pendingJobId)
 
   runTurn(formData, BUI_BACKEND_URL, relay, controller.signal).then((outcome) => {
-    if (outcome.kind === 'stream-incomplete') relay('turn.incomplete', {})
+    if (outcome.kind === 'network-error') relay('turn.network-error', {})
+    else if (outcome.kind === 'unauthorized') relay('turn.unauthorized', {})
+    else if (outcome.kind === 'malformed-request') relay('turn.malformed-request', {})
+    else if (outcome.kind === 'server-error') relay('turn.server-error', {})
   })
 
   return undefined

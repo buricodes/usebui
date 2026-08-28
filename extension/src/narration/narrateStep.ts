@@ -48,9 +48,9 @@ function describeAction(
     case 'reply':
       return action.text
     case 'teach':
-      // INFO: unreachable in practice — teach actions exit the execution loop before reaching
-      // executeStep/narrateStep, but the switch must stay exhaustive over BuiAction.
       return "Let's walk through it."
+    case 'background_task':
+      return ''
   }
 }
 

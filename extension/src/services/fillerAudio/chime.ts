@@ -1,12 +1,6 @@
 import { getSharedAudioContext } from '@/services/tts'
 
 const WAKE_CHIME_DURATION_S = 0.32
-
-// INFO: synthesized, not a decoded asset — fires with no fetch/decode round trip.
-// Used for both mic-open and mic-close so the two feel like one sound family.
-// Resumes the context itself if still suspended: on mic-open this fires right after
-// unlockAudioContext() kicks off context.resume() without awaiting it, so the context
-// is often still 'suspended' at this point.
 export async function playWakeChime(): Promise<void> {
   const context = getSharedAudioContext()
   if (context.state === 'suspended') {
@@ -33,6 +27,66 @@ export async function playWakeChime(): Promise<void> {
 
   oscillator.start(now)
   oscillator.stop(now + WAKE_CHIME_DURATION_S)
+}
+
+const AGENT_SPAWN_CHIME_DURATION_S = 0.22
+
+export async function playAgentSpawnChime(): Promise<void> {
+  const context = getSharedAudioContext()
+  if (context.state === 'suspended') {
+    try {
+      await context.resume()
+    } catch {
+      return
+    }
+  }
+  if (context.state !== 'running') return
+
+  const now = context.currentTime
+  const oscillator = context.createOscillator()
+  const gain = context.createGain()
+  oscillator.type = 'sine'
+  oscillator.connect(gain)
+  gain.connect(context.destination)
+
+  oscillator.frequency.setValueAtTime(520, now)
+  oscillator.frequency.exponentialRampToValueAtTime(880, now + AGENT_SPAWN_CHIME_DURATION_S)
+  gain.gain.setValueAtTime(0.0001, now)
+  gain.gain.exponentialRampToValueAtTime(0.09, now + 0.04)
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + AGENT_SPAWN_CHIME_DURATION_S)
+
+  oscillator.start(now)
+  oscillator.stop(now + AGENT_SPAWN_CHIME_DURATION_S)
+}
+
+const AGENT_DESPAWN_CHIME_DURATION_S = 0.22
+
+export async function playAgentDespawnChime(): Promise<void> {
+  const context = getSharedAudioContext()
+  if (context.state === 'suspended') {
+    try {
+      await context.resume()
+    } catch {
+      return
+    }
+  }
+  if (context.state !== 'running') return
+
+  const now = context.currentTime
+  const oscillator = context.createOscillator()
+  const gain = context.createGain()
+  oscillator.type = 'sine'
+  oscillator.connect(gain)
+  gain.connect(context.destination)
+
+  oscillator.frequency.setValueAtTime(880, now)
+  oscillator.frequency.exponentialRampToValueAtTime(520, now + AGENT_DESPAWN_CHIME_DURATION_S)
+  gain.gain.setValueAtTime(0.0001, now)
+  gain.gain.exponentialRampToValueAtTime(0.09, now + 0.04)
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + AGENT_DESPAWN_CHIME_DURATION_S)
+
+  oscillator.start(now)
+  oscillator.stop(now + AGENT_DESPAWN_CHIME_DURATION_S)
 }
 
 const GESTURE_CHIME_DURATION_S = 0.14

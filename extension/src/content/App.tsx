@@ -11,6 +11,7 @@ import { useMousePosition } from '@/hooks/useMousePosition'
 import type { VoiceState } from '@/services/voice'
 import type { TeachStatus } from '@/hooks/useTeachMode'
 
+import { AgentDock } from './AgentDock'
 import { ClickRipple } from './ClickRipple'
 import { Cursor } from './Cursor'
 import type { CursorMode } from './Cursor'
@@ -26,8 +27,6 @@ export function App() {
   const [gestureCandidates, setGestureCandidates] = useState<GestureCandidatePayload[]>([])
   const { x, y, isVisible: isMouseVisible } = useMousePosition()
   const { targetX, targetY, isGliding, moveTo } = useCursorTarget(x, y, isThinking)
-  const cursorMode: CursorMode =
-    voiceState === 'listening' ? 'listening' : isAwaitingSpeech ? 'processing' : 'pointer'
   const cursorColor = teachStatus === 'presenting' ? 'var(--bui-teach)' : 'var(--bui-primary)'
   const {
     highlightRect,
@@ -48,7 +47,7 @@ export function App() {
   const trailPoints = useCursorTrail(x, y, isMouseVisible && isGestureActive)
   useGestureCapture(x, y, isGestureActive, setGestureCandidates)
 
-  useBuiConversation({
+  const { activeJobs, completedJobs, deliverCompletedJob, isUnauthenticated } = useBuiConversation({
     onPointToElement: pointToElement,
     onScrollToElement: scrollToElement,
     onClickElement: clickElement,
@@ -66,6 +65,15 @@ export function App() {
     onGestureCandidatesUsed: () => setGestureCandidates([]),
   })
 
+  const cursorMode: CursorMode =
+    voiceState === 'listening'
+      ? 'listening'
+      : isAwaitingSpeech
+        ? 'processing'
+        : isUnauthenticated
+          ? 'sleeping'
+          : 'pointer'
+
   return (
     <>
       <Cursor
@@ -81,6 +89,11 @@ export function App() {
       {highlightRect && <Highlight rect={highlightRect} color={cursorColor} />}
       {ripple && <ClickRipple x={ripple.x} y={ripple.y} color={cursorColor} />}
       <CursorTrail points={trailPoints} color={cursorColor} />
+      <AgentDock
+        activeJobs={activeJobs}
+        completedJobs={completedJobs}
+        onDeliverJob={deliverCompletedJob}
+      />
     </>
   )
 }

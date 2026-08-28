@@ -8,6 +8,7 @@ import { createStepExecutor } from '@/execution/executeStep'
 import type { ActionHandlers } from '@/execution/executeStep'
 import { actionTarget, runExecutionLoop } from '@/execution/executionLoop'
 import type { ExecutionSeed, ExecutionStep } from '@/execution/executionLoop'
+import { hasSession } from '@/services/auth/authClient'
 import { useSession } from '@/session/useSession'
 import { isTaskExpired } from '@/session/taskState'
 import type { TaskState } from '@/session/taskState'
@@ -18,8 +19,17 @@ import { loadConversationMemory, saveConversationMemory } from '@/services/memor
 import { mergeConversationMemory } from '@/session/conversationMemory'
 import { loadPendingReply, savePendingReply } from '@/services/pendingReply/pendingReplyClient'
 import { isPendingReplyExpired } from '@/session/pendingReply'
+import {
+  addAgentJob,
+  deliverJob,
+  fetchJobResult,
+  loadAgentJobs,
+  removeAgentJob,
+} from '@/services/agentJobs/agentJobClient'
+import type { AgentJob, AgentName, CompletedAgentJob, PendingJobStatus } from '@/session/agentJob'
 import type { VoiceErrorReason, VoiceState } from '@/services/voice'
 import { useFillerAudio } from '@/hooks/useFillerAudio'
+import { playAgentDespawnChime, playAgentSpawnChime } from '@/services/fillerAudio'
 import { useTtsPlayback } from '@/hooks/useTtsPlayback'
 import { useTeachMode } from '@/hooks/useTeachMode'
 import type { TeachStatus } from '@/hooks/useTeachMode'
@@ -35,9 +45,12 @@ import { arrayBufferToBase64 } from '@/utils/audioEncoding'
 import { pushDebugLogs } from '@/lib/debugLog'
 
 const MAX_VISIBLE_MESSAGES = 5
-const FOCUS_GUARD_DURATION_MS = 1000
 const AWAITING_SPEECH_TIMEOUT_MS = 15000
 const STT_PROVIDER = 'elevenlabs'
+
+function extractJobSummary(result: Record<string, unknown>): string | undefined {
+  return typeof result.summary === 'string' ? result.summary : undefined
+}
 
 type PendingSpeech = { unspokenText: string; expectedPage: string; finished: boolean }
 type PendingReplyToSend = { unspokenText: string; expectedPage: string; landingMatched: boolean }
@@ -72,17 +85,23 @@ export function useBuiConversation({
   gestureCandidates,
   onGestureCandidatesUsed,
 }: BuiConversationHandlers) {
-  const [isInputOpen, setIsInputOpen] = useState(false)
-  const [question, setQuestion] = useState('')
-  const [focusToken, setFocusToken] = useState(0)
-  const [focusGuardUntil, setFocusGuardUntil] = useState(0)
   const [isAwaitingSpeech, setIsAwaitingSpeechState] = useState(false)
+  const [activeJobs, setActiveJobs] = useState<AgentJob[]>([])
+  const [completedJobs, setCompletedJobs] = useState<CompletedAgentJob[]>([])
+  const [isUnauthenticated, setIsUnauthenticated] = useState(false)
   const { taskState, setTaskState, clearTask } = useSession()
-  const { messages, createMessage, appendMessages, updateMessageText, resetMessages } =
+  const { messages, createMessage, appendMessages, updateMessageText } =
     useChatMessages(MAX_VISIBLE_MESSAGES)
   const activeAudioQueueRef = useRef<TurnAudioQueue | null>(null)
   const pendingSpeechRef = useRef<PendingSpeech | null>(null)
   const voiceFinishRef = useRef<((error?: { reason: VoiceErrorReason }) => void) | null>(null)
+  const resolvedJobIdsRef = useRef<Set<number>>(new Set())
+
+  function claimJobResolution(jobId: number): boolean {
+    if (resolvedJobIdsRef.current.has(jobId)) return false
+    resolvedJobIdsRef.current.add(jobId)
+    return true
+  }
 
   function setIsAwaitingSpeech(next: boolean) {
     setIsAwaitingSpeechState(next)
@@ -132,11 +151,6 @@ export function useBuiConversation({
     onAutofillFields,
   })
 
-  function refocusInput() {
-    setFocusToken((token) => token + 1)
-    setFocusGuardUntil(Date.now() + FOCUS_GUARD_DURATION_MS)
-  }
-
   function speakAndClearOnFinish(text: string) {
     ttsPlayback.speak(text, () => {
       fillerAudio.stop()
@@ -155,14 +169,25 @@ export function useBuiConversation({
     if (narrated.speech) speakAndClearOnFinish(narrated.speech)
   }
 
+  function recordBackgroundTask(agentName: AgentName, jobId: number, taskType: string) {
+    const job: AgentJob = { agentName, jobId, taskType, createdAt: Date.now() }
+    setActiveJobs((jobs) => [...jobs, job])
+    setCompletedJobs((completed) => completed.filter((job) => job.agentName !== agentName))
+    addAgentJob(job)
+    playAgentSpawnChime()
+  }
+
+  function deliverCompletedJob(jobId: number) {
+    setCompletedJobs((completed) => completed.filter((job) => job.jobId !== jobId))
+    deliverJob(jobId)
+  }
+
   function describeVoiceError(reason: VoiceErrorReason): string | null {
     switch (reason) {
       case 'permission-denied':
         return "I need microphone access — check this site's permissions and try again."
       case 'no-speech':
         return "I didn't catch that — try again."
-      case 'network':
-        return 'Having trouble reaching the speech service — try again.'
       case 'unavailable':
         return "I couldn't find a microphone."
       case 'aborted':
@@ -170,17 +195,6 @@ export function useBuiConversation({
       default:
         return 'Something went wrong trying to listen.'
     }
-  }
-
-  function openInput() {
-    resetMessages()
-    setQuestion('')
-    setIsInputOpen(true)
-  }
-
-  function closeInput() {
-    setIsInputOpen(false)
-    setQuestion('')
   }
 
   function beginTurn() {
@@ -214,35 +228,26 @@ export function useBuiConversation({
       executeStep,
       onStep,
       teachMode.start,
+      recordBackgroundTask,
       onPersist,
       onTerminal,
       onReadRelatedStatus,
     )
 
     onThinkingChange?.(false)
-    refocusInput()
-    setQuestion('')
-  }
-
-  async function handleSubmit(value: string) {
-    unlockAudioContext()
-    appendMessages(createMessage('user', value))
-    await runLoop(value, {
-      taskId: crypto.randomUUID(),
-      lastInteraction: taskState?.lastInteraction,
-      plan: taskState?.plan ?? [],
-      iterationCount: 0,
-    })
   }
 
   async function sendTurnRequest(
     source: { kind: 'voice'; blob: Blob; contentType: string } | { kind: 'proactive' },
     pendingReplyToSend: PendingReplyToSend | null,
+    pendingJobOverride?: { jobId: number; agentName: AgentName },
   ) {
     const turnId = crypto.randomUUID()
     beginTurn()
 
     const memory = await loadConversationMemory()
+    const jobIdToCheck = pendingJobOverride?.jobId ?? activeJobs[0]?.jobId
+    const agentForPendingJob = pendingJobOverride?.agentName ?? activeJobs[0]?.agentName
 
     pendingSpeechRef.current = { unspokenText: '', expectedPage: '', finished: false }
 
@@ -265,8 +270,6 @@ export function useBuiConversation({
       voiceFinishRef.current?.(error)
       onThinkingChange?.(false)
       setIsAwaitingSpeech(false)
-      refocusInput()
-      setQuestion('')
     }
 
     async function handleAction(data: unknown, transcriptText: string) {
@@ -279,6 +282,11 @@ export function useBuiConversation({
           pendingSpeechRef.current.unspokenText = action.closing || 'Started a guided walkthrough.'
         }
         teachMode.start(action.steps, action.closing)
+        return
+      }
+
+      if (action.type === 'background_task') {
+        recordBackgroundTask(action.agentName, action.jobId, action.taskType)
         return
       }
 
@@ -316,7 +324,6 @@ export function useBuiConversation({
         case 'transcript.final': {
           const { text } = message.data as { text: string }
           transcriptText = text
-          setQuestion(text)
           appendMessages(createMessage('user', text))
           break
         }
@@ -345,26 +352,77 @@ export function useBuiConversation({
             message: string
           }
           pushDebugLogs([`[turn] ${stage} error: ${errorMessage}`])
-          if (stage === 'stt' || stage === 'llm') {
-            appendMessages(
-              createAiMessage('Having trouble reaching the speech service — try again.'),
-            )
-            finish({ reason: 'network' })
+          if (stage === 'stt') {
+            appendMessages(createAiMessage("I couldn't quite make out what you said — try again."))
+            finish()
+          } else if (stage === 'llm') {
+            appendMessages(createAiMessage('Something went wrong figuring that out — try again.'))
+            finish()
           }
           break
         }
         case 'done': {
-          const { summary } = message.data as { totalSentences: number; summary?: string }
+          const { summary, pendingJob } = message.data as {
+            totalSentences: number
+            summary?: string
+            pendingJob?: { jobId: number; status: PendingJobStatus }
+          }
           const buiReplyText = pendingSpeechRef.current?.unspokenText ?? ''
           const exchange =
             transcriptText && buiReplyText ? { user: transcriptText, bui: buiReplyText } : null
           const updated = mergeConversationMemory(memory, summary, exchange)
           saveConversationMemory(updated)
+
+          if (
+            pendingJob &&
+            pendingJob.status !== 'pending' &&
+            pendingJob.status !== 'running' &&
+            claimJobResolution(pendingJob.jobId)
+          ) {
+            setActiveJobs((jobs) => jobs.filter((job) => job.jobId !== pendingJob.jobId))
+            removeAgentJob(pendingJob.jobId)
+            playAgentDespawnChime()
+
+            if (
+              (pendingJob.status === 'succeeded' || pendingJob.status === 'failed') &&
+              agentForPendingJob
+            ) {
+              const jobId = pendingJob.jobId
+              const agentName = agentForPendingJob
+              fetchJobResult(jobId).then((result) => {
+                const summary =
+                  result.kind === 'succeeded' ? extractJobSummary(result.result) : undefined
+                const error = result.kind === 'failed' ? result.error : undefined
+                setCompletedJobs((completed) => [
+                  ...completed.filter((job) => job.agentName !== agentName),
+                  { agentName, jobId, summary, error },
+                ])
+              })
+            }
+          }
+
           finish()
           break
         }
-        case 'turn.incomplete':
-          finish({ reason: 'network' })
+        case 'turn.network-error':
+          appendMessages(
+            createAiMessage('The connection dropped before I could finish — try again.'),
+          )
+          finish()
+          break
+        case 'turn.unauthorized':
+          setIsUnauthenticated(true)
+          finish()
+          break
+        case 'turn.malformed-request':
+          appendMessages(
+            createAiMessage("That request didn't go through properly on my end — try again."),
+          )
+          finish()
+          break
+        case 'turn.server-error':
+          appendMessages(createAiMessage('Something went wrong on my end — try again.'))
+          finish()
           break
       }
     }
@@ -392,6 +450,7 @@ export function useBuiConversation({
           ? JSON.stringify(memory.recentTurns)
           : undefined,
       pendingReply: pendingReplyToSend ? JSON.stringify(pendingReplyToSend) : undefined,
+      pendingJobId: jobIdToCheck !== undefined ? String(jobIdToCheck) : undefined,
     }
 
     const request: TurnMessageRequest =
@@ -415,6 +474,25 @@ export function useBuiConversation({
   async function startProactiveTurn(pending: PendingReplyToSend) {
     await sendTurnRequest({ kind: 'proactive' }, pending)
   }
+
+  async function announceFinishedJob(job: AgentJob) {
+    await sendTurnRequest({ kind: 'proactive' }, null, {
+      jobId: job.jobId,
+      agentName: job.agentName,
+    })
+  }
+
+  useEffect(() => {
+    let cancelled = false
+
+    hasSession().then((ok) => {
+      if (!cancelled) setIsUnauthenticated(!ok)
+    })
+
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   useEffect(() => {
     let cancelled = false
@@ -492,6 +570,134 @@ export function useBuiConversation({
   }, [])
 
   useEffect(() => {
+    let cancelled = false
+
+    loadAgentJobs().then(async (jobs) => {
+      if (jobs.length === 0 || cancelled) return
+
+      const reconciled = await Promise.all(
+        jobs.map(async (job) => ({ job, response: await fetchJobResult(job.jobId) })),
+      )
+      if (cancelled) return
+
+      const stillActive: AgentJob[] = []
+      const nowCompleted: CompletedAgentJob[] = []
+      const toAnnounce: AgentJob[] = []
+      let sawUnauthorized = false
+
+      for (const { job, response } of reconciled) {
+        if (response.kind === 'not-ready') {
+          stillActive.push({ ...job, stage: response.stage })
+        } else if (response.kind === 'error') {
+          stillActive.push(job)
+        } else if (response.kind === 'unauthorized') {
+          stillActive.push(job)
+          sawUnauthorized = true
+        } else if (
+          response.kind === 'succeeded' &&
+          response.deliveredAt === null &&
+          claimJobResolution(job.jobId)
+        ) {
+          nowCompleted.push({
+            agentName: job.agentName,
+            jobId: job.jobId,
+            summary: extractJobSummary(response.result),
+          })
+          removeAgentJob(job.jobId)
+          toAnnounce.push(job)
+        } else if (
+          response.kind === 'failed' &&
+          response.deliveredAt === null &&
+          claimJobResolution(job.jobId)
+        ) {
+          nowCompleted.push({ agentName: job.agentName, jobId: job.jobId, error: response.error })
+          removeAgentJob(job.jobId)
+          toAnnounce.push(job)
+        } else if (response.kind === 'succeeded' || response.kind === 'failed') {
+          removeAgentJob(job.jobId)
+        }
+      }
+
+      setActiveJobs(stillActive)
+      if (nowCompleted.length > 0) setCompletedJobs((completed) => [...completed, ...nowCompleted])
+      if (sawUnauthorized) setIsUnauthenticated(true)
+      if (toAnnounce[0]) announceFinishedJob(toAnnounce[0])
+    })
+
+    return () => {
+      cancelled = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  useEffect(() => {
+    if (activeJobs.length === 0) return
+
+    let cancelled = false
+
+    const timer = setTimeout(async () => {
+      const results = await Promise.all(
+        activeJobs.map(async (job) => ({ job, response: await fetchJobResult(job.jobId) })),
+      )
+      if (cancelled) return
+
+      const toAnnounce: AgentJob[] = []
+
+      for (const { job, response } of results) {
+        if (
+          response.kind === 'succeeded' &&
+          response.deliveredAt === null &&
+          claimJobResolution(job.jobId)
+        ) {
+          setActiveJobs((jobs) => jobs.filter((j) => j.jobId !== job.jobId))
+          setCompletedJobs((completed) => [
+            ...completed.filter((c) => c.agentName !== job.agentName),
+            {
+              agentName: job.agentName,
+              jobId: job.jobId,
+              summary: extractJobSummary(response.result),
+            },
+          ])
+          removeAgentJob(job.jobId)
+          playAgentDespawnChime()
+          toAnnounce.push(job)
+        } else if (
+          response.kind === 'failed' &&
+          response.deliveredAt === null &&
+          claimJobResolution(job.jobId)
+        ) {
+          setActiveJobs((jobs) => jobs.filter((j) => j.jobId !== job.jobId))
+          setCompletedJobs((completed) => [
+            ...completed.filter((c) => c.agentName !== job.agentName),
+            { agentName: job.agentName, jobId: job.jobId, error: response.error },
+          ])
+          removeAgentJob(job.jobId)
+          playAgentDespawnChime()
+          toAnnounce.push(job)
+        } else if (response.kind === 'succeeded' || response.kind === 'failed') {
+          setActiveJobs((jobs) => jobs.filter((j) => j.jobId !== job.jobId))
+          removeAgentJob(job.jobId)
+          playAgentDespawnChime()
+        } else if (response.kind === 'not-ready') {
+          setActiveJobs((jobs) =>
+            jobs.map((j) => (j.jobId === job.jobId ? { ...j, stage: response.stage } : j)),
+          )
+        } else if (response.kind === 'unauthorized') {
+          setIsUnauthenticated(true)
+        }
+      }
+
+      if (toAnnounce[0]) announceFinishedJob(toAnnounce[0])
+    }, 5000)
+
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeJobs])
+
+  useEffect(() => {
     function handlePageHide() {
       fadeOutAudio()
 
@@ -515,7 +721,6 @@ export function useBuiConversation({
       startVoiceTurn(blob, contentType)
     },
     onError: (reason) => {
-      setQuestion('')
       const message = describeVoiceError(reason)
       if (message) {
         appendMessages(createAiMessage(message))
@@ -523,7 +728,6 @@ export function useBuiConversation({
         stopAllAudio()
         setIsAwaitingSpeech(false)
       }
-      refocusInput()
     },
     onStateChange: (nextState) => {
       onVoiceStateChange?.(nextState)
@@ -534,16 +738,20 @@ export function useBuiConversation({
     voiceFinishRef.current = voice.finishTurn
   }, [voice.finishTurn])
 
-  function toggleVoiceInput() {
+  async function toggleVoiceInput() {
     unlockAudioContext()
     if (voice.state === 'listening') {
       voice.stop()
       return
     }
+    if (!(await hasSession())) {
+      setIsUnauthenticated(true)
+      return
+    }
+    setIsUnauthenticated(false)
     stopAllAudio()
     teachMode.interrupt()
     activeAudioQueueRef.current?.cancel()
-    if (!isInputOpen) openInput()
     voice.start()
   }
 
@@ -561,13 +769,9 @@ export function useBuiConversation({
 
   return {
     messages,
-    isInputOpen,
-    question,
-    setQuestion,
-    focusToken,
-    focusGuardUntil,
-    openInput,
-    closeInput,
-    handleSubmit,
+    activeJobs,
+    completedJobs,
+    deliverCompletedJob,
+    isUnauthenticated,
   }
 }

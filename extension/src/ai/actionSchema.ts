@@ -1,4 +1,10 @@
 import type { ResolvedAction, TeachStep, TeachStepType } from '@/ai/buiAction'
+import { AGENT_NAMES } from '@/session/agentJob'
+import type { AgentName } from '@/session/agentJob'
+
+function isAgentName(value: unknown): value is AgentName {
+  return typeof value === 'string' && (AGENT_NAMES as readonly string[]).includes(value)
+}
 
 const TEACH_STEP_TYPES: readonly TeachStepType[] = ['move', 'click', 'highlight', 'message']
 
@@ -16,10 +22,8 @@ function isTeachStep(step: unknown): step is TeachStep {
 
 export function parseBuiAction(parsed: unknown): ResolvedAction | null {
   if (typeof parsed !== 'object' || parsed === null) return null
-  const { type, target, value, query, text, plan, steps, closing } = parsed as Record<
-    string,
-    unknown
-  >
+  const { type, target, value, query, text, plan, steps, closing, agentName, jobId, taskType } =
+    parsed as Record<string, unknown>
 
   const parsedPlan =
     Array.isArray(plan) && plan.every((step) => typeof step === 'string')
@@ -38,6 +42,14 @@ export function parseBuiAction(parsed: unknown): ResolvedAction | null {
   }
   if (type === 'reply' && typeof text === 'string') {
     return { action: { type: 'reply', text }, plan: parsedPlan }
+  }
+  if (
+    type === 'background_task' &&
+    isAgentName(agentName) &&
+    typeof jobId === 'number' &&
+    typeof taskType === 'string'
+  ) {
+    return { action: { type: 'background_task', agentName, jobId, taskType }, plan: parsedPlan }
   }
   if (type === 'teach' && Array.isArray(steps) && steps.length > 0 && steps.every(isTeachStep)) {
     return {

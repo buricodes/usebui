@@ -16,6 +16,7 @@ export type TurnMessageRequest = {
   recentTurns?: string
   pendingReply?: string
   proactive?: 'true'
+  pendingJobId?: string
 }
 
 export type TurnEventMessage = {

@@ -3,13 +3,14 @@ import { observeOutcome } from '@/observation'
 import type { ObservationEvent } from '@/observation'
 import { resolveBuiAction } from '@/ai/resolveBuiAction'
 import type { BuiAction, LastInteraction, TeachStep } from '@/ai/resolveBuiAction'
+import type { AgentName } from '@/session/agentJob'
 import type { TaskState, TaskStatus } from '@/session/taskState'
 import type { ContextVerification } from '@/types/browserContext'
 
 const MAX_ITERATIONS = 8
 
 export type StepExecutor = (
-  action: Exclude<BuiAction, { type: 'reply' } | { type: 'teach' }>,
+  action: Exclude<BuiAction, { type: 'reply' } | { type: 'teach' } | { type: 'background_task' }>,
   task: TaskState,
 ) => Promise<{ verification: ContextVerification; events: ObservationEvent[] }>
 
@@ -51,6 +52,12 @@ function isTeachAction(action: BuiAction): action is Extract<BuiAction, { type: 
   return action.type === 'teach'
 }
 
+function isBackgroundTaskAction(
+  action: BuiAction,
+): action is Extract<BuiAction, { type: 'background_task' }> {
+  return action.type === 'background_task'
+}
+
 function isSameAction(a: BuiAction, b: BuiAction): boolean {
   return JSON.stringify(a) === JSON.stringify(b)
 }
@@ -73,6 +80,7 @@ export async function runExecutionLoop(
   executeStep: StepExecutor,
   onStep: (step: ExecutionStep) => void,
   onTeach: (steps: TeachStep[], closing?: string) => void,
+  onBackgroundTask: (agentName: AgentName, jobId: number, taskType: string) => void,
   onPersist: (task: TaskState) => Promise<void>,
   onTerminal: (status: TaskStatus) => Promise<void>,
   readRelatedStatus: (target: string) => Promise<string | undefined>,
@@ -98,6 +106,12 @@ export async function runExecutionLoop(
 
     if (isTeachAction(action)) {
       onTeach(action.steps, action.closing)
+      await onTerminal('completed')
+      return
+    }
+
+    if (isBackgroundTaskAction(action)) {
+      onBackgroundTask(action.agentName, action.jobId, action.taskType)
       await onTerminal('completed')
       return
     }

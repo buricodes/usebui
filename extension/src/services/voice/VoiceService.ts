@@ -6,7 +6,7 @@ export type VoiceRecordingEvent = {
 }
 
 export type VoiceErrorReason =
-  'permission-denied' | 'no-speech' | 'network' | 'unavailable' | 'aborted' | 'unknown'
+  'permission-denied' | 'no-speech' | 'unavailable' | 'aborted' | 'unknown'
 
 export type VoiceService = {
   startListening: () => void

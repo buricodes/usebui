@@ -6,7 +6,10 @@ import { iterateSseEvents } from './sseStream'
 export type TurnOutcome =
   | { kind: 'done'; totalSentences: number }
   | { kind: 'stage-error'; stage: 'stt' | 'llm'; message: string }
-  | { kind: 'stream-incomplete' }
+  | { kind: 'network-error' }
+  | { kind: 'unauthorized' }
+  | { kind: 'malformed-request' }
+  | { kind: 'server-error' }
 
 export async function runTurn(
   formData: FormData,
@@ -28,14 +31,16 @@ export async function runTurn(
     pushDebugLogs([
       `[turn] fetch failed: ${error instanceof Error ? error.message : String(error)}`,
     ])
-    return { kind: 'stream-incomplete' }
+    return { kind: 'network-error' }
   }
   if (!response.ok || !response.body) {
     pushDebugLogs([`[turn] bad response: HTTP ${response.status}`])
-    return { kind: 'stream-incomplete' }
+    if (response.status === 401) return { kind: 'unauthorized' }
+    if (response.status === 400) return { kind: 'malformed-request' }
+    return { kind: 'server-error' }
   }
 
-  let outcome: TurnOutcome = { kind: 'stream-incomplete' }
+  let outcome: TurnOutcome = { kind: 'network-error' }
 
   try {
     for await (const { event, data } of iterateSseEvents(response.body)) {
@@ -55,7 +60,7 @@ export async function runTurn(
     pushDebugLogs([
       `[turn] stream read failed: ${error instanceof Error ? error.message : String(error)}`,
     ])
-    return { kind: 'stream-incomplete' }
+    return { kind: 'network-error' }
   }
 
   return outcome

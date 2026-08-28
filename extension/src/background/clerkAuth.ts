@@ -22,6 +22,20 @@ export function warmClerkClient(): void {
   if (CLERK_PUBLISHABLE_KEY) getClerkClient()
 }
 
+export async function hasClerkSession(): Promise<boolean> {
+  if (!CLERK_PUBLISHABLE_KEY) return false
+
+  try {
+    const clerk = await getClerkClient()
+    return !!clerk.session
+  } catch (error) {
+    pushDebugLogs([
+      `[clerk] failed to check session: ${error instanceof Error ? error.message : String(error)}`,
+    ])
+    return false
+  }
+}
+
 export async function getClerkSessionToken(): Promise<string | null> {
   if (!CLERK_PUBLISHABLE_KEY) return null
 
