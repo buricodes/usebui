@@ -14,6 +14,11 @@ import (
 
 const elevenLabsSTTBaseURL = "https://api.elevenlabs.io"
 
+// englishLanguageCode hints scribe_v1 to expect English input, rather than
+// auto-detecting per request, which could misread a short or noisy clip as
+// a different language and carry that through the rest of the turn.
+const englishLanguageCode = "en"
+
 type ElevenLabsSTTProvider struct {
 	apiKey  string
 	enabled bool
@@ -59,6 +64,13 @@ func (p *ElevenLabsSTTProvider) Transcribe(ctx context.Context, audio []byte, co
 
 	if err := writer.WriteField("model_id", p.modelID); err != nil {
 		return "", "", fmt.Errorf("elevenlabs: encoding model_id field: %w", err)
+	}
+	// Hinting the expected language avoids scribe_v1 occasionally misdetecting
+	// a short or noisy clip as a different language, which otherwise carries
+	// through the whole turn: a wrong-language transcript makes the model
+	// reply in that language too, and TTS then correctly speaks that reply.
+	if err := writer.WriteField("language_code", englishLanguageCode); err != nil {
+		return "", "", fmt.Errorf("elevenlabs: encoding language_code field: %w", err)
 	}
 
 	part, err := writer.CreateFormFile("file", "audio"+extensionFor(contentType))

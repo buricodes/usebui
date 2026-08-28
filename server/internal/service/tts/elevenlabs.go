@@ -33,9 +33,12 @@ func NewElevenLabsProvider(apiKey string, cfg setting.ElevenLabsSettings) *Eleve
 	}
 }
 
+const englishLanguageCode = "en"
+
 type elevenLabsSpeechRequest struct {
-	Text    string `json:"text"`
-	ModelID string `json:"model_id"`
+	Text         string `json:"text"`
+	ModelID      string `json:"model_id"`
+	LanguageCode string `json:"language_code"`
 }
 
 func (p *ElevenLabsProvider) Synthesize(ctx context.Context, text, voice string) ([]byte, string, error) {
@@ -54,7 +57,7 @@ func (p *ElevenLabsProvider) Synthesize(ctx context.Context, text, voice string)
 		voiceID = p.defaultVoiceID
 	}
 
-	reqBody := elevenLabsSpeechRequest{Text: text, ModelID: p.modelID}
+	reqBody := elevenLabsSpeechRequest{Text: text, ModelID: p.modelID, LanguageCode: englishLanguageCode}
 	payload, err := json.Marshal(reqBody)
 	if err != nil {
 		return nil, "", fmt.Errorf("elevenlabs: encoding request: %w", err)

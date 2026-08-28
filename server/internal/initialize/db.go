@@ -4,6 +4,7 @@ import (
 	"context"
 	"log"
 	"os"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -16,6 +17,9 @@ func Database() *pgxpool.Pool {
 		log.Fatalf("failed to parse DATABASE_URL: %v", err)
 	}
 	cfg.MaxConns = global.Config.DB.MaxConns
+	cfg.MaxConnIdleTime = 3 * time.Minute
+	cfg.MaxConnLifetime = 30 * time.Minute
+	cfg.HealthCheckPeriod = 1 * time.Minute
 
 	pool, err := pgxpool.NewWithConfig(context.Background(), cfg)
 	if err != nil {

@@ -8,6 +8,26 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type Job struct {
+	ID                int64
+	UserID            int64
+	AgentName         string
+	Type              string
+	Status            string
+	Input             []byte
+	Result            []byte
+	Error             pgtype.Text
+	IdempotencyKey    pgtype.Text
+	Attempts          int32
+	CancelRequestedAt pgtype.Timestamptz
+	CreatedAt         pgtype.Timestamptz
+	StartedAt         pgtype.Timestamptz
+	FinishedAt        pgtype.Timestamptz
+	UpdatedAt         pgtype.Timestamptz
+	DeliveredAt       pgtype.Timestamptz
+	Progress          []byte
+}
+
 type User struct {
 	ID        int64
 	ClerkID   string

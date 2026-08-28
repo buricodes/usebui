@@ -107,3 +107,10 @@ type PendingReply struct {
 	ExpectedPage   string `json:"expectedPage"`
 	LandingMatched bool   `json:"landingMatched"`
 }
+
+type PendingJob struct {
+	AgentName string
+	Status    string
+	Result    string
+	Error     string
+}

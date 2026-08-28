@@ -4,20 +4,24 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"io"
 	"math/rand"
 	"net/http"
-	"strings"
+	"strconv"
 	"time"
 
 	"github.com/gin-gonic/gin"
 
 	"server-bui/global"
+	"server-bui/internal/middlewares"
 	"server-bui/internal/models"
 	"server-bui/internal/prompt"
 	"server-bui/internal/service/ai"
+	"server-bui/internal/service/job"
 	"server-bui/internal/service/stt"
 	"server-bui/internal/service/tts"
+	"server-bui/pkg/jsonutil"
 	"server-bui/pkg/response"
 )
 
@@ -25,10 +29,11 @@ type TurnController struct {
 	aiService  *ai.Service
 	ttsService *tts.Service
 	sttService *stt.Service
+	jobService *job.Service
 }
 
-func NewTurnController(aiService *ai.Service, ttsService *tts.Service, sttService *stt.Service) *TurnController {
-	return &TurnController{aiService: aiService, ttsService: ttsService, sttService: sttService}
+func NewTurnController(aiService *ai.Service, ttsService *tts.Service, sttService *stt.Service, jobService *job.Service) *TurnController {
+	return &TurnController{aiService: aiService, ttsService: ttsService, sttService: sttService, jobService: jobService}
 }
 
 type turnCompletion struct {
@@ -40,6 +45,7 @@ type turnCompletion struct {
 	Plan    []string           `json:"plan"`
 	Steps   []models.TeachStep `json:"steps"`
 	Closing string             `json:"closing"`
+	Task    string             `json:"task"`
 	Summary string             `json:"summary"`
 }
 
@@ -58,6 +64,7 @@ type turnRequest struct {
 	plan              []string
 	gestureCandidates []models.GestureCandidate
 	pendingReply      *models.PendingReply
+	pendingJobID      int64
 	proactive         bool
 }
 
@@ -151,6 +158,15 @@ func parseTurnRequest(c *gin.Context) (req turnRequest, ok bool) {
 		req.pendingReply = &pr
 	}
 
+	if raw := c.PostForm("pendingJobId"); raw != "" {
+		id, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil {
+			response.Fail(c, http.StatusBadRequest, "pendingJobId must be a valid integer")
+			return req, false
+		}
+		req.pendingJobID = id
+	}
+
 	req.ttsProvider = c.PostForm("ttsProvider")
 	req.sttProvider = c.PostForm("sttProvider")
 
@@ -162,6 +178,13 @@ func (tc *TurnController) Turn(c *gin.Context) {
 
 	req, ok := parseTurnRequest(c)
 	if !ok {
+		return
+	}
+
+	authedUser, ok := middlewares.UserFromContext(c)
+	if !ok {
+		global.Logger.Error("turn: no authenticated user in context despite ClerkAuth")
+		response.Fail(c, http.StatusInternalServerError, "internal auth error")
 		return
 	}
 
@@ -185,7 +208,32 @@ func (tc *TurnController) Turn(c *gin.Context) {
 		tc.emit(c, "transcript.final", models.TranscriptEvent{Text: transcript})
 	}
 
-	composedMessage := prompt.ComposeActionPrompt(transcript, req.browserCtx, req.historySummary, req.recentTurns, req.teachContext, req.lastInteraction, req.plan, req.gestureCandidates, req.pendingReply)
+	var pendingJob *models.PendingJob
+	var pendingJobStatus *models.PendingJobStatus
+	if req.pendingJobID != 0 {
+		j, err := tc.jobService.GetByID(ctx, req.pendingJobID)
+		if err != nil {
+			global.Logger.Warn("pendingJobId not found", "jobId", req.pendingJobID, "error", err.Error())
+		} else if j.UserID != authedUser.ID {
+			global.Logger.Warn("pendingJobId does not belong to authenticated user, ignoring", "jobId", req.pendingJobID)
+		} else {
+			pendingJob = &models.PendingJob{
+				AgentName: j.AgentName,
+				Status:    j.Status,
+				Result:    job.ResultText(j),
+				Error:     j.Error.String,
+			}
+			// A structured, conversation-independent signal so the caller
+			// knows whether to keep resending this job id: the model may
+			// not always mention a finished job in its spoken reply (e.g.
+			// an unrelated message), but the caller still needs a reliable
+			// way to know it's reached a terminal state and can stop.
+			pendingJobStatus = &models.PendingJobStatus{JobID: j.ID, Status: j.Status}
+		}
+	}
+	agentsBusy := !tc.jobService.AnyAgentFree()
+
+	composedMessage := prompt.ComposeActionPrompt(transcript, req.browserCtx, req.historySummary, req.recentTurns, req.teachContext, req.lastInteraction, req.plan, req.gestureCandidates, req.pendingReply, pendingJob, agentsBusy)
 	global.Logger.Info("composed turn prompt",
 		"elapsedMs", time.Since(start).Milliseconds(),
 		"promptVersion", prompt.ActionPromptVersion,
@@ -265,15 +313,19 @@ collectingSentences:
 	if completionErr != nil {
 		global.Logger.Error("turn failed at llm stage", "elapsedMs", time.Since(start).Milliseconds(), "error", completionErr.Error())
 		tc.emit(c, "error", models.ErrorEvent{Stage: "llm", Message: completionErr.Error()})
-		tc.emit(c, "done", models.DoneEvent{TotalSentences: sentenceIndex})
+		if !realSentenceSpoken {
+			tc.speakSentence(c, ctx, req.ttsProvider, sentenceIndex, modelFailureLine, start)
+			sentenceIndex++
+		}
+		tc.emit(c, "done", models.DoneEvent{TotalSentences: sentenceIndex, PendingJob: pendingJobStatus})
 		return
 	}
 
 	var parsed turnCompletion
 	var parseFailed bool
-	if extracted := extractJSON(content); extracted != nil {
+	if extracted := jsonutil.ExtractJSON(content); extracted != nil {
 		if err := json.Unmarshal(extracted, &parsed); err != nil {
-			if err := json.Unmarshal(repairUnescapedQuotes(extracted), &parsed); err != nil {
+			if err := json.Unmarshal(jsonutil.RepairUnescapedQuotes(extracted), &parsed); err != nil {
 				parseFailed = true
 			}
 		}
@@ -282,7 +334,16 @@ collectingSentences:
 	if parseFailed {
 		global.Logger.Warn("model returned malformed JSON", "elapsedMs", time.Since(start).Milliseconds(), "contentPreview", previewString(content, 500))
 		tc.emit(c, "error", models.ErrorEvent{Stage: "llm", Message: "model returned malformed JSON"})
-		tc.emit(c, "done", models.DoneEvent{TotalSentences: sentenceIndex})
+		if !realSentenceSpoken {
+			tc.speakSentence(c, ctx, req.ttsProvider, sentenceIndex, modelFailureLine, start)
+			sentenceIndex++
+		}
+		tc.emit(c, "done", models.DoneEvent{TotalSentences: sentenceIndex, PendingJob: pendingJobStatus})
+		return
+	}
+
+	if parsed.Type == "background_task" {
+		tc.handleBackgroundTask(c, ctx, req, authedUser.ID, parsed, sentenceIndex, start, pendingJobStatus)
 		return
 	}
 
@@ -303,7 +364,7 @@ collectingSentences:
 			Steps:   parsed.Steps,
 			Closing: parsed.Closing,
 		})
-		tc.emit(c, "done", models.DoneEvent{TotalSentences: sentenceIndex, Summary: parsed.Summary})
+		tc.emit(c, "done", models.DoneEvent{TotalSentences: sentenceIndex, Summary: parsed.Summary, PendingJob: pendingJobStatus})
 		return
 	}
 
@@ -317,7 +378,7 @@ collectingSentences:
 	}
 
 	global.Logger.Info("turn done", "elapsedMs", time.Since(start).Milliseconds(), "totalSentences", sentenceIndex)
-	tc.emit(c, "done", models.DoneEvent{TotalSentences: sentenceIndex, Summary: parsed.Summary})
+	tc.emit(c, "done", models.DoneEvent{TotalSentences: sentenceIndex, Summary: parsed.Summary, PendingJob: pendingJobStatus})
 }
 
 var fillerLines = []string{
@@ -330,6 +391,60 @@ var fillerLines = []string{
 
 func pickFiller() string {
 	return fillerLines[rand.Intn(len(fillerLines))]
+}
+
+func backgroundTaskAssignedLine(agentName string) string {
+	lines := []string{
+		agentName + "'s on it, I'll let you know when it's ready.",
+		"Sending this over to " + agentName + " now, back in a bit with the result.",
+		agentName + " just picked this up, I'll follow up once it's done.",
+	}
+	return lines[rand.Intn(len(lines))]
+}
+
+const allAgentsBusyLine = "Ah, all my helpers are tied up right now, give it a minute and try again?"
+
+const modelFailureLine = "Ugh, my brain just blanked on that one, mind asking again?"
+const jobSubmissionFailureLine = "Ah, I couldn't get that started, mind trying again in a bit?"
+
+func (tc *TurnController) handleBackgroundTask(c *gin.Context, ctx context.Context, req turnRequest, userID int64, parsed turnCompletion, sentenceIndex int, start time.Time, pendingJobStatus *models.PendingJobStatus) {
+	if parsed.Task != "download_markdown" {
+		global.Logger.Warn("unsupported background task requested", "task", parsed.Task)
+		tc.emit(c, "error", models.ErrorEvent{Stage: "job", Message: "unsupported background task"})
+		tc.speakSentence(c, ctx, req.ttsProvider, sentenceIndex, modelFailureLine, start)
+		sentenceIndex++
+		tc.emit(c, "done", models.DoneEvent{TotalSentences: sentenceIndex, Summary: parsed.Summary, PendingJob: pendingJobStatus})
+		return
+	}
+
+	j, err := tc.jobService.SubmitDownloadMarkdown(ctx, userID, req.browserCtx.URL, req.browserCtx.Title, req.browserCtx.PrimaryContent, "")
+	if errors.Is(err, job.ErrAllAgentsBusy) {
+		global.Logger.Warn("model chose background_task while all agents busy", "elapsedMs", time.Since(start).Milliseconds())
+		tc.speakSentence(c, ctx, req.ttsProvider, sentenceIndex, allAgentsBusyLine, start)
+		sentenceIndex++
+		tc.emit(c, "done", models.DoneEvent{TotalSentences: sentenceIndex, Summary: parsed.Summary, PendingJob: pendingJobStatus})
+		return
+	}
+	if err != nil {
+		global.Logger.Error("failed to submit background task", "error", err.Error())
+		tc.emit(c, "error", models.ErrorEvent{Stage: "job", Message: err.Error()})
+		tc.speakSentence(c, ctx, req.ttsProvider, sentenceIndex, jobSubmissionFailureLine, start)
+		sentenceIndex++
+		tc.emit(c, "done", models.DoneEvent{TotalSentences: sentenceIndex, PendingJob: pendingJobStatus})
+		return
+	}
+
+	tc.speakSentence(c, ctx, req.ttsProvider, sentenceIndex, backgroundTaskAssignedLine(j.AgentName), start)
+	sentenceIndex++
+
+	global.Logger.Info("turn done (background_task)", "elapsedMs", time.Since(start).Milliseconds(), "agentName", j.AgentName, "jobId", j.ID)
+	tc.emit(c, "action", models.ActionEvent{
+		Type:      "background_task",
+		AgentName: j.AgentName,
+		JobID:     j.ID,
+		TaskType:  j.Type,
+	})
+	tc.emit(c, "done", models.DoneEvent{TotalSentences: sentenceIndex, Summary: parsed.Summary, PendingJob: pendingJobStatus})
 }
 
 func (tc *TurnController) speakSentence(c *gin.Context, ctx context.Context, ttsProvider string, index int, text string, turnStart time.Time) {
@@ -365,57 +480,4 @@ func previewString(s string, n int) string {
 		return s
 	}
 	return s[:n] + "…"
-}
-
-func extractJSON(raw string) []byte {
-	start := strings.IndexByte(raw, '{')
-	end := strings.LastIndexByte(raw, '}')
-	if start == -1 || end == -1 || end < start {
-		return nil
-	}
-	return []byte(raw[start : end+1])
-}
-
-func repairUnescapedQuotes(jsonLike []byte) []byte {
-	var result []byte
-	inString := false
-
-	for i := 0; i < len(jsonLike); i++ {
-		b := jsonLike[i]
-
-		if b == '\\' && inString {
-			result = append(result, b)
-			if i+1 < len(jsonLike) {
-				result = append(result, jsonLike[i+1])
-				i++
-			}
-			continue
-		}
-
-		if b != '"' {
-			result = append(result, b)
-			continue
-		}
-
-		if !inString {
-			inString = true
-			result = append(result, b)
-			continue
-		}
-
-		next := i + 1
-		for next < len(jsonLike) && (jsonLike[next] == ' ' || jsonLike[next] == '\t' || jsonLike[next] == '\n' || jsonLike[next] == '\r') {
-			next++
-		}
-		isRealEnd := next >= len(jsonLike) || strings.ContainsRune(",:}]", rune(jsonLike[next]))
-
-		if isRealEnd {
-			inString = false
-			result = append(result, b)
-		} else {
-			result = append(result, '\\', '"')
-		}
-	}
-
-	return result
 }

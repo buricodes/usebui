@@ -23,13 +23,16 @@ type TeachStep struct {
 }
 
 type ActionEvent struct {
-	Type    string      `json:"type"`
-	Target  string      `json:"target,omitempty"`
-	Value   string      `json:"value,omitempty"`
-	Query   string      `json:"query,omitempty"`
-	Plan    []string    `json:"plan,omitempty"`
-	Steps   []TeachStep `json:"steps,omitempty"`
-	Closing string      `json:"closing,omitempty"`
+	Type      string      `json:"type"`
+	Target    string      `json:"target,omitempty"`
+	Value     string      `json:"value,omitempty"`
+	Query     string      `json:"query,omitempty"`
+	Plan      []string    `json:"plan,omitempty"`
+	Steps     []TeachStep `json:"steps,omitempty"`
+	Closing   string      `json:"closing,omitempty"`
+	AgentName string      `json:"agentName,omitempty"`
+	JobID     int64       `json:"jobId,omitempty"`
+	TaskType  string      `json:"taskType,omitempty"`
 }
 
 type ErrorEvent struct {
@@ -37,7 +40,13 @@ type ErrorEvent struct {
 	Message string `json:"message"`
 }
 
+type PendingJobStatus struct {
+	JobID  int64  `json:"jobId"`
+	Status string `json:"status"`
+}
+
 type DoneEvent struct {
-	TotalSentences int    `json:"totalSentences"`
-	Summary        string `json:"summary,omitempty"`
+	TotalSentences int               `json:"totalSentences"`
+	Summary        string            `json:"summary,omitempty"`
+	PendingJob     *PendingJobStatus `json:"pendingJob,omitempty"`
 }

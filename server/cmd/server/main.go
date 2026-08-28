@@ -34,8 +34,9 @@ func main() {
 	pool := initialize.Database()
 	defer pool.Close()
 	userService := initialize.UserService(pool)
+	jobService := initialize.JobService(pool, aiService)
 
-	router := initialize.Routers(aiService, ttsService, sttService, userService)
+	router := initialize.Routers(aiService, ttsService, sttService, userService, jobService)
 
 	addr := fmt.Sprintf(":%d", global.Config.Server.Port)
 	global.Logger.Info("server-bui starting", "addr", addr)

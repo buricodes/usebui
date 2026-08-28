@@ -264,6 +264,29 @@ func FormatPendingReply(pr models.PendingReply) string {
 	return strings.Join(lines, "\n")
 }
 
+const AllAgentsBusyNotice = "All background agents are currently busy. Do not choose \"background_task\" this turn no matter what's asked — if the request would need one, respond with \"reply\" and say honestly, in character, that everyone's occupied right now."
+
+func FormatPendingJob(pj models.PendingJob) string {
+	switch pj.Status {
+	case "succeeded":
+		return fmt.Sprintf("Background task update: %s just finished. Result:\n%s", pj.AgentName, pj.Result)
+	case "failed":
+		return fmt.Sprintf("Background task update: %s ran into a problem and didn't finish. What went wrong: %s", pj.AgentName, describeJobFailure(pj.Error))
+	default:
+		return fmt.Sprintf("Background task update: %s is still working on it, not done yet.", pj.AgentName)
+	}
+}
+
+// Raw Go error text never reaches voice output, only this description does.
+func describeJobFailure(rawError string) string {
+	switch rawError {
+	case "not_logged_in":
+		return "couldn't get in, looks like you're not logged into that site"
+	default:
+		return "an internal problem on my end, nothing you did wrong"
+	}
+}
+
 func FormatPlan(plan []string) string {
 	quoted := make([]string, len(plan))
 	for i, step := range plan {

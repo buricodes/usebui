@@ -2,8 +2,11 @@ package prompt
 
 import "server-bui/internal/models"
 
-func ComposeActionPrompt(message string, ctx models.BrowserContext, historySummary string, recentTurns []models.ConversationTurn, teachContext *models.TeachContext, last *models.LastInteraction, plan []string, gestureCandidates []models.GestureCandidate, pendingReply *models.PendingReply) string {
-	var historySection, teachSection, previousSection, pendingSection, planSection, gestureSection string
+func ComposeActionPrompt(message string, ctx models.BrowserContext, historySummary string, recentTurns []models.ConversationTurn, teachContext *models.TeachContext, last *models.LastInteraction, plan []string, gestureCandidates []models.GestureCandidate, pendingReply *models.PendingReply, pendingJob *models.PendingJob, agentsBusy bool) string {
+	var historySection, teachSection, previousSection, pendingSection, jobSection, busySection, planSection, gestureSection string
+	if agentsBusy {
+		busySection = AllAgentsBusyNotice + "\n\n"
+	}
 	if historySummary != "" || len(recentTurns) > 0 {
 		historySection = FormatConversationMemory(historySummary, recentTurns) + "\n\n"
 	}
@@ -16,6 +19,9 @@ func ComposeActionPrompt(message string, ctx models.BrowserContext, historySumma
 	if pendingReply != nil {
 		pendingSection = FormatPendingReply(*pendingReply) + "\n\n"
 	}
+	if pendingJob != nil {
+		jobSection = FormatPendingJob(*pendingJob) + "\n\n"
+	}
 	if len(plan) > 0 {
 		planSection = FormatPlan(plan) + "\n\n"
 	}
@@ -24,7 +30,8 @@ func ComposeActionPrompt(message string, ctx models.BrowserContext, historySumma
 	}
 	trailer := "User message: " + message
 	if message == "" {
-		trailer = "No user message this turn — proactive check-in triggered by page navigation, not something the user said."
+		trailer = "No user message this turn — a proactive check-in, not something the user said. " +
+			"Whatever's above (a background task update, a navigation reconciliation) is why it fired, react to that."
 	}
-	return historySection + teachSection + previousSection + pendingSection + planSection + FormatBrowserContext(ctx) + "\n\n" + gestureSection + trailer
+	return historySection + teachSection + previousSection + pendingSection + jobSection + busySection + planSection + FormatBrowserContext(ctx) + "\n\n" + gestureSection + trailer
 }
