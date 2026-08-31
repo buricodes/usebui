@@ -26,13 +26,13 @@ import (
 )
 
 type TurnController struct {
-	aiService  *ai.Service
-	ttsService *tts.Service
-	sttService *stt.Service
-	jobService *job.Service
+	aiService  *ai.AIService
+	ttsService *tts.TTSService
+	sttService *stt.STTService
+	jobService *job.JobService
 }
 
-func NewTurnController(aiService *ai.Service, ttsService *tts.Service, sttService *stt.Service, jobService *job.Service) *TurnController {
+func NewTurnController(aiService *ai.AIService, ttsService *tts.TTSService, sttService *stt.STTService, jobService *job.JobService) *TurnController {
 	return &TurnController{aiService: aiService, ttsService: ttsService, sttService: sttService, jobService: jobService}
 }
 

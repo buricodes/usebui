@@ -47,25 +47,25 @@ type downloadMarkdownProgress struct {
 	Stage string `json:"stage"`
 }
 
-type Service struct {
+type JobService struct {
 	queries   *repo.Queries
-	aiService *ai.Service
+	aiService *ai.AIService
 	pool      chan string
 }
 
-func NewService(queries *repo.Queries, aiService *ai.Service) *Service {
+func NewJobService(queries *repo.Queries, aiService *ai.AIService) *JobService {
 	pool := make(chan string, len(AgentNames))
 	for _, name := range AgentNames {
 		pool <- name
 	}
-	return &Service{queries: queries, aiService: aiService, pool: pool}
+	return &JobService{queries: queries, aiService: aiService, pool: pool}
 }
 
 // SubmitDownloadMarkdown assigns a free agent and starts the conversion in
 // the background, returning immediately. The job outlives the request that
 // created it, callers must not assume ctx is still valid by the time the
 // job finishes.
-func (s *Service) SubmitDownloadMarkdown(ctx context.Context, userID int64, url, title, content, idempotencyKey string) (repo.Job, error) {
+func (s *JobService) SubmitDownloadMarkdown(ctx context.Context, userID int64, url, title, content, idempotencyKey string) (repo.Job, error) {
 	input, err := json.Marshal(downloadMarkdownInput{URL: url, Title: title, Content: content})
 	if err != nil {
 		return repo.Job{}, fmt.Errorf("job: marshaling input: %w", err)
@@ -85,7 +85,7 @@ func (s *Service) SubmitDownloadMarkdown(ctx context.Context, userID int64, url,
 	}
 }
 
-func (s *Service) create(ctx context.Context, userID int64, agentName, jobType string, input []byte, idempotencyKey string) (repo.Job, error) {
+func (s *JobService) create(ctx context.Context, userID int64, agentName, jobType string, input []byte, idempotencyKey string) (repo.Job, error) {
 	var key pgtype.Text
 	if idempotencyKey != "" {
 		key = pgtype.Text{String: idempotencyKey, Valid: true}
@@ -109,7 +109,7 @@ func (s *Service) create(ctx context.Context, userID int64, agentName, jobType s
 	return j, err
 }
 
-func (s *Service) runDownloadMarkdown(j repo.Job) {
+func (s *JobService) runDownloadMarkdown(j repo.Job) {
 	defer func() { s.pool <- j.AgentName }()
 
 	// Deliberately not the originating request's context: that context is
@@ -170,7 +170,7 @@ func pluralize(n int, noun string) string {
 
 // Always context.Background(), never a caller's request context: this must
 // still land even if whatever triggered it (a request, a client) is already gone.
-func (s *Service) fail(jobID int64, cause error) {
+func (s *JobService) fail(jobID int64, cause error) {
 	ctx, cancel := persistContext()
 	defer cancel()
 	s.queries.MarkJobFailed(ctx, repo.MarkJobFailedParams{
@@ -179,7 +179,7 @@ func (s *Service) fail(jobID int64, cause error) {
 	})
 }
 
-func (s *Service) GetByID(ctx context.Context, id int64) (repo.Job, error) {
+func (s *JobService) GetByID(ctx context.Context, id int64) (repo.Job, error) {
 	return s.queries.GetJobByID(ctx, id)
 }
 
@@ -188,12 +188,12 @@ func (s *Service) GetByID(ctx context.Context, id int64) (repo.Job, error) {
 // having finished. Only succeeds once the job is already in a terminal
 // state, callers should check that first for a clearer error than the
 // no-rows-matched failure this returns otherwise.
-func (s *Service) MarkDelivered(ctx context.Context, id int64) (repo.Job, error) {
+func (s *JobService) MarkDelivered(ctx context.Context, id int64) (repo.Job, error) {
 	return s.queries.MarkJobDelivered(ctx, id)
 }
 
 // Unused today, download_markdown has no mid-flight progress to report.
-func (s *Service) UpdateProgress(ctx context.Context, id int64, progress json.RawMessage) (repo.Job, error) {
+func (s *JobService) UpdateProgress(ctx context.Context, id int64, progress json.RawMessage) (repo.Job, error) {
 	return s.queries.UpdateJobProgress(ctx, repo.UpdateJobProgressParams{ID: id, Progress: progress})
 }
 
@@ -248,6 +248,6 @@ func IsTerminal(status string) bool {
 // stale by the time Submit is actually called. Submit's own non-blocking
 // acquire is still the source of truth, this only exists to tell the model
 // up front whether to offer background_task at all this turn.
-func (s *Service) AnyAgentFree() bool {
+func (s *JobService) AnyAgentFree() bool {
 	return len(s.pool) > 0
 }

@@ -10,12 +10,12 @@ import (
 )
 
 type AvailabilityController struct {
-	aiService  *ai.Service
-	ttsService *tts.Service
-	sttService *stt.Service
+	aiService  *ai.AIService
+	ttsService *tts.TTSService
+	sttService *stt.STTService
 }
 
-func NewAvailabilityController(aiService *ai.Service, ttsService *tts.Service, sttService *stt.Service) *AvailabilityController {
+func NewAvailabilityController(aiService *ai.AIService, ttsService *tts.TTSService, sttService *stt.STTService) *AvailabilityController {
 	return &AvailabilityController{aiService: aiService, ttsService: ttsService, sttService: sttService}
 }
 

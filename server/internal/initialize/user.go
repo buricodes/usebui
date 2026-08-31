@@ -7,6 +7,6 @@ import (
 	"server-bui/internal/service/user"
 )
 
-func UserService(pool *pgxpool.Pool) *user.Service {
-	return user.NewService(repo.New(pool))
+func UserService(pool *pgxpool.Pool) *user.UserService {
+	return user.NewUserService(repo.New(pool))
 }

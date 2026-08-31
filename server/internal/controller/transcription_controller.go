@@ -13,10 +13,10 @@ import (
 )
 
 type TranscriptionController struct {
-	service *stt.Service
+	service *stt.STTService
 }
 
-func NewTranscriptionController(service *stt.Service) *TranscriptionController {
+func NewTranscriptionController(service *stt.STTService) *TranscriptionController {
 	return &TranscriptionController{service: service}
 }
 

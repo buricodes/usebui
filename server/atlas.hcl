@@ -1,6 +1,6 @@
 env "local" {
   src = "file://schema.sql"
-  dev = "postgres://aman@localhost:5432/atlas_dev?sslmode=disable"
+  dev = "docker://postgres/17/dev"
 
   migration {
     dir = "file://migrations?format=goose"

@@ -8,6 +8,6 @@ import (
 	"server-bui/internal/service/job"
 )
 
-func JobService(pool *pgxpool.Pool, aiService *ai.Service) *job.Service {
-	return job.NewService(repo.New(pool), aiService)
+func JobService(pool *pgxpool.Pool, aiService *ai.AIService) *job.JobService {
+	return job.NewJobService(repo.New(pool), aiService)
 }

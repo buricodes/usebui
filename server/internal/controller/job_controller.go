@@ -15,10 +15,10 @@ import (
 )
 
 type JobController struct {
-	jobService *job.Service
+	jobService *job.JobService
 }
 
-func NewJobController(jobService *job.Service) *JobController {
+func NewJobController(jobService *job.JobService) *JobController {
 	return &JobController{jobService: jobService}
 }
 

@@ -15,14 +15,14 @@ import (
 const NotAuthenticatedNotice = "Looks like you're not logged in, mind signing back in?"
 
 type SpeechController struct {
-	service *tts.Service
+	service *tts.TTSService
 
 	notAuthMu    sync.Mutex
 	notAuthAudio []byte
 	notAuthType  string
 }
 
-func NewSpeechController(service *tts.Service) *SpeechController {
+func NewSpeechController(service *tts.TTSService) *SpeechController {
 	return &SpeechController{service: service}
 }
 

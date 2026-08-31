@@ -13,10 +13,10 @@ import (
 )
 
 type CompletionController struct {
-	service *ai.Service
+	service *ai.AIService
 }
 
-func NewCompletionController(service *ai.Service) *CompletionController {
+func NewCompletionController(service *ai.AIService) *CompletionController {
 	return &CompletionController{service: service}
 }
 
