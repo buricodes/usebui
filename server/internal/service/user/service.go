@@ -9,15 +9,15 @@ import (
 	"server-bui/internal/repo"
 )
 
-type Service struct {
+type UserService struct {
 	queries *repo.Queries
 }
 
-func NewService(queries *repo.Queries) *Service {
-	return &Service{queries: queries}
+func NewUserService(queries *repo.Queries) *UserService {
+	return &UserService{queries: queries}
 }
 
-func (s *Service) UpsertFromClerk(ctx context.Context, data models.ClerkUserData) (repo.User, error) {
+func (s *UserService) UpsertFromClerk(ctx context.Context, data models.ClerkUserData) (repo.User, error) {
 	return s.queries.UpsertUser(ctx, repo.UpsertUserParams{
 		ClerkID:   data.ID,
 		Email:     data.PrimaryEmail(),
@@ -27,7 +27,7 @@ func (s *Service) UpsertFromClerk(ctx context.Context, data models.ClerkUserData
 	})
 }
 
-func (s *Service) GetByClerkID(ctx context.Context, clerkID string) (repo.User, error) {
+func (s *UserService) GetByClerkID(ctx context.Context, clerkID string) (repo.User, error) {
 	return s.queries.GetUserByClerkID(ctx, clerkID)
 }
 

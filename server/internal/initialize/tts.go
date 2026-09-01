@@ -7,10 +7,8 @@ import (
 	"server-bui/internal/service/tts"
 )
 
-func TTSService() *tts.Service {
-	providers := map[string]tts.Provider{
+func TTSProviders() map[string]tts.Provider{
+	return map[string]tts.Provider{
 		"elevenlabs": tts.NewElevenLabsProvider(os.Getenv("ELEVENLABS_API_KEY"), global.Config.ElevenLabs),
 	}
-
-	return tts.NewService(providers, "elevenlabs")
 }

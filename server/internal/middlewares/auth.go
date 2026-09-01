@@ -15,7 +15,7 @@ import (
 
 const ContextUserKey = "user"
 
-func ClerkAuth(userService *user.Service) gin.HandlerFunc {
+func ClerkAuth(userService *user.UserService) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		token := bearerToken(c.GetHeader("Authorization"))
 		if token == "" {

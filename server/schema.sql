@@ -5,6 +5,7 @@ CREATE TABLE users (
     first_name TEXT,
     last_name TEXT,
     image_url TEXT,
+    payment_provider_customer_id TEXT UNIQUE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -32,3 +33,39 @@ CREATE TABLE jobs (
 
 CREATE UNIQUE INDEX jobs_user_idempotency_key_idx
     ON jobs (user_id, idempotency_key) WHERE idempotency_key IS NOT NULL;
+
+CREATE TABLE subscriptions (
+    id BIGSERIAL PRIMARY KEY,
+    provider TEXT NOT NULL,
+    provider_subscription_id TEXT NOT NULL,
+    user_id BIGINT NOT NULL REFERENCES users(id),
+    status TEXT NOT NULL,
+
+    product_id TEXT NOT NULL,
+    currency TEXT NOT NULL,
+    recurring_pre_tax_amount BIGINT NOT NULL,
+
+    subscription_period_interval TEXT NOT NULL,
+    subscription_period_count INTEGER,
+
+    next_billing_date TIMESTAMPTZ,
+    previous_billing_date TIMESTAMPTZ,
+    cancel_at_next_billing_date BOOLEAN NOT NULL DEFAULT FALSE,
+    cancelled_at               TIMESTAMPTZ,
+    
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    UNIQUE(provider, provider_subscription_id)
+);
+
+CREATE INDEX subscriptions_user_id_idx ON subscriptions (user_id);
+
+CREATE TABLE webhook_events (
+    id BIGSERIAL PRIMARY KEY,
+    provider TEXT NOT NULL,
+    provider_webhook_id TEXT NOT NULL,
+    event_type TEXT NOT NULL,
+    received_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    UNIQUE(provider, provider_webhook_id)
+);
+

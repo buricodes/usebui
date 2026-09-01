@@ -8,23 +8,23 @@ import (
 
 var ErrUnknownProvider = errors.New("unknown provider")
 
-type Service struct {
+type TTSService struct {
 	providers       map[string]Provider
 	defaultProvider string
 }
 
-func NewService(providers map[string]Provider, defaultProvider string) *Service {
-	return &Service{providers: providers, defaultProvider: defaultProvider}
+func NewService(providers map[string]Provider, defaultProvider string) *TTSService {
+	return &TTSService{providers: providers, defaultProvider: defaultProvider}
 }
 
-func (s *Service) resolve(provider string) string {
+func (s *TTSService) resolve(provider string) string {
 	if provider == "" {
 		return s.defaultProvider
 	}
 	return provider
 }
 
-func (s *Service) Synthesize(ctx context.Context, provider, text, voice string) ([]byte, string, error) {
+func (s *TTSService) Synthesize(ctx context.Context, provider, text, voice string) ([]byte, string, error) {
 	provider = s.resolve(provider)
 	p, ok := s.providers[provider]
 	if !ok {
@@ -33,7 +33,7 @@ func (s *Service) Synthesize(ctx context.Context, provider, text, voice string) 
 	return p.Synthesize(ctx, text, voice)
 }
 
-func (s *Service) Available(ctx context.Context, provider string) bool {
+func (s *TTSService) Available(ctx context.Context, provider string) bool {
 	p, ok := s.providers[s.resolve(provider)]
 	if !ok {
 		return false
@@ -41,7 +41,7 @@ func (s *Service) Available(ctx context.Context, provider string) bool {
 	return p.Available(ctx)
 }
 
-func (s *Service) Has(provider string) bool {
+func (s *TTSService) Has(provider string) bool {
 	_, ok := s.providers[s.resolve(provider)]
 	return ok
 }

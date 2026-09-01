@@ -2,6 +2,7 @@ package controller
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"os"
 
@@ -9,17 +10,19 @@ import (
 
 	"server-bui/global"
 	"server-bui/internal/models"
+	"server-bui/internal/service/payment_service"
 	"server-bui/internal/service/user"
 	"server-bui/pkg/response"
 	"server-bui/pkg/svix"
 )
 
 type WebhookController struct {
-	userService *user.Service
+	userService    *user.UserService
+	paymentService *payment_service.PaymentService
 }
 
-func NewWebhookController(userService *user.Service) *WebhookController {
-	return &WebhookController{userService: userService}
+func NewWebhookController(userService *user.UserService, paymentService *payment_service.PaymentService) *WebhookController {
+	return &WebhookController{userService: userService, paymentService: paymentService}
 }
 
 func (wc *WebhookController) ClerkWebhook(c *gin.Context) {
@@ -52,4 +55,33 @@ func (wc *WebhookController) ClerkWebhook(c *gin.Context) {
 	}
 
 	response.OK(c, nil)
+}
+
+func (wc *WebhookController) PaymentProviderWebhook(c *gin.Context) {
+	body, err := c.GetRawData()
+	if err != nil {
+		response.Fail(c, http.StatusBadRequest, "unable to read request body")
+		return
+	}
+
+	headers := payment_service.WebhookHeaders{
+		ID:        c.GetHeader("webhook-id"),
+		Signature: c.GetHeader("webhook-signature"),
+		Timestamp: c.GetHeader("webhook-timestamp"),
+	}
+
+	err = wc.paymentService.HandleWebhook(c.Request.Context(), body, headers)
+	switch {
+	case err == nil:
+		response.OK(c, nil)
+	case errors.Is(err, payment_service.ErrInvalidSignature):
+		global.Logger.Warn("payment webhook signature verification failed", "error", err)
+		response.Fail(c, http.StatusUnauthorized, "invalid signature")
+	case errors.Is(err, payment_service.ErrInvalidPayload), errors.Is(err, payment_service.ErrUnknownUser):
+		global.Logger.Warn("payment webhook rejected", "error", err)
+		response.Fail(c, http.StatusBadRequest, "invalid webhook payload")
+	default:
+		global.Logger.Error("payment webhook processing failed", "error", err)
+		response.Fail(c, http.StatusInternalServerError, "unable to process webhook")
+	}
 }

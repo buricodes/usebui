@@ -7,7 +7,12 @@ import (
 	"github.com/clerk/clerk-sdk-go/v2"
 
 	"server-bui/global"
+	"server-bui/internal/controller"
 	"server-bui/internal/initialize"
+	"server-bui/internal/middlewares"
+	"server-bui/internal/repo"
+	"server-bui/internal/routers"
+	"server-bui/internal/service"
 	"server-bui/pkg/utils"
 )
 
@@ -27,16 +32,19 @@ func main() {
 		global.Logger.Info("loaded .env file")
 	}
 
-	aiService := initialize.AIService()
-	ttsService := initialize.TTSService()
-	sttService := initialize.STTService()
-
 	pool := initialize.Database()
 	defer pool.Close()
-	userService := initialize.UserService(pool)
-	jobService := initialize.JobService(pool, aiService)
+	services := service.NewServiceContainer(
+		repo.New(pool),
+		initialize.AIProviders(),
+		initialize.TTSProviders(),
+		initialize.STTProviders(),
+		pool,
+	)
+	middlewares := middlewares.NewMiddlewareContainer(services)
+	controllers := controller.NewContainer(services)
 
-	router := initialize.Routers(aiService, ttsService, sttService, userService, jobService)
+	router := routers.RegisterRoutes(services, controllers, middlewares)
 
 	addr := fmt.Sprintf(":%d", global.Config.Server.Port)
 	global.Logger.Info("server-bui starting", "addr", addr)

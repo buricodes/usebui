@@ -7,12 +7,10 @@ import (
 	"server-bui/internal/service/stt"
 )
 
-func STTService() *stt.Service {
+func STTProviders() map[string]stt.Provider {
 	enabled := os.Getenv("USE_ELEVENLABS") == "true"
 
-	providers := map[string]stt.Provider{
+	return map[string]stt.Provider{
 		"elevenlabs": stt.NewElevenLabsSTTProvider(os.Getenv("ELEVENLABS_API_KEY"), enabled, global.Config.STT.ElevenLabs),
 	}
-
-	return stt.NewService(providers, "elevenlabs")
 }
