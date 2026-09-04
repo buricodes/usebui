@@ -3,7 +3,6 @@ import type { AgentJob } from '@/session/agentJob'
 
 import {
   BUI_ADD_AGENT_JOB_MESSAGE,
-  BUI_DELIVER_JOB_MESSAGE,
   BUI_FETCH_JOB_RESULT_MESSAGE,
   BUI_LOAD_AGENT_JOBS_MESSAGE,
   BUI_REMOVE_AGENT_JOB_MESSAGE,
@@ -51,12 +50,4 @@ export async function fetchJobResult(jobId: number): Promise<FetchJobResultRespo
     ])
     return { kind: 'error' }
   }
-}
-
-export function deliverJob(jobId: number): void {
-  chrome.runtime.sendMessage({ type: BUI_DELIVER_JOB_MESSAGE, jobId }).catch((error) => {
-    pushDebugLogs([
-      `[agentJobs] deliver failed: ${error instanceof Error ? error.message : String(error)}`,
-    ])
-  })
 }

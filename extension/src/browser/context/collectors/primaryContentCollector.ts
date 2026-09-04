@@ -2,16 +2,22 @@ import { collapseWhitespace, isVisible } from '@/browser/actions/elementFinder'
 
 import { capUniqueTexts, prioritizeByViewport } from '../collectorUtils'
 
-const MAX_PRIMARY_CONTENT_CHARS = 1500
+const MAX_PRIMARY_CONTENT_CHARS = 4000
 const MIN_BLOCK_TEXT_LENGTH = 40
+const MAX_TABLE_ROWS = 20
 
 const SEMANTIC_SELECTOR = 'main, article, [role="main"]'
 const CHROME_SELECTOR =
   'nav, header, footer, aside, [role="navigation"], [role="banner"], [role="contentinfo"]'
-const TEXT_BLOCK_SELECTOR = 'p, li, td, blockquote, div'
+const TEXT_BLOCK_SELECTOR = 'p, li, blockquote, div'
+const TABLE_SELECTOR = 'table'
 
 function isChrome(element: HTMLElement): boolean {
   return element.closest(CHROME_SELECTOR) !== null
+}
+
+function isInsideTable(element: HTMLElement): boolean {
+  return element.closest('table') !== null
 }
 
 function getText(element: HTMLElement): string {
@@ -26,6 +32,26 @@ function ownTextLength(element: HTMLElement): number {
   return length
 }
 
+function describeTable(table: HTMLTableElement): string {
+  const headers = Array.from(table.querySelectorAll<HTMLElement>('thead th, tr:first-child th')).map(
+    (cell) => collapseWhitespace(cell.textContent ?? ''),
+  )
+  const bodyRows = Array.from(table.querySelectorAll<HTMLTableRowElement>('tr')).filter(
+    (row) => row.querySelector('td') !== null,
+  )
+
+  const rowLines = bodyRows.slice(0, MAX_TABLE_ROWS).map((row) => {
+    const cells = Array.from(row.querySelectorAll<HTMLElement>('td')).map((cell) =>
+      collapseWhitespace(cell.textContent ?? ''),
+    )
+    return headers.length === cells.length
+      ? cells.map((cell, index) => `${headers[index]}: ${cell}`).join(', ')
+      : cells.join(', ')
+  })
+
+  return rowLines.join('; ')
+}
+
 function findSemanticRoot(root: ParentNode): HTMLElement | undefined {
   const candidates = Array.from(root.querySelectorAll<HTMLElement>(SEMANTIC_SELECTOR)).filter(
     (element) => isVisible(element) && !isChrome(element),
@@ -34,11 +60,21 @@ function findSemanticRoot(root: ParentNode): HTMLElement | undefined {
 }
 
 function findFallbackText(root: ParentNode): string {
-  const candidates = Array.from(root.querySelectorAll<HTMLElement>(TEXT_BLOCK_SELECTOR)).filter(
+  const textCandidates = Array.from(root.querySelectorAll<HTMLElement>(TEXT_BLOCK_SELECTOR)).filter(
     (element) =>
-      isVisible(element) && !isChrome(element) && ownTextLength(element) > MIN_BLOCK_TEXT_LENGTH,
+      isVisible(element) &&
+      !isChrome(element) &&
+      !isInsideTable(element) &&
+      ownTextLength(element) > MIN_BLOCK_TEXT_LENGTH,
   )
-  const texts = prioritizeByViewport(candidates).map(getText)
+  const tableCandidates = Array.from(root.querySelectorAll<HTMLTableElement>(TABLE_SELECTOR)).filter(
+    (table) => isVisible(table) && !isChrome(table),
+  )
+
+  const prioritized = prioritizeByViewport([...textCandidates, ...tableCandidates])
+  const texts = prioritized.map((element) =>
+    element instanceof HTMLTableElement ? describeTable(element) : getText(element),
+  )
   return capUniqueTexts(texts).join(' ')
 }
 

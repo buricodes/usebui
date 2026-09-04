@@ -55,7 +55,7 @@ export default defineManifest({
   host_permissions: ['http://localhost:8787/*', `${CLERK_SYNC_HOST}/*`, `${CLERK_FRONTEND_API}/*`],
   web_accessible_resources: [
     {
-      resources: ['dock.css', 'selection-lookup.gif', 'audio/*'],
+      resources: ['dock.css', 'selection-lookup.gif', 'audio/*', 'fonts/*'],
       matches: ['<all_urls>'],
     },
   ],
