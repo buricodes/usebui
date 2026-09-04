@@ -2,11 +2,13 @@ package controller
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
-	"math/rand"
+	mathrand "math/rand"
 	"net/http"
 	"strconv"
 	"time"
@@ -21,6 +23,7 @@ import (
 	"server-bui/internal/service/job"
 	"server-bui/internal/service/stt"
 	"server-bui/internal/service/tts"
+	"server-bui/internal/uicomponent"
 	"server-bui/pkg/jsonutil"
 	"server-bui/pkg/response"
 )
@@ -37,16 +40,17 @@ func NewTurnController(aiService *ai.AIService, ttsService *tts.TTSService, sttS
 }
 
 type turnCompletion struct {
-	Type    string             `json:"type"`
-	Target  string             `json:"target"`
-	Value   string             `json:"value"`
-	Query   string             `json:"query"`
-	Text    string             `json:"text"`
-	Plan    []string           `json:"plan"`
-	Steps   []models.TeachStep `json:"steps"`
-	Closing string             `json:"closing"`
-	Task    string             `json:"task"`
-	Summary string             `json:"summary"`
+	Type    string                      `json:"type"`
+	Target  string                      `json:"target"`
+	Value   string                      `json:"value"`
+	Query   string                      `json:"query"`
+	Text    string                      `json:"text"`
+	Plan    []string                    `json:"plan"`
+	Steps   []models.TeachStep          `json:"steps"`
+	Closing string                      `json:"closing"`
+	Task    string                      `json:"task"`
+	Blocks  []models.UIBlockInstruction `json:"blocks"`
+	Summary string                      `json:"summary"`
 }
 
 type turnRequest struct {
@@ -248,12 +252,14 @@ func (tc *TurnController) Turn(c *gin.Context) {
 	)
 
 	sentenceCh := make(chan string, 4)
+	blocksCh := make(chan []models.UIBlockInstruction, 1)
 	var content string
 	var completionErr error
 
 	tracker := newSentenceTracker(sentenceCh)
 	firstTokenLogged := false
 	firstTokenSignal := make(chan struct{})
+	blocksSent := false
 	onDelta := func(delta string) {
 		if !firstTokenLogged {
 			firstTokenLogged = true
@@ -261,6 +267,18 @@ func (tc *TurnController) Turn(c *gin.Context) {
 			close(firstTokenSignal)
 		}
 		tracker.onDelta(delta)
+
+		if !blocksSent {
+			if raw, ok := tracker.Blocks(); ok {
+				blocksSent = true
+				var blocks []models.UIBlockInstruction
+				if err := json.Unmarshal(raw, &blocks); err != nil {
+					global.Logger.Warn("model's blocks array failed to parse, dropping", "error", err.Error(), "rawPreview", previewString(string(raw), 500))
+				} else {
+					blocksCh <- blocks
+				}
+			}
+		}
 	}
 
 	go func() {
@@ -270,7 +288,12 @@ func (tc *TurnController) Turn(c *gin.Context) {
 	}()
 
 	sentenceIndex := 0
+	realSentenceCount := 0
 	realSentenceSpoken := false
+	blocksLiveHandled := false
+	blocksEmittedCount := 0
+	blocksExpected := 0
+	var pendingReveals []pendingBlockReveal
 	fillerDelay := time.Duration(global.Config.Turn.FillerDelaySeconds) * time.Second
 	firstTokenWait := firstTokenSignal
 	var fillerTimerC <-chan time.Time
@@ -288,6 +311,19 @@ collectingSentences:
 			realSentenceSpoken = true
 			tc.speakSentence(c, ctx, req.ttsProvider, sentenceIndex, sentence, start)
 			sentenceIndex++
+			realSentenceCount++
+
+			for i := range pendingReveals {
+				if !pendingReveals[i].revealed && realSentenceCount-1 == pendingReveals[i].afterSentence {
+					tc.emit(c, "ui.reveal", models.UIRevealEvent{ID: pendingReveals[i].id})
+					pendingReveals[i].revealed = true
+				}
+			}
+
+		case blocks := <-blocksCh:
+			blocksLiveHandled = true
+			blocksExpected = len(blocks)
+			blocksEmittedCount, pendingReveals = tc.emitBlocks(c, blocks)
 
 		case <-firstTokenWait:
 			firstTokenWait = nil
@@ -377,7 +413,25 @@ collectingSentences:
 		sentenceIndex = 1
 	}
 
-	global.Logger.Info("turn done", "elapsedMs", time.Since(start).Milliseconds(), "totalSentences", sentenceIndex)
+	if !blocksLiveHandled {
+		blocksExpected = len(parsed.Blocks)
+		var reveals []pendingBlockReveal
+		blocksEmittedCount, reveals = tc.emitBlocks(c, parsed.Blocks)
+		for _, r := range reveals {
+			tc.emit(c, "ui.reveal", models.UIRevealEvent{ID: r.id})
+		}
+	} else {
+		for _, p := range pendingReveals {
+			if !p.revealed {
+				tc.emit(c, "ui.reveal", models.UIRevealEvent{ID: p.id})
+			}
+		}
+	}
+	if blocksEmittedCount < blocksExpected {
+		parsed.Summary = appendUIDropNotice(parsed.Summary)
+	}
+
+	global.Logger.Info("turn done", "elapsedMs", time.Since(start).Milliseconds(), "totalSentences", sentenceIndex, "blocksExpected", blocksExpected, "blocksEmitted", blocksEmittedCount)
 	tc.emit(c, "done", models.DoneEvent{TotalSentences: sentenceIndex, Summary: parsed.Summary, PendingJob: pendingJobStatus})
 }
 
@@ -390,7 +444,7 @@ var fillerLines = []string{
 }
 
 func pickFiller() string {
-	return fillerLines[rand.Intn(len(fillerLines))]
+	return fillerLines[mathrand.Intn(len(fillerLines))]
 }
 
 func backgroundTaskAssignedLine(agentName string) string {
@@ -399,7 +453,7 @@ func backgroundTaskAssignedLine(agentName string) string {
 		"Sending this over to " + agentName + " now, back in a bit with the result.",
 		agentName + " just picked this up, I'll follow up once it's done.",
 	}
-	return lines[rand.Intn(len(lines))]
+	return lines[mathrand.Intn(len(lines))]
 }
 
 const allAgentsBusyLine = "Ah, all my helpers are tied up right now, give it a minute and try again?"
@@ -468,6 +522,78 @@ func (tc *TurnController) speakSentence(c *gin.Context, ctx context.Context, tts
 		Mime:          mime,
 		B64:           base64.StdEncoding.EncodeToString(audioOut),
 	})
+}
+
+type pendingBlockReveal struct {
+	id            string
+	afterSentence int
+	revealed      bool
+}
+
+func (tc *TurnController) emitBlocks(c *gin.Context, blocks []models.UIBlockInstruction) (emitted int, reveals []pendingBlockReveal) {
+	for _, b := range blocks {
+		id := newBlockID()
+		if tc.emitUIBlock(c, id, b) {
+			emitted++
+			reveals = append(reveals, pendingBlockReveal{id: id, afterSentence: b.AfterSentence})
+		}
+	}
+	return emitted, reveals
+}
+
+func (tc *TurnController) emitUIBlock(c *gin.Context, id string, b models.UIBlockInstruction) bool {
+	switch b.Kind {
+	case "component":
+		spec, ok := uicomponent.Lookup(b.Component)
+		if !ok {
+			global.Logger.Warn("model named an unregistered ui block component, dropping", "blockId", id, "component", b.Component)
+			return false
+		}
+		if b.Caption == "" {
+			global.Logger.Warn("component ui block missing caption, dropping", "blockId", id, "component", b.Component)
+			return false
+		}
+
+		normalized, err := spec.Validate(b.Data)
+		if err != nil {
+			global.Logger.Warn("model's ui block data failed validation, dropping", "blockId", id, "component", b.Component, "error", err.Error(), "dataPreview", previewString(string(b.Data), 500))
+			return false
+		}
+
+		global.Logger.Info("ui block validated and emitted", "blockId", id, "kind", "component", "component", b.Component)
+		tc.emit(c, "ui.block", models.UIBlockEvent{ID: id, Kind: "component", Component: b.Component, Data: normalized, Caption: b.Caption})
+		return true
+
+	case "text":
+		if b.Text == "" {
+			global.Logger.Warn("text ui block has empty text, dropping", "blockId", id)
+			return false
+		}
+
+		global.Logger.Info("ui block validated and emitted", "blockId", id, "kind", "text")
+		tc.emit(c, "ui.block", models.UIBlockEvent{ID: id, Kind: "text", Text: b.Text})
+		return true
+
+	default:
+		global.Logger.Warn("model produced an unrecognized ui block kind, dropping", "blockId", id, "kind", b.Kind)
+		return false
+	}
+}
+
+func appendUIDropNotice(summary string) string {
+	notice := "At least one visual intended for this turn failed validation and was not actually shown to the user."
+	if summary == "" {
+		return notice
+	}
+	return summary + " " + notice
+}
+
+func newBlockID() string {
+	buf := make([]byte, 8)
+	if _, err := rand.Read(buf); err != nil {
+		return strconv.FormatInt(time.Now().UnixNano(), 36)
+	}
+	return hex.EncodeToString(buf)
 }
 
 func (tc *TurnController) emit(c *gin.Context, event string, payload any) {

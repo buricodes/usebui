@@ -6,5 +6,5 @@ import (
 )
 
 func LoadLogger() {
-	global.Logger = logger.New()
+	global.Logger = logger.New(global.Config.Logging.Dir)
 }

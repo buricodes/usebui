@@ -1,5 +1,7 @@
 package models
 
+import "encoding/json"
+
 type TranscriptEvent struct {
 	Text string `json:"text"`
 }
@@ -38,6 +40,28 @@ type ActionEvent struct {
 type ErrorEvent struct {
 	Stage   string `json:"stage"`
 	Message string `json:"message"`
+}
+
+type UIBlockInstruction struct {
+	Kind          string          `json:"kind"`
+	Component     string          `json:"component,omitempty"`
+	Data          json.RawMessage `json:"data,omitempty"`
+	Caption       string          `json:"caption,omitempty"`
+	Text          string          `json:"text,omitempty"`
+	AfterSentence int             `json:"afterSentence"`
+}
+
+type UIBlockEvent struct {
+	ID        string          `json:"id"`
+	Kind      string          `json:"kind"`
+	Component string          `json:"component,omitempty"`
+	Data      json.RawMessage `json:"data,omitempty"`
+	Caption   string          `json:"caption,omitempty"`
+	Text      string          `json:"text,omitempty"`
+}
+
+type UIRevealEvent struct {
+	ID string `json:"id"`
 }
 
 type PendingJobStatus struct {

@@ -8,5 +8,5 @@ import (
 )
 
 func registerTurnRoutes(router *gin.RouterGroup, controllers *controller.Container, middlewares *middlewares.Container) {
-	router.GET("/turn", middlewares.ClerkAuth, controllers.Turn)
+	router.POST("/turn", middlewares.ClerkAuth, controllers.Turn)
 }
