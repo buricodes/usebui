@@ -11,13 +11,6 @@ export type AgentJob = {
 
 export type PendingJobStatus = 'pending' | 'running' | 'succeeded' | 'failed' | 'cancelled'
 
-export type CompletedAgentJob = {
-  agentName: AgentName
-  jobId: number
-  summary?: string
-  error?: string
-}
-
 const AGENT_JOB_MAX_AGE_MS = 30 * 60 * 1000
 
 export function isAgentJobExpired(job: AgentJob): boolean {

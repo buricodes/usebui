@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 
 import { useBuiConversation } from '@/hooks/useBuiConversation'
 import { useCursorTarget } from '@/hooks/useCursorTarget'
@@ -11,12 +11,15 @@ import { useMousePosition } from '@/hooks/useMousePosition'
 import type { VoiceState } from '@/services/voice'
 import type { TeachStatus } from '@/hooks/useTeachMode'
 
-import { AgentDock } from './AgentDock'
 import { ClickRipple } from './ClickRipple'
 import { Cursor } from './Cursor'
 import type { CursorMode } from './Cursor'
 import { CursorTrail } from './CursorTrail'
 import { Highlight } from './Highlight'
+
+const TamboRevealPanel = lazy(() =>
+  import('@/ai/tambo/TamboRevealPanel').then((module) => ({ default: module.TamboRevealPanel })),
+)
 
 export function App() {
   const [isThinking, setIsThinking] = useState(true)
@@ -47,7 +50,7 @@ export function App() {
   const trailPoints = useCursorTrail(x, y, isMouseVisible && isGestureActive)
   useGestureCapture(x, y, isGestureActive, setGestureCandidates)
 
-  const { activeJobs, completedJobs, deliverCompletedJob, isUnauthenticated } = useBuiConversation({
+  const { isUnauthenticated, workspaceBlocks, isWorkspaceOpen, dismissWorkspace } = useBuiConversation({
     onPointToElement: pointToElement,
     onScrollToElement: scrollToElement,
     onClickElement: clickElement,
@@ -89,11 +92,11 @@ export function App() {
       {highlightRect && <Highlight rect={highlightRect} color={cursorColor} />}
       {ripple && <ClickRipple x={ripple.x} y={ripple.y} color={cursorColor} />}
       <CursorTrail points={trailPoints} color={cursorColor} />
-      <AgentDock
-        activeJobs={activeJobs}
-        completedJobs={completedJobs}
-        onDeliverJob={deliverCompletedJob}
-      />
+      {isWorkspaceOpen && (
+        <Suspense fallback={null}>
+          <TamboRevealPanel blocks={workspaceBlocks} onDismiss={dismissWorkspace} />
+        </Suspense>
+      )}
     </>
   )
 }

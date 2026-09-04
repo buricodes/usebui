@@ -2,7 +2,9 @@ import { createRoot } from 'react-dom/client'
 
 import { DOCK_HOST_ID } from '@/const/dom'
 import { getBrowserContext } from '@/browser/context'
+import { buildBuiFontFaceCss } from '@/lib/buiFonts'
 import { watchAudioContextLifecycle } from '@/services/tts'
+import tailwindCss from '@/styles/globals.css?inline'
 
 import { App } from './App'
 
@@ -19,6 +21,14 @@ function mount() {
   link.rel = 'stylesheet'
   link.href = chrome.runtime.getURL('dock.css')
   shadow.appendChild(link)
+
+  const tailwindStyle = document.createElement('style')
+  tailwindStyle.textContent = tailwindCss
+  shadow.appendChild(tailwindStyle)
+
+  const fontStyle = document.createElement('style')
+  fontStyle.textContent = buildBuiFontFaceCss()
+  shadow.appendChild(fontStyle)
 
   const mountPoint = document.createElement('div')
   shadow.appendChild(mountPoint)

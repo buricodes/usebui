@@ -36,14 +36,12 @@ import { BUI_TURN_EVENT_MESSAGE, BUI_TURN_MESSAGE, runTurn } from '@/services/tu
 import type { TurnMessageRequest } from '@/services/turn'
 import {
   BUI_ADD_AGENT_JOB_MESSAGE,
-  BUI_DELIVER_JOB_MESSAGE,
   BUI_FETCH_JOB_RESULT_MESSAGE,
   BUI_LOAD_AGENT_JOBS_MESSAGE,
   BUI_REMOVE_AGENT_JOB_MESSAGE,
 } from '@/services/agentJobs/protocol'
 import type {
   AddAgentJobRequest,
-  DeliverJobRequest,
   FetchJobResultRequest,
   FetchJobResultResponse,
   LoadAgentJobsRequest,
@@ -167,27 +165,6 @@ chrome.runtime.onMessage.addListener((message: FetchJobResultRequest, _sender, s
     }
   })()
   return true
-})
-
-chrome.runtime.onMessage.addListener((message: DeliverJobRequest) => {
-  if (message?.type !== BUI_DELIVER_JOB_MESSAGE) return undefined
-  ;(async () => {
-    try {
-      const headers = await getAuthHeaders()
-      const response = await fetch(`${BUI_BACKEND_URL}/api/v1/jobs/${message.jobId}/deliver`, {
-        method: 'POST',
-        headers,
-      })
-      if (!response.ok) {
-        pushDebugLogs([`[agentJobs] deliver failed: HTTP ${response.status}`])
-      }
-    } catch (error) {
-      pushDebugLogs([
-        `[agentJobs] deliver failed: ${error instanceof Error ? error.message : String(error)}`,
-      ])
-    }
-  })()
-  return undefined
 })
 
 let activeTurnController: AbortController | null = null
