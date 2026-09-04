@@ -42,9 +42,9 @@ type PageInfo struct {
 }
 
 type ViewportInfo struct {
-	ScrollY int `json:"scrollY"`
-	Width   int `json:"width"`
-	Height  int `json:"height"`
+	ScrollY float64 `json:"scrollY"`
+	Width   float64 `json:"width"`
+	Height  float64 `json:"height"`
 }
 
 type BrowserContext struct {

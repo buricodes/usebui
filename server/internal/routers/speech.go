@@ -8,7 +8,7 @@ import (
 )
 
 func registerSpeechRoutes(router *gin.RouterGroup, controllers *controller.Container, middlewares *middlewares.Container) {
-	router.GET("/speech", controllers.Synthesize)
-	router.POST("/speech/unauthenticated-notice", middlewares.ClerkAuth, controllers.UnauthenticatedNotice)
-	router.GET("/transcribe", controllers.Transcribe)
+	router.POST("/speech", controllers.Synthesize)
+	router.GET("/speech/unauthenticated-notice", controllers.UnauthenticatedNotice)
+	router.POST("/transcribe", controllers.Transcribe)
 }

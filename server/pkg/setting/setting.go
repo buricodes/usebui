@@ -35,6 +35,10 @@ type TurnSettings struct {
 	FillerDelaySeconds int `yaml:"fillerDelaySeconds"`
 }
 
+type LoggingSettings struct {
+	Dir string `yaml:"dir"`
+}
+
 type Config struct {
 	Server     ServerSettings     `yaml:"server"`
 	Claude     ClaudeSettings     `yaml:"claude"`
@@ -42,4 +46,5 @@ type Config struct {
 	STT        STTSettings        `yaml:"stt"`
 	DB         DBSettings         `yaml:"db"`
 	Turn       TurnSettings       `yaml:"turn"`
+	Logging    LoggingSettings    `yaml:"logging"`
 }

@@ -28,8 +28,8 @@ func NewServiceContainer(q *repo.Queries, aiProviders map[string]ai.Provider, tt
 	return &Container{
 		AIService:      aiSvc,
 		JobService:     job.NewJobService(q, aiSvc),
-		SttService:     stt.NewService(sttProviders, "elevanlabs"),
-		TTSService:     tts.NewService(ttsProviders, "elevanlabs"),
+		SttService:     stt.NewService(sttProviders, "elevenlabs"),
+		TTSService:     tts.NewService(ttsProviders, "elevenlabs"),
 		UserService:    user.NewUserService(q),
 		PaymentService: payment_service.NewPaymentService(q, dodoAdapter, pool),
 	}
