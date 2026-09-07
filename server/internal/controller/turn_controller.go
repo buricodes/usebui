@@ -2,15 +2,10 @@ package controller
 
 import (
 	"context"
-	"crypto/rand"
 	"encoding/base64"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"io"
-	mathrand "math/rand"
 	"net/http"
-	"strconv"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -23,20 +18,25 @@ import (
 	"server-bui/internal/service/job"
 	"server-bui/internal/service/stt"
 	"server-bui/internal/service/tts"
-	"server-bui/internal/uicomponent"
 	"server-bui/pkg/jsonutil"
 	"server-bui/pkg/response"
 )
 
+type ackResult struct {
+	text    string
+	haikuMs int64
+}
+
 type TurnController struct {
 	aiService  *ai.AIService
+	ackService *ai.AcknowledgmentService
 	ttsService *tts.TTSService
 	sttService *stt.STTService
 	jobService *job.JobService
 }
 
-func NewTurnController(aiService *ai.AIService, ttsService *tts.TTSService, sttService *stt.STTService, jobService *job.JobService) *TurnController {
-	return &TurnController{aiService: aiService, ttsService: ttsService, sttService: sttService, jobService: jobService}
+func NewTurnController(aiService *ai.AIService, ackService *ai.AcknowledgmentService, ttsService *tts.TTSService, sttService *stt.STTService, jobService *job.JobService) *TurnController {
+	return &TurnController{aiService: aiService, ackService: ackService, ttsService: ttsService, sttService: sttService, jobService: jobService}
 }
 
 type turnCompletion struct {
@@ -51,130 +51,6 @@ type turnCompletion struct {
 	Task    string                      `json:"task"`
 	Blocks  []models.UIBlockInstruction `json:"blocks"`
 	Summary string                      `json:"summary"`
-}
-
-type turnRequest struct {
-	audio             []byte
-	audioContentType  string
-	aiProvider        string
-	ttsProvider       string
-	sttProvider       string
-	contextRaw        string
-	browserCtx        models.BrowserContext
-	historySummary    string
-	recentTurns       []models.ConversationTurn
-	teachContext      *models.TeachContext
-	lastInteraction   *models.LastInteraction
-	plan              []string
-	gestureCandidates []models.GestureCandidate
-	pendingReply      *models.PendingReply
-	pendingJobID      int64
-	proactive         bool
-}
-
-func bindOptionalJSONForm(c *gin.Context, field string, dest any) (present bool, err error) {
-	raw := c.PostForm(field)
-	if raw == "" {
-		return false, nil
-	}
-	return true, json.Unmarshal([]byte(raw), dest)
-}
-
-func parseTurnRequest(c *gin.Context) (req turnRequest, ok bool) {
-	req.proactive = c.PostForm("proactive") == "true"
-
-	if !req.proactive {
-		fileHeader, err := c.FormFile("audio")
-		if err != nil {
-			response.Fail(c, http.StatusBadRequest, "missing audio file")
-			return req, false
-		}
-		file, err := fileHeader.Open()
-		if err != nil {
-			response.Fail(c, http.StatusBadRequest, "could not open audio file")
-			return req, false
-		}
-		defer file.Close()
-
-		audio, err := io.ReadAll(file)
-		if err != nil {
-			response.Fail(c, http.StatusBadRequest, "could not read audio file")
-			return req, false
-		}
-		req.audio = audio
-		req.audioContentType = fileHeader.Header.Get("Content-Type")
-	}
-
-	req.aiProvider = c.PostForm("aiProvider")
-	if req.aiProvider == "" {
-		req.aiProvider = "claude-cli"
-	}
-
-	req.contextRaw = c.PostForm("context")
-	if err := json.Unmarshal([]byte(req.contextRaw), &req.browserCtx); err != nil {
-		global.Logger.Warn("context parse failed",
-			"contextBytes", len(req.contextRaw),
-			"contextPreview", previewString(req.contextRaw, 200),
-			"error", err.Error(),
-		)
-		response.Fail(c, http.StatusBadRequest, "context is required and must be valid BrowserContext JSON")
-		return req, false
-	}
-
-	req.historySummary = c.PostForm("historySummary")
-
-	if _, err := bindOptionalJSONForm(c, "recentTurns", &req.recentTurns); err != nil {
-		response.Fail(c, http.StatusBadRequest, "recentTurns must be a valid JSON array of {user, bui} turns")
-		return req, false
-	}
-
-	var tctx models.TeachContext
-	if present, err := bindOptionalJSONForm(c, "teachContext", &tctx); err != nil {
-		response.Fail(c, http.StatusBadRequest, "teachContext must be valid JSON")
-		return req, false
-	} else if present {
-		req.teachContext = &tctx
-	}
-
-	var li models.LastInteraction
-	if present, err := bindOptionalJSONForm(c, "lastInteraction", &li); err != nil {
-		response.Fail(c, http.StatusBadRequest, "lastInteraction must be valid JSON")
-		return req, false
-	} else if present {
-		req.lastInteraction = &li
-	}
-
-	if _, err := bindOptionalJSONForm(c, "plan", &req.plan); err != nil {
-		response.Fail(c, http.StatusBadRequest, "plan must be a valid JSON array of strings")
-		return req, false
-	}
-
-	if _, err := bindOptionalJSONForm(c, "gestureCandidates", &req.gestureCandidates); err != nil {
-		response.Fail(c, http.StatusBadRequest, "gestureCandidates must be a valid JSON array of candidate objects")
-		return req, false
-	}
-
-	var pr models.PendingReply
-	if present, err := bindOptionalJSONForm(c, "pendingReply", &pr); err != nil {
-		response.Fail(c, http.StatusBadRequest, "pendingReply must be valid JSON")
-		return req, false
-	} else if present {
-		req.pendingReply = &pr
-	}
-
-	if raw := c.PostForm("pendingJobId"); raw != "" {
-		id, err := strconv.ParseInt(raw, 10, 64)
-		if err != nil {
-			response.Fail(c, http.StatusBadRequest, "pendingJobId must be a valid integer")
-			return req, false
-		}
-		req.pendingJobID = id
-	}
-
-	req.ttsProvider = c.PostForm("ttsProvider")
-	req.sttProvider = c.PostForm("sttProvider")
-
-	return req, true
 }
 
 func (tc *TurnController) Turn(c *gin.Context) {
@@ -212,6 +88,21 @@ func (tc *TurnController) Turn(c *gin.Context) {
 		tc.emit(c, "transcript.final", models.TranscriptEvent{Text: transcript})
 	}
 
+	ackCh := make(chan ackResult, 1)
+	if transcript != "" && tc.ackService != nil && tc.ackService.Available() {
+		go func() {
+			text, haikuMs, err := tc.ackService.Generate(ctx, transcript)
+			if err != nil {
+				global.Logger.Warn("dynamic acknowledgment failed", "error", err.Error())
+				return
+			}
+			select {
+			case ackCh <- ackResult{text: text, haikuMs: haikuMs}:
+			default:
+			}
+		}()
+	}
+
 	var pendingJob *models.PendingJob
 	var pendingJobStatus *models.PendingJobStatus
 	if req.pendingJobID != 0 {
@@ -237,19 +128,28 @@ func (tc *TurnController) Turn(c *gin.Context) {
 	}
 	agentsBusy := !tc.jobService.AnyAgentFree()
 
-	composedMessage := prompt.ComposeActionPrompt(transcript, req.browserCtx, req.historySummary, req.recentTurns, req.teachContext, req.lastInteraction, req.plan, req.gestureCandidates, req.pendingReply, pendingJob, agentsBusy)
+	composedMessage, contextPrefixLen := prompt.ComposeActionPrompt(transcript, req.browserCtx, req.historySummary, req.recentTurns, req.teachContext, req.lastInteraction, req.plan, req.gestureCandidates, req.pendingReply, pendingJob, agentsBusy)
+	contextBytes := len(req.contextRaw)
 	global.Logger.Info("composed turn prompt",
 		"elapsedMs", time.Since(start).Milliseconds(),
 		"promptVersion", prompt.ActionPromptVersion,
 		"aiProvider", req.aiProvider,
-		"contextBytes", len(req.contextRaw),
+		"contextBytes", contextBytes,
 		"promptBytes", len(composedMessage),
+		"contextPrefixLen", contextPrefixLen,
 		"gestureCandidateCount", len(req.gestureCandidates),
 		"historySummaryBytes", len(req.historySummary),
 		"recentTurnCount", len(req.recentTurns),
 		"hasPendingReply", req.pendingReply != nil,
 		"proactive", req.proactive,
 	)
+	if contextBytes > global.Config.Turn.LargeContextWarnBytes {
+		global.Logger.Warn("context payload larger than expected",
+			"contextBytes", contextBytes,
+			"url", req.browserCtx.URL,
+			"title", req.browserCtx.Title,
+		)
+	}
 
 	sentenceCh := make(chan string, 4)
 	blocksCh := make(chan []models.UIBlockInstruction, 1)
@@ -283,7 +183,7 @@ func (tc *TurnController) Turn(c *gin.Context) {
 
 	go func() {
 		defer close(sentenceCh)
-		content, completionErr = tc.aiService.Complete(ctx, req.aiProvider, prompt.ActionSystemInstruction, composedMessage, prompt.ActionResponseSchema, onDelta)
+		content, completionErr = tc.aiService.Complete(ctx, req.aiProvider, prompt.ActionSystemInstruction, composedMessage, contextPrefixLen, prompt.ActionResponseSchema, onDelta)
 		tracker.flush()
 	}()
 
@@ -325,6 +225,14 @@ collectingSentences:
 			blocksExpected = len(blocks)
 			blocksEmittedCount, pendingReveals = tc.emitBlocks(c, blocks)
 
+		case ack := <-ackCh:
+			if sentenceIndex == 0 && ack.text != "" {
+				global.Logger.Info("speaking dynamic acknowledgment", "elapsedMs", time.Since(start).Milliseconds())
+				ttsMs := tc.speakAcknowledgment(c, ctx, req.ttsProvider, ack.text, start)
+				global.Logger.Info("dynamic acknowledgment timing", "haikuMs", ack.haikuMs, "ttsMs", ttsMs, "totalMs", ack.haikuMs+ttsMs)
+				sentenceIndex++
+			}
+
 		case <-firstTokenWait:
 			firstTokenWait = nil
 			fillerTimerC = time.After(fillerDelay)
@@ -347,10 +255,19 @@ collectingSentences:
 	)
 
 	if completionErr != nil {
-		global.Logger.Error("turn failed at llm stage", "elapsedMs", time.Since(start).Milliseconds(), "error", completionErr.Error())
+		busy := errors.Is(completionErr, ai.ErrProviderBusy)
+		if busy {
+			global.Logger.Warn("provider at capacity", "elapsedMs", time.Since(start).Milliseconds(), "aiProvider", req.aiProvider)
+		} else {
+			global.Logger.Error("turn failed at llm stage", "elapsedMs", time.Since(start).Milliseconds(), "error", completionErr.Error())
+		}
 		tc.emit(c, "error", models.ErrorEvent{Stage: "llm", Message: completionErr.Error()})
 		if !realSentenceSpoken {
-			tc.speakSentence(c, ctx, req.ttsProvider, sentenceIndex, modelFailureLine, start)
+			line := modelFailureLine
+			if busy {
+				line = providerBusyLine
+			}
+			tc.speakSentence(c, ctx, req.ttsProvider, sentenceIndex, line, start)
 			sentenceIndex++
 		}
 		tc.emit(c, "done", models.DoneEvent{TotalSentences: sentenceIndex, PendingJob: pendingJobStatus})
@@ -435,84 +352,27 @@ collectingSentences:
 	tc.emit(c, "done", models.DoneEvent{TotalSentences: sentenceIndex, Summary: parsed.Summary, PendingJob: pendingJobStatus})
 }
 
-var fillerLines = []string{
-	"One sec, working on it.",
-	"On it!",
-	"Give me just a moment.",
-	"Okay, let's see...",
-	"Working on that now.",
-}
-
-func pickFiller() string {
-	return fillerLines[mathrand.Intn(len(fillerLines))]
-}
-
-func backgroundTaskAssignedLine(agentName string) string {
-	lines := []string{
-		agentName + "'s on it, I'll let you know when it's ready.",
-		"Sending this over to " + agentName + " now, back in a bit with the result.",
-		agentName + " just picked this up, I'll follow up once it's done.",
-	}
-	return lines[mathrand.Intn(len(lines))]
-}
-
-const allAgentsBusyLine = "Ah, all my helpers are tied up right now, give it a minute and try again?"
-
-const modelFailureLine = "Ugh, my brain just blanked on that one, mind asking again?"
-const jobSubmissionFailureLine = "Ah, I couldn't get that started, mind trying again in a bit?"
-
-func (tc *TurnController) handleBackgroundTask(c *gin.Context, ctx context.Context, req turnRequest, userID int64, parsed turnCompletion, sentenceIndex int, start time.Time, pendingJobStatus *models.PendingJobStatus) {
-	if parsed.Task != "download_markdown" {
-		global.Logger.Warn("unsupported background task requested", "task", parsed.Task)
-		tc.emit(c, "error", models.ErrorEvent{Stage: "job", Message: "unsupported background task"})
-		tc.speakSentence(c, ctx, req.ttsProvider, sentenceIndex, modelFailureLine, start)
-		sentenceIndex++
-		tc.emit(c, "done", models.DoneEvent{TotalSentences: sentenceIndex, Summary: parsed.Summary, PendingJob: pendingJobStatus})
-		return
-	}
-
-	j, err := tc.jobService.SubmitDownloadMarkdown(ctx, userID, req.browserCtx.URL, req.browserCtx.Title, req.browserCtx.PrimaryContent, "")
-	if errors.Is(err, job.ErrAllAgentsBusy) {
-		global.Logger.Warn("model chose background_task while all agents busy", "elapsedMs", time.Since(start).Milliseconds())
-		tc.speakSentence(c, ctx, req.ttsProvider, sentenceIndex, allAgentsBusyLine, start)
-		sentenceIndex++
-		tc.emit(c, "done", models.DoneEvent{TotalSentences: sentenceIndex, Summary: parsed.Summary, PendingJob: pendingJobStatus})
-		return
-	}
-	if err != nil {
-		global.Logger.Error("failed to submit background task", "error", err.Error())
-		tc.emit(c, "error", models.ErrorEvent{Stage: "job", Message: err.Error()})
-		tc.speakSentence(c, ctx, req.ttsProvider, sentenceIndex, jobSubmissionFailureLine, start)
-		sentenceIndex++
-		tc.emit(c, "done", models.DoneEvent{TotalSentences: sentenceIndex, PendingJob: pendingJobStatus})
-		return
-	}
-
-	tc.speakSentence(c, ctx, req.ttsProvider, sentenceIndex, backgroundTaskAssignedLine(j.AgentName), start)
-	sentenceIndex++
-
-	global.Logger.Info("turn done (background_task)", "elapsedMs", time.Since(start).Milliseconds(), "agentName", j.AgentName, "jobId", j.ID)
-	tc.emit(c, "action", models.ActionEvent{
-		Type:      "background_task",
-		AgentName: j.AgentName,
-		JobID:     j.ID,
-		TaskType:  j.Type,
-	})
-	tc.emit(c, "done", models.DoneEvent{TotalSentences: sentenceIndex, Summary: parsed.Summary, PendingJob: pendingJobStatus})
-}
-
-func (tc *TurnController) speakSentence(c *gin.Context, ctx context.Context, ttsProvider string, index int, text string, turnStart time.Time) {
+func (tc *TurnController) synthesizeAudio(ctx context.Context, ttsProvider, text string) (mime, b64 string, ttsMs int64, err error) {
 	ttsStart := time.Now()
 	audioOut, mime, err := tc.ttsService.Synthesize(ctx, ttsProvider, text, "")
+	ttsMs = time.Since(ttsStart).Milliseconds()
+	if err != nil {
+		return "", "", ttsMs, err
+	}
+	return mime, base64.StdEncoding.EncodeToString(audioOut), ttsMs, nil
+}
+
+func (tc *TurnController) speakSentence(c *gin.Context, ctx context.Context, ttsProvider string, index int, text string, turnStart time.Time) int64 {
+	mime, b64, ttsMs, err := tc.synthesizeAudio(ctx, ttsProvider, text)
 	if index == 0 {
 		global.Logger.Info("first tts done",
-			"ttsMs", time.Since(ttsStart).Milliseconds(),
+			"ttsMs", ttsMs,
 			"elapsedMs", time.Since(turnStart).Milliseconds(),
 		)
 	}
 	if err != nil {
 		tc.emit(c, "error", models.ErrorEvent{Stage: "tts", Message: err.Error()})
-		return
+		return ttsMs
 	}
 
 	tc.emit(c, "reply.sentence", models.ReplySentenceEvent{Index: index, Text: text})
@@ -520,80 +380,24 @@ func (tc *TurnController) speakSentence(c *gin.Context, ctx context.Context, tts
 		SentenceIndex: index,
 		Seq:           0,
 		Mime:          mime,
-		B64:           base64.StdEncoding.EncodeToString(audioOut),
+		B64:           b64,
 	})
+	return ttsMs
 }
 
-type pendingBlockReveal struct {
-	id            string
-	afterSentence int
-	revealed      bool
-}
-
-func (tc *TurnController) emitBlocks(c *gin.Context, blocks []models.UIBlockInstruction) (emitted int, reveals []pendingBlockReveal) {
-	for _, b := range blocks {
-		id := newBlockID()
-		if tc.emitUIBlock(c, id, b) {
-			emitted++
-			reveals = append(reveals, pendingBlockReveal{id: id, afterSentence: b.AfterSentence})
-		}
+func (tc *TurnController) speakAcknowledgment(c *gin.Context, ctx context.Context, ttsProvider string, text string, turnStart time.Time) int64 {
+	mime, b64, ttsMs, err := tc.synthesizeAudio(ctx, ttsProvider, text)
+	global.Logger.Info("first tts done",
+		"ttsMs", ttsMs,
+		"elapsedMs", time.Since(turnStart).Milliseconds(),
+	)
+	if err != nil {
+		tc.emit(c, "error", models.ErrorEvent{Stage: "tts", Message: err.Error()})
+		return ttsMs
 	}
-	return emitted, reveals
-}
 
-func (tc *TurnController) emitUIBlock(c *gin.Context, id string, b models.UIBlockInstruction) bool {
-	switch b.Kind {
-	case "component":
-		spec, ok := uicomponent.Lookup(b.Component)
-		if !ok {
-			global.Logger.Warn("model named an unregistered ui block component, dropping", "blockId", id, "component", b.Component)
-			return false
-		}
-		if b.Caption == "" {
-			global.Logger.Warn("component ui block missing caption, dropping", "blockId", id, "component", b.Component)
-			return false
-		}
-
-		normalized, err := spec.Validate(b.Data)
-		if err != nil {
-			global.Logger.Warn("model's ui block data failed validation, dropping", "blockId", id, "component", b.Component, "error", err.Error(), "dataPreview", previewString(string(b.Data), 500))
-			return false
-		}
-
-		global.Logger.Info("ui block validated and emitted", "blockId", id, "kind", "component", "component", b.Component)
-		tc.emit(c, "ui.block", models.UIBlockEvent{ID: id, Kind: "component", Component: b.Component, Data: normalized, Caption: b.Caption})
-		return true
-
-	case "text":
-		if b.Text == "" {
-			global.Logger.Warn("text ui block has empty text, dropping", "blockId", id)
-			return false
-		}
-
-		global.Logger.Info("ui block validated and emitted", "blockId", id, "kind", "text")
-		tc.emit(c, "ui.block", models.UIBlockEvent{ID: id, Kind: "text", Text: b.Text})
-		return true
-
-	default:
-		global.Logger.Warn("model produced an unrecognized ui block kind, dropping", "blockId", id, "kind", b.Kind)
-		return false
-	}
-}
-
-func appendUIDropNotice(summary string) string {
-	notice := "At least one visual intended for this turn failed validation and was not actually shown to the user."
-	if summary == "" {
-		return notice
-	}
-	return summary + " " + notice
-}
-
-func newBlockID() string {
-	buf := make([]byte, 8)
-	if _, err := rand.Read(buf); err != nil {
-		return strconv.FormatInt(time.Now().UnixNano(), 36)
-	}
-	return hex.EncodeToString(buf)
+	tc.emit(c, "acknowledgment", models.AcknowledgmentEvent{Text: text, Mime: mime, B64: b64})
+	return ttsMs
 }
 
 func (tc *TurnController) emit(c *gin.Context, event string, payload any) {

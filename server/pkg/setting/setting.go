@@ -10,6 +10,13 @@ type ClaudeSettings struct {
 	MaxConcurrent  int    `yaml:"maxConcurrent"`
 }
 
+type AnthropicSettings struct {
+	Model          string `yaml:"model"`
+	MaxTokens      int    `yaml:"maxTokens"`
+	TimeoutSeconds int    `yaml:"timeoutSeconds"`
+	MaxConcurrent  int    `yaml:"maxConcurrent"`
+}
+
 type ElevenLabsSettings struct {
 	DefaultVoiceID string `yaml:"defaultVoiceId"`
 	ModelID        string `yaml:"modelId"`
@@ -32,7 +39,15 @@ type DBSettings struct {
 }
 
 type TurnSettings struct {
-	FillerDelaySeconds int `yaml:"fillerDelaySeconds"`
+	FillerDelaySeconds    int    `yaml:"fillerDelaySeconds"`
+	DefaultAIProvider     string `yaml:"defaultAIProvider"`
+	LargeContextWarnBytes int    `yaml:"largeContextWarnBytes"`
+}
+
+type AcknowledgmentSettings struct {
+	MaxTokens      int `yaml:"maxTokens"`
+	TimeoutSeconds int `yaml:"timeoutSeconds"`
+	MaxConcurrent  int `yaml:"maxConcurrent"`
 }
 
 type LoggingSettings struct {
@@ -40,11 +55,13 @@ type LoggingSettings struct {
 }
 
 type Config struct {
-	Server     ServerSettings     `yaml:"server"`
-	Claude     ClaudeSettings     `yaml:"claude"`
-	ElevenLabs ElevenLabsSettings `yaml:"elevenlabs"`
-	STT        STTSettings        `yaml:"stt"`
-	DB         DBSettings         `yaml:"db"`
-	Turn       TurnSettings       `yaml:"turn"`
-	Logging    LoggingSettings    `yaml:"logging"`
+	Server         ServerSettings         `yaml:"server"`
+	Claude         ClaudeSettings         `yaml:"claude"`
+	Anthropic      AnthropicSettings      `yaml:"anthropic"`
+	ElevenLabs     ElevenLabsSettings     `yaml:"elevenlabs"`
+	STT            STTSettings            `yaml:"stt"`
+	DB             DBSettings             `yaml:"db"`
+	Turn           TurnSettings           `yaml:"turn"`
+	Acknowledgment AcknowledgmentSettings `yaml:"acknowledgment"`
+	Logging        LoggingSettings        `yaml:"logging"`
 }

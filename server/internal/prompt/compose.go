@@ -2,7 +2,7 @@ package prompt
 
 import "server-bui/internal/models"
 
-func ComposeActionPrompt(message string, ctx models.BrowserContext, historySummary string, recentTurns []models.ConversationTurn, teachContext *models.TeachContext, last *models.LastInteraction, plan []string, gestureCandidates []models.GestureCandidate, pendingReply *models.PendingReply, pendingJob *models.PendingJob, agentsBusy bool) string {
+func ComposeActionPrompt(message string, ctx models.BrowserContext, historySummary string, recentTurns []models.ConversationTurn, teachContext *models.TeachContext, last *models.LastInteraction, plan []string, gestureCandidates []models.GestureCandidate, pendingReply *models.PendingReply, pendingJob *models.PendingJob, agentsBusy bool) (string, int) {
 	var historySection, teachSection, previousSection, pendingSection, jobSection, busySection, planSection, gestureSection string
 	if agentsBusy {
 		busySection = AllAgentsBusyNotice + "\n\n"
@@ -33,5 +33,8 @@ func ComposeActionPrompt(message string, ctx models.BrowserContext, historySumma
 		trailer = "No user message this turn — a proactive check-in, not something the user said. " +
 			"Whatever's above (a background task update, a navigation reconciliation) is why it fired, react to that."
 	}
-	return historySection + teachSection + previousSection + pendingSection + jobSection + busySection + planSection + FormatBrowserContext(ctx) + "\n\n" + gestureSection + trailer
+
+	contextBlock := FormatBrowserContext(ctx)
+	rest := historySection + teachSection + previousSection + pendingSection + jobSection + busySection + planSection + gestureSection + trailer
+	return contextBlock + "\n\n" + rest, len(contextBlock)
 }

@@ -37,6 +37,7 @@ func main() {
 	services := service.NewServiceContainer(
 		repo.New(pool),
 		initialize.AIProviders(),
+		initialize.Acknowledgment(),
 		initialize.TTSProviders(),
 		initialize.STTProviders(),
 		pool,

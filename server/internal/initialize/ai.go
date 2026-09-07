@@ -1,6 +1,8 @@
 package initialize
 
 import (
+	"os"
+
 	"server-bui/global"
 	"server-bui/internal/service/ai"
 )
@@ -8,5 +10,10 @@ import (
 func AIProviders() map[string]ai.Provider {
 	return map[string]ai.Provider{
 		"claude-cli": ai.NewClaudeCLIProvider(global.Config.Claude),
+		"claude-api": ai.NewClaudeAPIProvider(os.Getenv("ANTHROPIC_API_KEY"), global.Config.Anthropic),
 	}
+}
+
+func Acknowledgment() *ai.AcknowledgmentService {
+	return ai.NewAcknowledgmentService(os.Getenv("ANTHROPIC_API_KEY"), global.Config.Anthropic.Model, global.Config.Acknowledgment)
 }

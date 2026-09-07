@@ -1,21 +1,14 @@
 package models
 
-type LabeledElement struct {
-	Label    string `json:"label"`
-	Selected bool   `json:"selected,omitempty"`
-	Current  bool   `json:"current,omitempty"`
-}
-
-type InputInfo struct {
-	Type        string `json:"type"`
-	Label       string `json:"label"`
-	Placeholder string `json:"placeholder,omitempty"`
-	Required    bool   `json:"required"`
-}
-
-type FormInfo struct {
-	Name       string `json:"name,omitempty"`
-	InputCount int    `json:"inputCount"`
+type ContextNode struct {
+	Role        string        `json:"role"`
+	Name        string        `json:"name,omitempty"`
+	Ref         string        `json:"ref,omitempty"`
+	Placeholder string        `json:"placeholder,omitempty"`
+	Required    bool          `json:"required,omitempty"`
+	Selected    bool          `json:"selected,omitempty"`
+	Current     bool          `json:"current,omitempty"`
+	Children    []ContextNode `json:"children,omitempty"`
 }
 
 type FocusedElementInfo struct {
@@ -23,22 +16,6 @@ type FocusedElementInfo struct {
 	Label       string `json:"label,omitempty"`
 	Placeholder string `json:"placeholder,omitempty"`
 	Value       string `json:"value,omitempty"`
-}
-
-type ActiveDialog struct {
-	Label    string           `json:"label"`
-	Headings []string         `json:"headings"`
-	Buttons  []LabeledElement `json:"buttons"`
-	Links    []LabeledElement `json:"links"`
-	Inputs   []InputInfo      `json:"inputs"`
-}
-
-type PageInfo struct {
-	Headings []string         `json:"headings"`
-	Buttons  []LabeledElement `json:"buttons"`
-	Links    []LabeledElement `json:"links"`
-	Inputs   []InputInfo      `json:"inputs"`
-	Forms    []FormInfo       `json:"forms"`
 }
 
 type ViewportInfo struct {
@@ -50,13 +27,11 @@ type ViewportInfo struct {
 type BrowserContext struct {
 	URL            string              `json:"url"`
 	Title          string              `json:"title"`
-	Page           PageInfo            `json:"page"`
 	Viewport       ViewportInfo        `json:"viewport"`
 	Selection      string              `json:"selection,omitempty"`
 	PrimaryContent string              `json:"primaryContent,omitempty"`
 	FocusedElement *FocusedElementInfo `json:"focusedElement,omitempty"`
-	Dialogs        []string            `json:"dialogs"`
-	ActiveDialog   *ActiveDialog       `json:"activeDialog,omitempty"`
+	Tree           ContextNode         `json:"tree"`
 	Timestamp      int64               `json:"timestamp"`
 }
 
@@ -95,6 +70,7 @@ type LastInteraction struct {
 type ConversationTurn struct {
 	User string `json:"user"`
 	Bui  string `json:"bui"`
+	Page string `json:"page"`
 }
 
 type TeachContext struct {

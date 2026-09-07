@@ -14,23 +14,25 @@ import (
 )
 
 type Container struct {
-	AIService      *ai.AIService
-	JobService     *job.JobService
-	SttService     *stt.STTService
-	TTSService     *tts.TTSService
-	UserService    *user.UserService
-	PaymentService *payment_service.PaymentService
+	AIService             *ai.AIService
+	AcknowledgmentService *ai.AcknowledgmentService
+	JobService            *job.JobService
+	SttService            *stt.STTService
+	TTSService            *tts.TTSService
+	UserService           *user.UserService
+	PaymentService        *payment_service.PaymentService
 }
 
-func NewServiceContainer(q *repo.Queries, aiProviders map[string]ai.Provider, ttsProviders map[string]tts.Provider, sttProviders map[string]stt.Provider, pool *pgxpool.Pool) *Container {
+func NewServiceContainer(q *repo.Queries, aiProviders map[string]ai.Provider, ackService *ai.AcknowledgmentService, ttsProviders map[string]tts.Provider, sttProviders map[string]stt.Provider, pool *pgxpool.Pool) *Container {
 	aiSvc := ai.NewService(aiProviders)
 	dodoAdapter := dodo.NewDodoPaymentAdapter()
 	return &Container{
-		AIService:      aiSvc,
-		JobService:     job.NewJobService(q, aiSvc),
-		SttService:     stt.NewService(sttProviders, "elevenlabs"),
-		TTSService:     tts.NewService(ttsProviders, "elevenlabs"),
-		UserService:    user.NewUserService(q),
-		PaymentService: payment_service.NewPaymentService(q, dodoAdapter, pool),
+		AIService:             aiSvc,
+		AcknowledgmentService: ackService,
+		JobService:            job.NewJobService(q, aiSvc),
+		SttService:            stt.NewService(sttProviders, "elevenlabs"),
+		TTSService:            tts.NewService(ttsProviders, "elevenlabs"),
+		UserService:           user.NewUserService(q),
+		PaymentService:        payment_service.NewPaymentService(q, dodoAdapter, pool),
 	}
 }

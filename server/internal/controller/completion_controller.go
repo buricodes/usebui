@@ -27,7 +27,7 @@ func (cc *CompletionController) Complete(c *gin.Context) {
 		return
 	}
 
-	content, err := cc.service.Complete(c.Request.Context(), req.Provider, prompt.ActionSystemInstruction, req.Message, prompt.ActionResponseSchema, nil)
+	content, err := cc.service.Complete(c.Request.Context(), req.Provider, prompt.ActionSystemInstruction, req.Message, 0, prompt.ActionResponseSchema, nil)
 	if err != nil {
 		status := http.StatusInternalServerError
 		if errors.Is(err, ai.ErrUnknownProvider) {

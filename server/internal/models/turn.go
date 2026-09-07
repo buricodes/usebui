@@ -18,6 +18,12 @@ type AudioChunkEvent struct {
 	B64           string `json:"b64"`
 }
 
+type AcknowledgmentEvent struct {
+	Text string `json:"text"`
+	Mime string `json:"mime"`
+	B64  string `json:"b64"`
+}
+
 type TeachStep struct {
 	Type        string `json:"type"`
 	Target      string `json:"target,omitempty"`

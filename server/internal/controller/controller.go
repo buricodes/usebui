@@ -23,7 +23,7 @@ func NewContainer(services *service.Container) *Container {
 		PaymentController:       NewPaymentController(services.PaymentService),
 		SpeechController:        NewSpeechController(services.TTSService),
 		TranscriptionController: NewTranscriptionController(services.SttService),
-		TurnController:          NewTurnController(services.AIService, services.TTSService, services.SttService, services.JobService),
+		TurnController:          NewTurnController(services.AIService, services.AcknowledgmentService, services.TTSService, services.SttService, services.JobService),
 		WebhookController:       NewWebhookController(services.UserService, services.PaymentService),
 	}
 }

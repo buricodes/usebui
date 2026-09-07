@@ -133,7 +133,7 @@ func (s *JobService) runDownloadMarkdown(j repo.Job) {
 	}
 
 	message := fmt.Sprintf("Page: %s (%s)\n\n%s", input.Title, input.URL, input.Content)
-	markdown, err := s.aiService.Complete(ctx, "claude-cli", downloadMarkdownSystemInstruction, message, nil, nil)
+	markdown, err := s.aiService.Complete(ctx, "claude-cli", downloadMarkdownSystemInstruction, message, 0, nil, nil)
 	if err != nil {
 		s.fail(j.ID, err)
 		return

@@ -20,6 +20,7 @@ func NewService(providers map[string]Provider) *AIService {
 func (s *AIService) Complete(
 	ctx context.Context,
 	provider, systemInstruction, message string,
+	cacheablePrefixLen int,
 	format json.RawMessage,
 	onDelta func(string),
 ) (string, error) {
@@ -27,7 +28,7 @@ func (s *AIService) Complete(
 	if !ok {
 		return "", fmt.Errorf("%w: %s", ErrUnknownProvider, provider)
 	}
-	return p.Complete(ctx, systemInstruction, message, format, onDelta)
+	return p.Complete(ctx, systemInstruction, message, cacheablePrefixLen, format, onDelta)
 }
 
 func (s *AIService) Available(ctx context.Context, provider string) bool {

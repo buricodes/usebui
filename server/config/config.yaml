@@ -6,6 +6,12 @@ claude:
   timeoutSeconds: 90
   maxConcurrent: 2
 
+anthropic:
+  model: claude-haiku-4-5
+  maxTokens: 4096
+  timeoutSeconds: 90
+  maxConcurrent: 2
+
 elevenlabs:
   defaultVoiceId: g14YnDYCsy3k7XLlcKlO
   modelId: eleven_turbo_v2_5
@@ -23,6 +29,13 @@ db:
 
 turn:
   fillerDelaySeconds: 3
+  defaultAIProvider: claude-api
+  largeContextWarnBytes: 51200
+
+acknowledgment:
+  maxTokens: 60
+  timeoutSeconds: 8
+  maxConcurrent: 4
 
 logging:
   dir: logs

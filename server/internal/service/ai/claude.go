@@ -6,11 +6,39 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
 	"os/exec"
+	"strings"
 	"time"
 
 	"server-bui/pkg/setting"
 )
+
+// claudeCLIBlockedEnvVars are stripped from the subprocess's environment before it starts.
+// The claude CLI disables claude.ai-login-based connectors whenever ANTHROPIC_API_KEY (or
+// another auth source) is present in its environment, in favor of API-key auth — which isn't
+// what this provider wants: it exists specifically to use the operator's claude.ai login, not
+// an API key. That key still lives in this Go process's own environment for ClaudeAPIProvider;
+// it just must not leak into this specific subprocess.
+var claudeCLIBlockedEnvVars = []string{"ANTHROPIC_API_KEY"}
+
+func filteredEnviron() []string {
+	env := os.Environ()
+	filtered := make([]string, 0, len(env))
+	for _, entry := range env {
+		blocked := false
+		for _, key := range claudeCLIBlockedEnvVars {
+			if strings.HasPrefix(entry, key+"=") {
+				blocked = true
+				break
+			}
+		}
+		if !blocked {
+			filtered = append(filtered, entry)
+		}
+	}
+	return filtered
+}
 
 type ClaudeCLIProvider struct {
 	binary  string
@@ -42,13 +70,19 @@ type claudeStreamLine struct {
 func (p *ClaudeCLIProvider) Complete(
 	ctx context.Context,
 	systemInstruction, message string,
+	_ int,
 	_ json.RawMessage,
 	onDelta func(string),
 ) (string, error) {
+	waitCtx, cancelWait := context.WithTimeout(ctx, semaphoreWaitTimeout)
+	defer cancelWait()
 	select {
 	case p.sem <- struct{}{}:
-	case <-ctx.Done():
-		return "", ctx.Err()
+	case <-waitCtx.Done():
+		if ctx.Err() != nil {
+			return "", ctx.Err()
+		}
+		return "", ErrProviderBusy
 	}
 	defer func() { <-p.sem }()
 
@@ -63,6 +97,8 @@ func (p *ClaudeCLIProvider) Complete(
 		"--allowedTools", "",
 		"--system-prompt", systemInstruction,
 	)
+
+	cmd.Env = filteredEnviron()
 
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {

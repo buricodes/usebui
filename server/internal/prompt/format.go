@@ -8,13 +8,6 @@ import (
 	"server-bui/internal/models"
 )
 
-func listOrNone(items []string) string {
-	if len(items) == 0 {
-		return "none"
-	}
-	return strings.Join(items, ", ")
-}
-
 func orNone(s string) string {
 	if s == "" {
 		return "none"
@@ -22,37 +15,64 @@ func orNone(s string) string {
 	return fmt.Sprintf(`"%s"`, s)
 }
 
-func describeLabeledElement(el models.LabeledElement) string {
-	if el.Selected {
-		return el.Label + " (currently selected)"
+func findDialogNode(node models.ContextNode) *models.ContextNode {
+	if node.Role == "dialog" {
+		return &node
 	}
-	if el.Current {
-		return el.Label + " (current page)"
+	for _, child := range node.Children {
+		if found := findDialogNode(child); found != nil {
+			return found
+		}
 	}
-	return el.Label
+	return nil
 }
 
-func listLabeledOrNone(items []models.LabeledElement) string {
-	labels := make([]string, len(items))
-	for i, el := range items {
-		labels[i] = describeLabeledElement(el)
+func describeContextNode(node models.ContextNode) string {
+	parts := []string{node.Role}
+	if node.Name != "" {
+		parts = append(parts, fmt.Sprintf(`"%s"`, node.Name))
 	}
-	return listOrNone(labels)
+	if node.Selected {
+		parts = append(parts, "(currently selected)")
+	}
+	if node.Current {
+		parts = append(parts, "(current page)")
+	}
+	if node.Required {
+		parts = append(parts, "(required)")
+	}
+	if node.Placeholder != "" {
+		parts = append(parts, fmt.Sprintf(`(placeholder: "%s")`, node.Placeholder))
+	}
+	if node.Ref != "" {
+		parts = append(parts, node.Ref)
+	}
+	return strings.Join(parts, " ")
+}
+
+func renderContextNode(node models.ContextNode, depth int, lines *[]string) {
+	nextDepth := depth
+	if node.Role != "root" {
+		*lines = append(*lines, strings.Repeat("  ", depth)+describeContextNode(node))
+		nextDepth = depth + 1
+	}
+	for _, child := range node.Children {
+		renderContextNode(child, nextDepth, lines)
+	}
+}
+
+func renderContextTree(tree models.ContextNode) string {
+	var lines []string
+	renderContextNode(tree, 0, &lines)
+	if len(lines) == 0 {
+		return "(nothing structural found on this page)"
+	}
+	return strings.Join(lines, "\n")
 }
 
 func FormatBrowserContext(ctx models.BrowserContext) string {
-	inputSummaries := make([]string, len(ctx.Page.Inputs))
-	for i, input := range ctx.Page.Inputs {
-		inputSummaries[i] = fmt.Sprintf("%s (%s)", input.Label, input.Type)
-	}
-
 	lines := []string{
 		fmt.Sprintf(`Page: "%s" (%s)`, ctx.Title, ctx.URL),
-		"Visible headings: " + listOrNone(ctx.Page.Headings),
-		"Visible buttons: " + listLabeledOrNone(ctx.Page.Buttons),
-		"Visible links: " + listLabeledOrNone(ctx.Page.Links),
-		"Visible inputs: " + listOrNone(inputSummaries),
-		"Open dialogs: " + listOrNone(ctx.Dialogs),
 	}
 	if ctx.Selection != "" {
 		lines = append(lines, fmt.Sprintf(`Selected text: "%s"`, ctx.Selection))
@@ -72,16 +92,15 @@ func FormatBrowserContext(ctx models.BrowserContext) string {
 		lines = append(lines, line)
 	}
 
-	if ctx.ActiveDialog != nil {
-		dialogInputSummaries := make([]string, len(ctx.ActiveDialog.Inputs))
-		for i, input := range ctx.ActiveDialog.Inputs {
-			dialogInputSummaries[i] = fmt.Sprintf("%s (%s)", input.Label, input.Type)
-		}
+	lines = append(lines, "Page structure (interactive elements carry a #ref you can use as the action target):")
+	lines = append(lines, renderContextTree(ctx.Tree))
+
+	if dialog := findDialogNode(ctx.Tree); dialog != nil {
 		lines = append(lines, fmt.Sprintf(
-			`A dialog titled "%s" is currently open. Its buttons: %s. Its inputs: %s. `+
-				`The background page's buttons/inputs listed above are not directly interactable while this `+
-				`dialog is open — prefer a target from inside the dialog instead.`,
-			ctx.ActiveDialog.Label, listLabeledOrNone(ctx.ActiveDialog.Buttons), listOrNone(dialogInputSummaries),
+			`A dialog titled "%s" is currently open — it's the "dialog" node above. The rest of the `+
+				`page is not directly interactable while this dialog is open — prefer a target from `+
+				`inside the dialog instead.`,
+			dialog.Name,
 		))
 	}
 
@@ -216,6 +235,9 @@ func FormatConversationMemory(summary string, recentTurns []models.ConversationT
 	if len(recentTurns) > 0 {
 		lines = append(lines, "Most recent exchange(s), verbatim:")
 		for _, turn := range recentTurns {
+			if turn.Page != "" {
+				lines = append(lines, fmt.Sprintf(`On "%s":`, turn.Page))
+			}
 			lines = append(lines, fmt.Sprintf(`User: "%s"`, turn.User))
 			lines = append(lines, fmt.Sprintf(`Bui: "%s"`, turn.Bui))
 		}
@@ -269,11 +291,11 @@ const AllAgentsBusyNotice = "All background agents are currently busy. Do not ch
 func FormatPendingJob(pj models.PendingJob) string {
 	switch pj.Status {
 	case "succeeded":
-		return fmt.Sprintf("Background task update: %s just finished. Result:\n%s", pj.AgentName, pj.Result)
+		return fmt.Sprintf("Background task update: it just finished. Result:\n%s", pj.Result)
 	case "failed":
-		return fmt.Sprintf("Background task update: %s ran into a problem and didn't finish. What went wrong: %s", pj.AgentName, describeJobFailure(pj.Error))
+		return fmt.Sprintf("Background task update: it ran into a problem and didn't finish. What went wrong: %s", describeJobFailure(pj.Error))
 	default:
-		return fmt.Sprintf("Background task update: %s is still working on it, not done yet.", pj.AgentName)
+		return "Background task update: still working on it, not done yet."
 	}
 }
 
