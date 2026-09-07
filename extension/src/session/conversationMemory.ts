@@ -1,11 +1,11 @@
-export type ConversationExchange = { user: string; bui: string }
+import { MAX_RECENT_TURNS } from '@/const/voice'
+
+export type ConversationExchange = { user: string; bui: string; page: string }
 
 export type ConversationMemory = {
   summary: string
   recentTurns: ConversationExchange[]
 }
-
-const MAX_RECENT_TURNS = 2
 
 export function mergeConversationMemory(
   previous: ConversationMemory | null,

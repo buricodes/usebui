@@ -1,19 +1,12 @@
-export type LabeledElement = {
-  label: string
+export type ContextNode = {
+  role: string
+  name?: string
+  ref?: string
+  placeholder?: string
+  required?: boolean
   selected?: boolean
   current?: boolean
-}
-
-export type InputInfo = {
-  type: string
-  label: string
-  placeholder?: string
-  required: boolean
-}
-
-export type FormInfo = {
-  name?: string
-  inputCount: number
+  children?: ContextNode[]
 }
 
 export type FocusedElementInfo = {
@@ -34,24 +27,9 @@ export type ContextVerification = {
   targetFound?: boolean
 }
 
-export type ActiveDialog = {
-  label: string
-  headings: string[]
-  buttons: LabeledElement[]
-  links: LabeledElement[]
-  inputs: InputInfo[]
-}
-
 export type BrowserContext = {
   url: string
   title: string
-  page: {
-    headings: string[]
-    buttons: LabeledElement[]
-    links: LabeledElement[]
-    inputs: InputInfo[]
-    forms: FormInfo[]
-  }
   viewport: {
     scrollY: number
     width: number
@@ -60,7 +38,6 @@ export type BrowserContext = {
   selection?: string
   primaryContent?: string
   focusedElement?: FocusedElementInfo
-  dialogs: string[]
-  activeDialog?: ActiveDialog
+  tree: ContextNode
   timestamp: number
 }

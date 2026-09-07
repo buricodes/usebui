@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 
 import type { TeachStep } from '@/ai/buiAction'
+import { TEACH_STEP_ADVANCE_DELAY_MS } from '@/const/voice'
 import { clearTeachState, saveTeachState } from '@/services/teach/teachClient'
 import type { TeachState } from '@/session/teachState'
-
-const INTERRUPT_WINDOW_MS = 2500
 
 export type TeachStatus = 'presenting' | 'paused' | 'done'
 
@@ -106,7 +105,7 @@ export function useTeachMode({
       advanceTimer.current = setTimeout(() => {
         if (generation.current !== requestId) return
         advanceOnce()
-      }, INTERRUPT_WINDOW_MS)
+      }, TEACH_STEP_ADVANCE_DELAY_MS)
     })
 
     const found = await actionPromise

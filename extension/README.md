@@ -35,11 +35,39 @@ no copy-paste, no breaking your flow.
 
 ## What's working right now
 
-- **No visible chat UI, by design** — Bui used to show a floating dock with
+- **Voice-only input, no chat box** — Bui used to show a floating dock with
   chat history and an input box; removed 2026-08-07 in favor of voice-only
-  interaction, with the extension's own debug logs (`pushDebugLogs`, visible
-  in the page's console) covering what the dock used to show visually. The
-  cursor (below) is still the one on-page indicator of what Bui's doing.
+  interaction. There's still no typed chat UI or persistent dock — the
+  cursor (below) is the on-page indicator of what Bui's doing while
+  listening/thinking. What Bui *shows* (as opposed to how you talk to it) is
+  a different story, see the generative UI workspace panel below.
+- **A generative UI workspace panel, for showing structured data Bui talks
+  about** — separate from the voice conversation itself, backend can tell
+  the frontend to hold and reveal a flowing mix of short narration text and
+  validated component cards (a metric card, a time-series chart, a checklist,
+  a "here's where things are on the page" card, a tip, a prose summary) in a
+  floating panel. Built on [Tambo](https://tambo.co)'s direct-render path — a
+  registered component list ([`src/ai/tambo/registry.ts`](src/ai/tambo/registry.ts))
+  with Zod props schemas, validated before render
+  ([`src/ai/tambo/buildComponentContent.ts`](src/ai/tambo/buildComponentContent.ts))
+  so a malformed or unrecognized instruction fails loud instead of rendering
+  garbage. The panel pre-opens empty ("Getting that ready…") the moment
+  backend decides to show something, before the first block even arrives.
+  Text blocks are real, independent panel prose (a genuine 3-4 line summary,
+  not a copy of what's spoken aloud — decoupled on purpose, since the voice
+  reply stays short/conversational while the panel can say more); cards flow
+  left-to-right and share a row when their declared width allows (small/
+  medium/full, one registry: [`src/ai/tambo/componentMeta.ts`](src/ai/tambo/componentMeta.ts)),
+  wrapping to a new row otherwise, with a divider before each new text
+  section. Copy and Download (via the existing artifact-document builder)
+  are wired for real; Rewrite/Regenerate/Speak are stub icons only so far.
+  Ships as [`src/ai/tambo/TamboRevealPanel.tsx`](src/ai/tambo/TamboRevealPanel.tsx),
+  driven by `ui.block`/`ui.reveal` SSE events from the same `/api/v1/turn`
+  call voice already uses. Dev tools for iterating on this without a live
+  backend: `src/reveal-preview` (feeds the real panel hand-picked or
+  real-backend-captured block samples — the main regression-check going
+  forward) and `src/tambo-poc` (the hold/reveal mechanism in isolation);
+  neither ships in the built extension.
 - **A custom cursor** with its own personality: a tilted, glowing triangle that
   follows your real mouse with a soft spring, fades out when you switch tabs, and
   reappears instantly when you switch back. Swaps to a different animated glyph
@@ -198,6 +226,21 @@ regardless of which provider answered.
 
 ## Coming next
 
+- More gen-UI component types — today's registry (metric card, time-series
+  chart, checklist, page-target card, tip, prose summary) covers what's been
+  needed so far; more will get added as real usage surfaces a shape that
+  doesn't fit an existing one
+- The `LeftSidebar`'s Agents/saved-docs/skills sections are still hardcoded
+  mock data ([`src/components/overlay/mockData.ts`](src/components/overlay/mockData.ts))
+  — real data wiring deliberately deferred until there's a concrete
+  requirement, not forgotten
+- `src/components/overlay/AssistantOverlay.tsx` (plus `MainColumn`/
+  `RightSidebar`/`OverlayFooterBar`/`StatusMessage`/`TranscriptMessage`) is
+  the original full design-mockup panel, viewable via `src/dev-preview` —
+  superseded by `TamboRevealPanel` as what actually ships; still an open
+  call whether to keep it around as a design reference or retire it
+- Rewrite/Regenerate/Speak on the gen-UI panel's action bar are stub icons
+  only, not wired to real behavior yet
 - Expanding the action vocabulary — select/dropdown, checkbox/radio, and
   actual form submission are still missing, needed for real-world forms.
   Also a real Observer gap, not just a missing action: clicking a
@@ -283,6 +326,8 @@ google google.com
 - React 19 + TypeScript (strict)
 - Vite + `@crxjs/vite-plugin` (MV3 build pipeline, HMR)
 - Tailwind CSS v4 + shadcn/ui (configured, no components installed yet)
+- [Tambo](https://tambo.co) (`@tambo-ai/react`) + Zod — the gen-UI panel's
+  direct-render path and props validation, see `src/ai/tambo/`
 - Motion (cursor physics)
 - Lucide React (icons)
 - ESLint + Prettier
@@ -309,8 +354,15 @@ src/
   components/
     ui/           shadcn/ui primitives (generated via `npx shadcn add <name>`)
     common/       shared, hand-written components
+    overlay/      the gen-UI panel's card components (StatCard, TrendCard,
+                  WorkingOnItCard, ShowMeOnPageCard, TipCallout, SummaryCard,
+                  LeftSidebar) plus the original full design-mockup tree
+                  (AssistantOverlay, MainColumn, RightSidebar,
+                  OverlayFooterBar, StatusMessage, TranscriptMessage) that
+                  TamboRevealPanel superseded — see "Coming next"
   content/        the on-page overlay: cursor, highlight, marquee selection —
-                  no chat/dock UI, voice-only, see "No visible chat UI" above
+                  no chat/dock UI, voice-only for input, see "Voice-only
+                  input" above (App.tsx also mounts the gen-UI reveal panel)
   hooks/          shared React hooks (mouse tracking, cursor targeting, ...)
     useBuiConversation.ts   orchestrates a whole task: submits, resumes a
                   pending task on mount, wires the execution loop's callbacks
@@ -328,6 +380,15 @@ src/
                   advisory context, never overriding what the live page
                   snapshot says to actually do
     providers/    BackendProvider — talks to server-bui's /api/v1/complete
+    tambo/        the gen-UI panel's own layer, unrelated to the typed-input
+                  AI decision layer above — registry.ts (the six registered
+                  components + Zod props schemas), buildComponentContent.ts
+                  (the validation gate: unknown component or schema mismatch
+                  fails loud instead of rendering), componentMeta.ts (one
+                  registry for per-component width/title/copy-download text
+                  extraction), WorkspaceFlow.tsx (the layout engine), and
+                  TamboRevealPanel.tsx (the actual panel, pre-opens empty
+                  before the first block arrives)
   browser/
     context/      the Observer's factual layer — collectors gather raw DOM
                   facts only (buttons, links, inputs, headings, the active
@@ -388,7 +449,20 @@ src/
   utils/          small pure helper functions
   sidepanel/      side panel entry (HTML + React root)
   options/        options page entry (HTML + React root)
+  dev-preview/    standalone Vite entry showing AssistantOverlay full-screen
+                  with mock data — no auth, no backend, doesn't ship
+  reveal-preview/ standalone Vite entry showing the real TamboRevealPanel fed
+                  hand-picked or real-backend-captured block samples —
+                  doesn't ship, primary tool for checking a panel/layout
+                  change without a live backend
+  tambo-poc/      standalone Vite entry proving out the hold/reveal mechanism
+                  and raw Tambo rendering in isolation — doesn't ship
 ```
+
+`test-fixtures/` (sibling to `src/`, not under it) holds dense manual test pages
+(a stress-test page with realistic tables/charts-worth-of-data, a clean minimal
+one) used to exercise the gen-UI panel against real page content — self-contained
+static HTML, open directly via `file://`, not served by Vite or shipped in the build.
 
 The Planner/Executor/Observer/Narrator split referenced in `docs/*.md`'s design discussions maps
 onto this structure informally today: `browser/context` + `verification` + `observation` together

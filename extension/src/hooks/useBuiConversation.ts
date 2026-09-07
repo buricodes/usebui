@@ -27,25 +27,20 @@ import {
 } from '@/services/agentJobs/agentJobClient'
 import type { AgentJob, AgentName, PendingJobStatus } from '@/session/agentJob'
 import type { VoiceErrorReason, VoiceState } from '@/services/voice'
-import { useFillerAudio } from '@/hooks/useFillerAudio'
-import { useTtsPlayback } from '@/hooks/useTtsPlayback'
 import { useTeachMode } from '@/hooks/useTeachMode'
 import type { TeachStatus } from '@/hooks/useTeachMode'
 import { narrateStep } from '@/narration'
 import type { NarratedMessage } from '@/narration'
-import { createTurnAudioQueue, fadeOutAudio, unlockAudioContext } from '@/services/tts'
-import type { AudioChunk, TurnAudioQueue } from '@/services/tts'
+import { createSpeechQueue, fadeOutAudio, unlockAudioContext } from '@/services/tts'
+import type { SpeechQueue } from '@/services/tts'
 import { BUI_TURN_EVENT_MESSAGE, BUI_TURN_MESSAGE } from '@/services/turn'
 import type { TurnEventMessage, TurnMessageRequest } from '@/services/turn'
 import type { WorkspaceBlock } from '@/ai/tambo/workspaceBlock'
 import { parseBuiAction } from '@/ai/actionSchema'
 import { getBrowserContext } from '@/browser/context'
-import { arrayBufferToBase64 } from '@/utils/audioEncoding'
+import { AWAITING_SPEECH_TIMEOUT_MS, MAX_VISIBLE_MESSAGES, STT_PROVIDER } from '@/const/voice'
+import { arrayBufferToBase64, base64ToArrayBuffer } from '@/utils/audioEncoding'
 import { pushDebugLogs } from '@/lib/debugLog'
-
-const MAX_VISIBLE_MESSAGES = 5
-const AWAITING_SPEECH_TIMEOUT_MS = 15000
-const STT_PROVIDER = 'elevenlabs'
 
 type PendingSpeech = { unspokenText: string; expectedPage: string; finished: boolean }
 type PendingReplyToSend = { unspokenText: string; expectedPage: string; landingMatched: boolean }
@@ -57,6 +52,7 @@ type BuiConversationHandlers = ActionHandlers & {
   onThinkingChange?: (thinking: boolean) => void
   onVoiceStateChange?: (state: VoiceState) => void
   onAwaitingSpeechChange?: (waiting: boolean) => void
+  onSpeakingChange?: (speaking: boolean) => void
   onAudioErrorChange?: (hasError: boolean) => void
   onTeachStatusChange?: (status: TeachStatus) => void
   gestureCandidates: GestureCandidatePayload[]
@@ -75,6 +71,7 @@ export function useBuiConversation({
   onThinkingChange,
   onVoiceStateChange,
   onAwaitingSpeechChange,
+  onSpeakingChange,
   onAudioErrorChange,
   onTeachStatusChange,
   gestureCandidates,
@@ -89,7 +86,8 @@ export function useBuiConversation({
   const { taskState, setTaskState, clearTask } = useSession()
   const { messages, createMessage, appendMessages, updateMessageText } =
     useChatMessages(MAX_VISIBLE_MESSAGES)
-  const activeAudioQueueRef = useRef<TurnAudioQueue | null>(null)
+  const speechQueueRef = useRef<SpeechQueue | null>(null)
+  if (!speechQueueRef.current) speechQueueRef.current = createSpeechQueue()
   const pendingSpeechRef = useRef<PendingSpeech | null>(null)
   const voiceFinishRef = useRef<((error?: { reason: VoiceErrorReason }) => void) | null>(null)
   const resolvedJobIdsRef = useRef<Set<number>>(new Set())
@@ -118,22 +116,23 @@ export function useBuiConversation({
   function handleAudioError() {
     setAudioError(true)
     setIsAwaitingSpeech(false)
+    onSpeakingChange?.(false)
   }
 
-  const fillerAudio = useFillerAudio(handleAudioError)
-  const ttsPlayback = useTtsPlayback(handleAudioError)
-
   function stopAllAudio() {
-    fillerAudio.stop()
-    ttsPlayback.stop()
+    speechQueueRef.current?.interrupt()
+  }
+
+  function speakViaQueue(text: string, onStart?: () => void, onEnd?: () => void) {
+    speechQueueRef.current?.enqueue({ id: crypto.randomUUID(), text, onStart, onEnd, onError: handleAudioError })
   }
 
   const teachMode = useTeachMode({
     onPointToElement,
     onHighlightElement,
     onDemonstrateClick,
-    speak: ttsPlayback.speak,
-    stopSpeaking: ttsPlayback.stop,
+    speak: speakViaQueue,
+    stopSpeaking: stopAllAudio,
     onNarrate: (text) => appendMessages(createMessage('ai', text)),
   })
 
@@ -155,8 +154,7 @@ export function useBuiConversation({
   })
 
   function speakAndClearOnFinish(text: string) {
-    ttsPlayback.speak(text, () => {
-      fillerAudio.stop()
+    speakViaQueue(text, undefined, () => {
       setIsAwaitingSpeech(false)
     })
   }
@@ -197,8 +195,7 @@ export function useBuiConversation({
     onThinkingChange?.(true)
     setIsAwaitingSpeech(true)
     setAudioError(false)
-    ttsPlayback.stop()
-    fillerAudio.start('beginning')
+    stopAllAudio()
   }
 
   async function runLoop(userRequest: string, seed: ExecutionSeed) {
@@ -247,22 +244,60 @@ export function useBuiConversation({
     pendingSpeechRef.current = { unspokenText: '', expectedPage: '', finished: false }
     pendingBlocksRef.current.clear()
 
-    const audioQueue = createTurnAudioQueue(
-      (sentenceIndex, error) =>
-        pushDebugLogs([
-          `[turn] sentence ${sentenceIndex} degraded: ${error instanceof Error ? error.message : String(error)}`,
-        ]),
-      () => fillerAudio.stop(),
-    )
-    activeAudioQueueRef.current = audioQueue
-
     let sentenceText = ''
     let aiMessageId: string | null = null
+    let turnAudioEnqueued = 0
+    let turnAudioEnded = 0
+    let turnStreamDone = false
+
+    function onTurnAudioStart() {
+      setIsAwaitingSpeech(false)
+      onSpeakingChange?.(true)
+    }
+
+    function onTurnAudioEnd() {
+      turnAudioEnded += 1
+      if (turnStreamDone && turnAudioEnded >= turnAudioEnqueued) onSpeakingChange?.(false)
+    }
+
+    function onTurnAudioError(id: string, error: unknown) {
+      pushDebugLogs([`[turn] "${id}" degraded: ${error instanceof Error ? error.message : String(error)}`])
+    }
+
+    function appendSpokenText(text: string) {
+      sentenceText = sentenceText ? `${sentenceText} ${text}` : text
+      if (pendingSpeechRef.current) pendingSpeechRef.current.unspokenText = sentenceText
+      if (aiMessageId === null) {
+        const aiMessage = createMessage('ai', sentenceText)
+        aiMessageId = aiMessage.id
+        appendMessages(aiMessage)
+      } else {
+        updateMessageText(aiMessageId, sentenceText)
+      }
+    }
+
+    function enqueueTurnAudio(id: string, text: string, b64: string) {
+      turnAudioEnqueued += 1
+      speechQueueRef.current?.enqueue({
+        id,
+        text,
+        audio: base64ToArrayBuffer(b64),
+        onStart: onTurnAudioStart,
+        onEnd: onTurnAudioEnd,
+        onError: (error) => onTurnAudioError(id, error),
+      })
+    }
 
     function finish(error?: { reason: VoiceErrorReason }) {
       if (pendingSpeechRef.current) pendingSpeechRef.current.finished = true
       chrome.runtime.onMessage.removeListener(handleMessage)
-      if (error) audioQueue.cancel()
+      if (error) {
+        stopAllAudio()
+        onSpeakingChange?.(false)
+      } else {
+        turnStreamDone = true
+        if (turnAudioEnded >= turnAudioEnqueued) onSpeakingChange?.(false)
+      }
       voiceFinishRef.current?.(error)
       onThinkingChange?.(false)
       setIsAwaitingSpeech(false)
@@ -312,6 +347,7 @@ export function useBuiConversation({
     }
 
     let transcriptText = ''
+    let turnPageTitle = ''
 
     function handleMessage(message: TurnEventMessage) {
       if (message?.type !== BUI_TURN_EVENT_MESSAGE || message.turnId !== turnId) return
@@ -328,20 +364,20 @@ export function useBuiConversation({
           break
         case 'reply.sentence': {
           const { text } = message.data as { index: number; text: string }
-          sentenceText = sentenceText ? `${sentenceText} ${text}` : text
-          if (pendingSpeechRef.current) pendingSpeechRef.current.unspokenText = sentenceText
-          if (aiMessageId === null) {
-            const aiMessage = createMessage('ai', sentenceText)
-            aiMessageId = aiMessage.id
-            appendMessages(aiMessage)
-          } else {
-            updateMessageText(aiMessageId, sentenceText)
-          }
+          appendSpokenText(text)
           break
         }
-        case 'audio.chunk':
-          audioQueue.enqueue(message.data as AudioChunk)
+        case 'audio.chunk': {
+          const chunk = message.data as { sentenceIndex: number; seq: number; mime: string; b64: string }
+          enqueueTurnAudio(`${turnId}-sentence-${chunk.sentenceIndex}`, '', chunk.b64)
           break
+        }
+        case 'acknowledgment': {
+          const { text, b64 } = message.data as { text: string; mime: string; b64: string }
+          appendSpokenText(text)
+          enqueueTurnAudio(`${turnId}-ack`, text, b64)
+          break
+        }
         case 'ui.block': {
           const raw = message.data as
             | { id: string; kind: 'component'; component: string; data: unknown; caption?: string }
@@ -399,7 +435,9 @@ export function useBuiConversation({
           }
           const buiReplyText = pendingSpeechRef.current?.unspokenText ?? ''
           const exchange =
-            transcriptText && buiReplyText ? { user: transcriptText, bui: buiReplyText } : null
+            transcriptText && buiReplyText
+              ? { user: transcriptText, bui: buiReplyText, page: turnPageTitle }
+              : null
           const updated = mergeConversationMemory(memory, summary, exchange)
           saveConversationMemory(updated)
 
@@ -444,10 +482,13 @@ export function useBuiConversation({
 
     chrome.runtime.onMessage.addListener(handleMessage)
 
+    const browserContext = getBrowserContext()
+    turnPageTitle = browserContext.title
+
     const baseRequest = {
       type: BUI_TURN_MESSAGE as typeof BUI_TURN_MESSAGE,
       turnId,
-      context: JSON.stringify(getBrowserContext()),
+      context: JSON.stringify(browserContext),
       lastInteraction: taskState?.lastInteraction
         ? JSON.stringify(taskState.lastInteraction)
         : undefined,
@@ -704,6 +745,7 @@ export function useBuiConversation({
       } else {
         stopAllAudio()
         setIsAwaitingSpeech(false)
+        onSpeakingChange?.(false)
       }
     },
     onStateChange: (nextState) => {
@@ -727,8 +769,8 @@ export function useBuiConversation({
     }
     setIsUnauthenticated(false)
     stopAllAudio()
+    onSpeakingChange?.(false)
     teachMode.interrupt()
-    activeAudioQueueRef.current?.cancel()
     voice.start()
   }
 
@@ -739,6 +781,7 @@ export function useBuiConversation({
     const timer = setTimeout(() => {
       stopAllAudio()
       setIsAwaitingSpeech(false)
+      onSpeakingChange?.(false)
     }, AWAITING_SPEECH_TIMEOUT_MS)
     return () => clearTimeout(timer)
     // eslint-disable-next-line react-hooks/exhaustive-deps

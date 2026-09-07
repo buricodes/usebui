@@ -1,3 +1,4 @@
+import { findDialogNode } from '@/browser/context'
 import type { BuiAction } from '@/ai/buiAction'
 import type { BrowserContext, ContextVerification } from '@/types/browserContext'
 
@@ -16,18 +17,14 @@ export function deriveObservationEvents(
   verification: ContextVerification,
 ): ObservationEvent[] {
   const events: ObservationEvent[] = []
+  const beforeDialog = findDialogNode(before.tree)
+  const afterDialog = findDialogNode(after.tree)
 
-  if (
-    before.activeDialog &&
-    (!after.activeDialog || after.activeDialog.label !== before.activeDialog.label)
-  ) {
-    events.push({ type: 'ModalClosed', label: before.activeDialog.label })
+  if (beforeDialog?.name && (!afterDialog || afterDialog.name !== beforeDialog.name)) {
+    events.push({ type: 'ModalClosed', label: beforeDialog.name })
   }
-  if (
-    after.activeDialog &&
-    (!before.activeDialog || before.activeDialog.label !== after.activeDialog.label)
-  ) {
-    events.push({ type: 'ModalOpened', label: after.activeDialog.label })
+  if (afterDialog?.name && (!beforeDialog || beforeDialog.name !== afterDialog.name)) {
+    events.push({ type: 'ModalOpened', label: afterDialog.name })
   }
 
   if (verification.targetFound === false) events.push({ type: 'TargetNotFound' })

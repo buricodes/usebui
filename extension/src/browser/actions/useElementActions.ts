@@ -7,6 +7,7 @@ import {
   resolveElementByText,
   resolveFillableField,
 } from '@/browser/actions/elementFinder'
+import { resolveByRef } from '@/browser/context'
 import { generateRandomFieldValue } from '@/browser/actions/randomFieldValue'
 import { readRelatedStatusText } from '@/verification/readRelatedStatusText'
 
@@ -16,6 +17,7 @@ const CLICK_PRESS_DURATION = 150
 const RIPPLE_DURATION = 500
 const FILL_CONFIRM_DELAY_MS = 150
 const PRONOUN_TARGETS = ['it', 'that', 'this']
+const REF_TARGET_PATTERN = /^#\d+$/
 
 function isPronounTarget(target: string): boolean {
   return PRONOUN_TARGETS.includes(target.trim().toLowerCase())
@@ -51,7 +53,10 @@ export function useElementActions(moveTo: (x: number, y: number) => void) {
     target: string,
     findByQuery: (query: string) => HTMLElement | null,
   ): HTMLElement | null {
-    const normalized = target.trim().toLowerCase()
+    const trimmed = target.trim()
+    if (REF_TARGET_PATTERN.test(trimmed)) return resolveByRef(trimmed) ?? findByQuery(target)
+
+    const normalized = trimmed.toLowerCase()
     if (isPronounTarget(normalized)) return lastElement.current
 
     return findByQuery(target)

@@ -25,6 +25,7 @@ export function App() {
   const [isThinking, setIsThinking] = useState(true)
   const [voiceState, setVoiceState] = useState<VoiceState>('idle')
   const [isAwaitingSpeech, setIsAwaitingSpeech] = useState(false)
+  const [isSpeaking, setIsSpeaking] = useState(false)
   const [hasAudioError, setHasAudioError] = useState(false)
   const [teachStatus, setTeachStatus] = useState<TeachStatus>('done')
   const [gestureCandidates, setGestureCandidates] = useState<GestureCandidatePayload[]>([])
@@ -62,6 +63,7 @@ export function App() {
     onThinkingChange: setIsThinking,
     onVoiceStateChange: setVoiceState,
     onAwaitingSpeechChange: setIsAwaitingSpeech,
+    onSpeakingChange: setIsSpeaking,
     onAudioErrorChange: setHasAudioError,
     onTeachStatusChange: setTeachStatus,
     gestureCandidates,
@@ -71,11 +73,13 @@ export function App() {
   const cursorMode: CursorMode =
     voiceState === 'listening'
       ? 'listening'
-      : isAwaitingSpeech
-        ? 'processing'
-        : isUnauthenticated
-          ? 'sleeping'
-          : 'pointer'
+      : isSpeaking
+        ? 'speaking'
+        : isAwaitingSpeech
+          ? 'processing'
+          : isUnauthenticated
+            ? 'sleeping'
+            : 'pointer'
 
   return (
     <>

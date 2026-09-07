@@ -9,9 +9,9 @@ import type {
 
 const PREFERRED_MIME_TYPE = 'audio/webm'
 const SILENCE_RMS_THRESHOLD = 0.02
-const SILENCE_DURATION_MS = 1000
+const SILENCE_DURATION_MS = 1700
 const SILENCE_POLL_INTERVAL_MS = 100
-const MAX_RECORDING_MS = 30000
+const MAX_RECORDING_MS = 60000
 
 function stripCodecParams(mimeType: string): string {
   return mimeType.split(';')[0]?.trim() || PREFERRED_MIME_TYPE

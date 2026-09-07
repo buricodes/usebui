@@ -1,46 +1,53 @@
-import type { BrowserContext, LabeledElement } from '@/types/browserContext'
+import type { BrowserContext, ContextNode } from '@/types/browserContext'
 
-function listOrNone(items: string[]): string {
-  return items.length > 0 ? items.join(', ') : 'none'
+import { findDialogNode } from './domTree'
+
+function describeNode(node: ContextNode): string {
+  const parts = [node.role]
+  if (node.name) parts.push(`"${node.name}"`)
+  if (node.selected) parts.push('(currently selected)')
+  if (node.current) parts.push('(current page)')
+  if (node.required) parts.push('(required)')
+  if (node.placeholder) parts.push(`(placeholder: "${node.placeholder}")`)
+  if (node.ref) parts.push(node.ref)
+  return parts.join(' ')
 }
 
-function describeLabeledElement(element: LabeledElement): string {
-  if (element.selected) return `${element.label} (currently selected)`
-  if (element.current) return `${element.label} (current page)`
-  return element.label
+function renderNode(node: ContextNode, depth: number, lines: string[]): void {
+  const indent = '  '.repeat(depth)
+  if (node.role !== 'root') lines.push(`${indent}${describeNode(node)}`)
+
+  for (const child of node.children ?? []) {
+    renderNode(child, node.role === 'root' ? depth : depth + 1, lines)
+  }
 }
 
-function listLabeledOrNone(items: LabeledElement[]): string {
-  return listOrNone(items.map(describeLabeledElement))
+function renderTree(tree: ContextNode): string {
+  const lines: string[] = []
+  renderNode(tree, 0, lines)
+  return lines.length > 0 ? lines.join('\n') : '(nothing structural found on this page)'
 }
 
 export function formatBrowserContext(context: BrowserContext): string {
-  const inputSummaries = context.page.inputs.map((input) => `${input.label} (${input.type})`)
+  const dialog = findDialogNode(context.tree)
 
   const lines = [
     `Page: "${context.title}" (${context.url})`,
-    `Visible headings: ${listOrNone(context.page.headings)}`,
-    `Visible buttons: ${listLabeledOrNone(context.page.buttons)}`,
-    `Visible links: ${listLabeledOrNone(context.page.links)}`,
-    `Visible inputs: ${listOrNone(inputSummaries)}`,
-    `Open dialogs: ${listOrNone(context.dialogs)}`,
     context.selection ? `Selected text: "${context.selection}"` : null,
     context.primaryContent ? `Primary content: "${context.primaryContent}"` : null,
     context.focusedElement
       ? `Currently focused: ${context.focusedElement.label ?? context.focusedElement.type}` +
         (context.focusedElement.value ? ` (current value: "${context.focusedElement.value}")` : '')
       : null,
+    'Page structure (interactive elements carry a #ref you can use as the action target):',
+    renderTree(context.tree),
   ]
 
-  if (context.activeDialog) {
-    const dialogInputSummaries = context.activeDialog.inputs.map(
-      (input) => `${input.label} (${input.type})`,
-    )
+  if (dialog) {
     lines.push(
-      `A dialog titled "${context.activeDialog.label}" is currently open. Its buttons: ` +
-        `${listLabeledOrNone(context.activeDialog.buttons)}. Its inputs: ${listOrNone(dialogInputSummaries)}. ` +
-        `The background page's buttons/inputs listed above are not directly interactable while this ` +
-        `dialog is open — prefer a target from inside the dialog instead.`,
+      `A dialog titled "${dialog.name}" is currently open — it's the "dialog" node above. The ` +
+        'rest of the page is not directly interactable while this dialog is open — prefer a ' +
+        'target from inside the dialog instead.',
     )
   }
 
