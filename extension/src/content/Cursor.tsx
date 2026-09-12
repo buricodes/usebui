@@ -17,20 +17,33 @@ type CursorProps = {
   hasAudioError?: boolean
 }
 
-function CursorGlyph({ dimmed }: { dimmed?: boolean }) {
+function CursorGlyph({
+  dimmed,
+  glow = true,
+  face = false,
+}: {
+  dimmed?: boolean
+  glow?: boolean
+  face?: boolean
+}) {
   const gradientId = dimmed ? 'buiGrad' : 'buiGradAwake'
   return (
     <>
-      <div className="bui-cursor-glow" style={{ background: dimmed ? '#FF8038' : '#FF5F1E' }} />
+      {glow && (
+        <div className={['bui-cursor-glow', dimmed && 'bui-cursor-glow--dimmed'].filter(Boolean).join(' ')} />
+      )}
       <svg
         xmlns="http://www.w3.org/2000/svg"
         width="18"
         height="18"
         viewBox="0 0 24 24"
-        className={['bui-cursor-triangle', dimmed && 'bui-cursor-triangle--sleeping']
+        className={[
+          'bui-cursor-triangle',
+          dimmed && 'bui-cursor-triangle--sleeping',
+          !glow && 'bui-cursor-triangle--no-glow',
+        ]
           .filter(Boolean)
           .join(' ')}
-        style={{ filter: 'drop-shadow(0 1px 10px rgba(255,124,52,.6))' }}
       >
         <defs>
           <linearGradient
@@ -43,15 +56,15 @@ function CursorGlyph({ dimmed }: { dimmed?: boolean }) {
           >
             {dimmed ? (
               <>
-                <stop offset="0" stopColor="#FFE7CB" />
-                <stop offset=".5" stopColor="#FFB878" />
-                <stop offset="1" stopColor="#FF8038" />
+                <stop offset="0" className="bui-cursor-grad-dimmed-1" />
+                <stop offset=".5" className="bui-cursor-grad-dimmed-2" />
+                <stop offset="1" className="bui-cursor-grad-dimmed-3" />
               </>
             ) : (
               <>
-                <stop offset="0" stopColor="#FFF6EA" />
-                <stop offset=".45" stopColor="#FFA85F" />
-                <stop offset="1" stopColor="#FF5F1E" />
+                <stop offset="0" className="bui-cursor-grad-awake-1" />
+                <stop offset=".45" className="bui-cursor-grad-awake-2" />
+                <stop offset="1" className="bui-cursor-grad-awake-3" />
               </>
             )}
           </linearGradient>
@@ -63,6 +76,19 @@ function CursorGlyph({ dimmed }: { dimmed?: boolean }) {
           strokeWidth="3"
           strokeLinejoin="round"
         />
+        {face && (
+          <>
+            <circle cx="9.3" cy="13.6" r="1" fill="var(--bui-ink)" />
+            <circle cx="14.7" cy="13.6" r="1" fill="var(--bui-ink)" />
+            <path
+              d="M9.6 16.3 Q12 18 14.4 16.3"
+              fill="none"
+              stroke="var(--bui-ink)"
+              strokeWidth="1.1"
+              strokeLinecap="round"
+            />
+          </>
+        )}
       </svg>
     </>
   )
@@ -71,8 +97,67 @@ function CursorGlyph({ dimmed }: { dimmed?: boolean }) {
 function SpinnerBadge() {
   return (
     <div className="bui-cursor-badge">
-      <div className="bui-cursor-badge-spinner" />
+      <div className="bui-cursor-badge-spinner">
+        <svg viewBox="0 0 12 12" width="12" height="12">
+          <circle
+            className="bui-cursor-badge-spinner-ring"
+            cx="6"
+            cy="6"
+            r="4.4"
+            fill="none"
+            stroke="var(--bui-primary)"
+            strokeWidth="1.6"
+            strokeLinecap="round"
+            strokeDasharray="18 9"
+          />
+        </svg>
+      </div>
     </div>
+  )
+}
+
+const LISTEN_WAVES = [
+  { d: 'M-15 -5 Q-19 0 -15 5', delay: '0s' },
+  { d: 'M-15 -5 Q-19 0 -15 5', delay: '0.33s' },
+  { d: 'M-15 -5 Q-19 0 -15 5', delay: '0.66s' },
+]
+const LISTEN_TICKS = [
+  { d: 'M15 -9 L19 -12', delay: '0s' },
+  { d: 'M18 -3 L23 -4', delay: '0.15s' },
+  { d: 'M15 3 L19 6', delay: '0.3s' },
+]
+
+function ListeningBadge() {
+  return (
+    <svg
+      viewBox="-32 -18 64 36"
+      className="bui-cursor-listen-fx"
+      xmlns="http://www.w3.org/2000/svg"
+    >
+      {LISTEN_WAVES.map(({ d, delay }, i) => (
+        <path
+          key={i}
+          className="bui-cursor-listen-wave"
+          d={d}
+          fill="none"
+          stroke="var(--bui-primary)"
+          strokeWidth="2.2"
+          strokeLinecap="round"
+          style={{ animationDelay: delay, transformOrigin: '-15px 0px' }}
+        />
+      ))}
+      {LISTEN_TICKS.map(({ d, delay }, i) => (
+        <path
+          key={i}
+          className="bui-cursor-listen-tick"
+          d={d}
+          stroke="var(--bui-primary)"
+          strokeWidth="2.2"
+          strokeLinecap="round"
+          style={{ animationDelay: delay }}
+        />
+      ))}
+    </svg>
   )
 }
 
@@ -114,16 +199,13 @@ export function Cursor({
         {mode === 'listening' ? (
           <motion.div
             key="listening"
-            className="bui-waveform"
             initial={{ opacity: 0, scale: 0.5 }}
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.5 }}
             transition={SWAP_TRANSITION}
           >
-            <span className="bui-waveform-bar" />
-            <span className="bui-waveform-bar" />
-            <span className="bui-waveform-bar" />
-            <span className="bui-waveform-bar" />
+            <CursorGlyph face />
+            <ListeningBadge />
           </motion.div>
         ) : mode === 'processing' ? (
           <motion.div
@@ -133,7 +215,7 @@ export function Cursor({
             exit={{ opacity: 0, scale: 0.5 }}
             transition={{ duration: 0.15, ease: 'easeOut' }}
           >
-            <CursorGlyph />
+            <CursorGlyph glow={false} />
             <SpinnerBadge />
           </motion.div>
         ) : mode === 'speaking' ? (

@@ -6,6 +6,9 @@ export type ContextNode = {
   required?: boolean
   selected?: boolean
   current?: boolean
+  expanded?: boolean
+  checked?: boolean
+  disabled?: boolean
   children?: ContextNode[]
 }
 

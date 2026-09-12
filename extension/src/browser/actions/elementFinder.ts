@@ -58,12 +58,28 @@ function normalizeQuery(query: string): string {
   return normalized.trim()
 }
 
-export function isVisible(element: HTMLElement): boolean {
+// True if this element isn't hidden via display/visibility/an ancestor chain - deliberately
+// excludes the opacity and rect-size checks, since a zero-size container (a portal-root div,
+// commonly) can legitimately wrap a position:fixed/absolute descendant that escapes its box
+// and renders elsewhere - so a subtree walk shouldn't stop here, only a leaf-visibility check should.
+export function isRenderable(element: HTMLElement): boolean {
   const style = getComputedStyle(element)
-  if (style.visibility === 'hidden' || style.display === 'none' || Number(style.opacity) === 0) {
-    return false
-  }
-  if (element.offsetParent === null && style.position !== 'fixed') return false
+  if (style.visibility === 'hidden' || style.display === 'none') return false
+  return !(element.offsetParent === null && style.position !== 'fixed')
+}
+
+export function isVisible(element: HTMLElement): boolean {
+  if (!isRenderable(element)) return false
+  const style = getComputedStyle(element)
+
+  // Custom-styled checkboxes/radios routinely hide the native input (opacity:0, 0x0 box)
+  // and render the actual checkmark/label via a sibling element instead - the opacity/size
+  // checks below would wrongly flag these as invisible, so skip them for this element type.
+  const isCheckable =
+    element instanceof HTMLInputElement && (element.type === 'checkbox' || element.type === 'radio')
+  if (isCheckable) return true
+
+  if (Number(style.opacity) === 0) return false
   const rect = element.getBoundingClientRect()
   return rect.width > 0 && rect.height > 0
 }
@@ -99,12 +115,38 @@ export function getAccessibleText(element: HTMLElement): string {
   return collapseExactDuplicate(rendered)
 }
 
-export function getElementState(element: HTMLElement): { selected?: boolean; current?: boolean } {
-  const state: { selected?: boolean; current?: boolean } = {}
+export function getElementState(element: HTMLElement): {
+  selected?: boolean
+  current?: boolean
+  expanded?: boolean
+  checked?: boolean
+  disabled?: boolean
+} {
+  const state: {
+    selected?: boolean
+    current?: boolean
+    expanded?: boolean
+    checked?: boolean
+    disabled?: boolean
+  } = {}
   if (element.getAttribute('aria-selected') === 'true') state.selected = true
 
   const current = element.getAttribute('aria-current')
   if (current && current !== 'false') state.current = true
+
+  if (element.getAttribute('aria-expanded') === 'true') state.expanded = true
+
+  const isNativeCheckable =
+    element instanceof HTMLInputElement && (element.type === 'checkbox' || element.type === 'radio')
+  if (element.getAttribute('aria-checked') === 'true' || (isNativeCheckable && element.checked)) {
+    state.checked = true
+  }
+
+  // 'disabled' exists on button/input/textarea/select/optgroup/option/fieldset - checked generically
+  // rather than an instanceof chain over all of them. Custom-styled controls (no native disabled
+  // property) commonly use aria-disabled instead, so both are checked.
+  const nativeDisabled = 'disabled' in element && (element as unknown as { disabled: boolean }).disabled
+  if (nativeDisabled || element.getAttribute('aria-disabled') === 'true') state.disabled = true
 
   return state
 }
@@ -175,6 +217,13 @@ export function getFieldLabel(element: HTMLElement): string {
 
   const wrappingLabel = element.closest<HTMLElement>('label')
   if (wrappingLabel?.innerText?.trim()) return collapseWhitespace(wrappingLabel.innerText)
+
+  // Some custom checkbox/radio rows wrap only the input's visual box in a bare <label>,
+  // with the actual visible text as a sibling element in the shared row container instead -
+  // fall back to that row's text in that case.
+  if (wrappingLabel?.parentElement?.innerText?.trim()) {
+    return collapseWhitespace(wrappingLabel.parentElement.innerText)
+  }
 
   return element.getAttribute('placeholder') || element.getAttribute('name') || ''
 }

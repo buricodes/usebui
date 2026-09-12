@@ -1,7 +1,6 @@
 import { createRoot } from 'react-dom/client'
 
 import { DOCK_HOST_ID } from '@/const/dom'
-import { getBrowserContext } from '@/browser/context'
 import { buildBuiFontFaceCss } from '@/lib/buiFonts'
 import { watchAudioContextLifecycle } from '@/services/tts'
 import tailwindCss from '@/styles/globals.css?inline'
@@ -38,4 +37,3 @@ function mount() {
 
 mount()
 watchAudioContextLifecycle()
-window.__buiGetBrowserContext = getBrowserContext

@@ -50,6 +50,12 @@ export default defineManifest({
       js: ['src/content/index.tsx'],
       run_at: 'document_idle',
     },
+    {
+      matches: ['<all_urls>'],
+      js: ['src/content/mainWorldDebug.ts'],
+      run_at: 'document_idle',
+      world: 'MAIN',
+    },
   ],
   permissions: ['storage', 'tabs', 'activeTab', 'cookies'],
   host_permissions: ['http://localhost:8787/*', `${CLERK_SYNC_HOST}/*`, `${CLERK_FRONTEND_API}/*`],
