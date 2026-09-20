@@ -52,9 +52,6 @@ function collectNamedDescendants(node: ContextNode, limit: number, names: string
   return names
 }
 
-// A group/dialog node's own label is generic ("group", "dialog \"Untitled dialog\"") - list what's
-// actually inside it so a diff reads as "Incident Details hid 9 items: Primary Young Person,
-// Title of the incident, ..." instead of just a bare count.
 function describePreview(node: ContextNode): string {
   if (node.role !== 'group' && node.role !== 'dialog') return ''
   const names: string[] = []
@@ -62,8 +59,6 @@ function describePreview(node: ContextNode): string {
     if (names.length >= PREVIEW_LIMIT + 1) break
     collectNamedDescendants(child, PREVIEW_LIMIT + 1, names)
   }
-  // A group/dialog's own name is usually borrowed from one of its own heading children
-  // (deriveGroupName / dialog naming) - don't repeat that same text back as if it were new content.
   const filtered = node.name ? names.filter((name) => name !== node.name) : names
   if (filtered.length === 0) return ''
   const shown = filtered.slice(0, PREVIEW_LIMIT)
@@ -97,10 +92,6 @@ function describeRemoved(node: ContextNode, anchor: ContextChangeAnchor | null):
   return `${count} ${items} disappeared from the page: ${describeNodeLabel(node)}${preview}`
 }
 
-// Every field fieldsEqual() checks must have a fragment here, or a change to it (alone, or
-// alongside another field) gets silently dropped instead of reported - composes all applicable
-// fragments instead of returning on the first match, since e.g. a select trigger's name and its
-// expanded state commonly change in the same tick (closing while updating to the picked value).
 function describeChanged(before: ContextNode, after: ContextNode): string | null {
   const fragments: string[] = []
   if (!before.expanded && after.expanded) fragments.push('expanded')

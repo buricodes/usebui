@@ -10,7 +10,9 @@ declare global {
     __buiTeach?: (steps: TeachStep[], closing?: string) => Promise<void>
     __buiDiffStart?: () => void
     __buiDiffCheck?: () => ContextChange[]
-    __buiDiffWatch?: (debounceMs?: number) => void
+    __buiDiffWatch?: (debounceMs?: number, maxWaitMs?: number) => void
     __buiDiffUnwatch?: () => void
+    __buiPipelineStart?: () => void
+    __buiPipelineStop?: () => ContextChange[]
   }
 }

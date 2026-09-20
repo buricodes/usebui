@@ -39,6 +39,10 @@ import type { WorkspaceBlock } from '@/ai/tambo/workspaceBlock'
 import { parseBuiAction } from '@/ai/actionSchema'
 import { getBrowserContext } from '@/browser/context'
 import { AWAITING_SPEECH_TIMEOUT_MS, MAX_VISIBLE_MESSAGES, STT_PROVIDER } from '@/const/voice'
+import {
+  startContextChangeWatcher,
+  stopContextChangeWatcher,
+} from '@/observation/contextChangeWatcher'
 import { arrayBufferToBase64, base64ToArrayBuffer } from '@/utils/audioEncoding'
 import { pushDebugLogs } from '@/lib/debugLog'
 
@@ -91,6 +95,7 @@ export function useBuiConversation({
   const pendingSpeechRef = useRef<PendingSpeech | null>(null)
   const voiceFinishRef = useRef<((error?: { reason: VoiceErrorReason }) => void) | null>(null)
   const resolvedJobIdsRef = useRef<Set<number>>(new Set())
+  const contextWatcherStoppedRef = useRef(true)
 
   function dismissWorkspace() {
     setWorkspaceBlocks([])
@@ -520,6 +525,10 @@ export function useBuiConversation({
         : { ...baseRequest, proactive: 'true' }
 
     chrome.runtime.sendMessage(request)
+    if (source.kind === 'voice' && !contextWatcherStoppedRef.current) {
+      contextWatcherStoppedRef.current = true
+      stopContextChangeWatcher()
+    }
     if (gestureCandidates.length > 0) onGestureCandidatesUsed()
   }
 
@@ -749,6 +758,13 @@ export function useBuiConversation({
       }
     },
     onStateChange: (nextState) => {
+      if (nextState === 'listening') {
+        contextWatcherStoppedRef.current = false
+        startContextChangeWatcher()
+      } else if ((nextState === 'idle' || nextState === 'error') && !contextWatcherStoppedRef.current) {
+        contextWatcherStoppedRef.current = true
+        stopContextChangeWatcher()
+      }
       onVoiceStateChange?.(nextState)
     },
   })

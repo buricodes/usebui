@@ -24,9 +24,6 @@ const DIALOG_SELECTOR = '[role="dialog"], [role="alertdialog"], dialog[open]'
 const CHECKABLE_SELECTOR =
   'input[type="checkbox"], input[type="radio"], [role="checkbox"], [role="radio"], [role="menuitemcheckbox"], [role="menuitemradio"]'
 const RADIO_SELECTOR = 'input[type="radio"], [role="radio"], [role="menuitemradio"]'
-// Composite-widget descendants (listbox/combobox options, menu items, tabs) - same actionable
-// leaf shape as a button/link, just a different ARIA role. Command palettes (cmdk/shadcn Command),
-// dropdown menus, and tab bars all use these and were previously invisible to detectRole entirely.
 const OPTION_SELECTOR = '[role="option"]'
 const MENUITEM_SELECTOR = '[role="menuitem"]'
 const TAB_SELECTOR = '[role="tab"]'
@@ -97,8 +94,6 @@ function deriveGroupName(element: HTMLElement, children: ContextNode[]): string 
     if (text) return collapseWhitespace(text)
   }
 
-  // Most sections are introduced by their own heading child - name the group after it so a
-  // diff can say "Incident Details hid 9 items" instead of just "group hid 9 items".
   const heading = children.find((child) => child.role === 'heading')
   return heading?.name || undefined
 }
@@ -133,12 +128,6 @@ export function buildContextSnapshot(): ContextSnapshot {
       const role = detectRole(child)
 
       if (role) {
-        // aria-hidden on THIS element specifically (not an ancestor - see shouldSkipSubtree) is a
-        // deliberate, narrow signal, unlike the container case fixed above: it's how libraries mark
-        // a hidden "bubble" input (e.g. Radix Checkbox's native mirror input, kept only for <form>
-        // compatibility) as not meant for any user, sighted or not - and since it's deliberately
-        // sized non-zero (1x1px + clip-path) to dodge naive visibility checks, isVisible() alone
-        // isn't enough to catch it.
         if (!isVisible(child) || child.getAttribute('aria-hidden') === 'true') continue
         const node = describeNode(child, role)
         nodeElements.set(node, child)
@@ -147,9 +136,10 @@ export function buildContextSnapshot(): ContextSnapshot {
           node.ref = `#${refCounter}`
           refTable.set(node.ref, child)
           leafElements.set(node, child)
-        } else {
-          const dialogChildren = walkChildren(child)
-          if (dialogChildren.length > 0) node.children = dialogChildren
+        }
+        if (role === 'dialog' || role === 'heading') {
+          const innerChildren = walkChildren(child)
+          if (innerChildren.length > 0) node.children = innerChildren
         }
         nodes.push(node)
         continue

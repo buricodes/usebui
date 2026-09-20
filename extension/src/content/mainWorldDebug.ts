@@ -2,11 +2,8 @@ import { getBrowserContext } from '@/browser/context'
 import { buildContextSnapshot } from '@/browser/context/domTree'
 import type { ContextSnapshot } from '@/browser/context/domTree'
 import { diffContextSnapshots } from '@/browser/context/diffContext'
+import { startContextChangeWatcher, stopContextChangeWatcher } from '@/observation/contextChangeWatcher'
 
-// Runs in the MAIN world (see manifest.config.ts) so these globals live on the page's own
-// window - the one DevTools' console already defaults to - instead of the isolated content
-// script's separate world, which would otherwise require picking a growing "Bui / Extension"
-// entry from the console's context dropdown after every reload.
 window.__buiGetBrowserContext = getBrowserContext
 
 let pendingDiffSnapshot: ContextSnapshot | null = null
@@ -41,30 +38,40 @@ window.__buiDiffCheck = () => {
 let watchBaseline: ContextSnapshot | null = null
 let watchObserver: MutationObserver | null = null
 let watchDebounceTimer: ReturnType<typeof setTimeout> | null = null
+let watchMaxWaitTimer: ReturnType<typeof setTimeout> | null = null
 let watchEventHandler: (() => void) | null = null
 
-function scheduleWatchDiff(debounceMs: number) {
-  if (watchDebounceTimer) clearTimeout(watchDebounceTimer)
-  watchDebounceTimer = setTimeout(() => {
-    if (!watchBaseline) return
-    const after = buildContextSnapshot()
-    logDiff(watchBaseline, after, 'auto-diff')
-    watchBaseline = after
-  }, debounceMs)
+function runWatchDiff() {
+  if (watchDebounceTimer) {
+    clearTimeout(watchDebounceTimer)
+    watchDebounceTimer = null
+  }
+  if (watchMaxWaitTimer) {
+    clearTimeout(watchMaxWaitTimer)
+    watchMaxWaitTimer = null
+  }
+  if (!watchBaseline) return
+  const after = buildContextSnapshot()
+  logDiff(watchBaseline, after, 'auto-diff')
+  watchBaseline = after
 }
 
-// Click/input/change also trigger a re-check, since a checkbox's .checked property (or other
-// JS-only state) can change without any attribute mutation for MutationObserver to catch.
-window.__buiDiffWatch = (debounceMs = 400) => {
+function scheduleWatchDiff(debounceMs: number, maxWaitMs: number) {
+  if (watchDebounceTimer) clearTimeout(watchDebounceTimer)
+  watchDebounceTimer = setTimeout(runWatchDiff, debounceMs)
+  if (!watchMaxWaitTimer) watchMaxWaitTimer = setTimeout(runWatchDiff, maxWaitMs)
+}
+
+window.__buiDiffWatch = (debounceMs = 400, maxWaitMs = 1500) => {
   if (watchObserver) {
     console.warn('[bui] already watching - call __buiDiffUnwatch() first')
     return
   }
   watchBaseline = buildContextSnapshot()
-  watchObserver = new MutationObserver(() => scheduleWatchDiff(debounceMs))
+  watchObserver = new MutationObserver(() => scheduleWatchDiff(debounceMs, maxWaitMs))
   watchObserver.observe(document.body, { childList: true, subtree: true, attributes: true })
 
-  watchEventHandler = () => scheduleWatchDiff(debounceMs)
+  watchEventHandler = () => scheduleWatchDiff(debounceMs, maxWaitMs)
   for (const type of ['click', 'input', 'change']) {
     document.addEventListener(type, watchEventHandler, { capture: true, passive: true })
   }
@@ -75,6 +82,8 @@ window.__buiDiffUnwatch = () => {
   watchObserver?.disconnect()
   watchObserver = null
   if (watchDebounceTimer) clearTimeout(watchDebounceTimer)
+  if (watchMaxWaitTimer) clearTimeout(watchMaxWaitTimer)
+  watchMaxWaitTimer = null
   if (watchEventHandler) {
     for (const type of ['click', 'input', 'change']) {
       document.removeEventListener(type, watchEventHandler, { capture: true })
@@ -83,4 +92,12 @@ window.__buiDiffUnwatch = () => {
   }
   watchBaseline = null
   console.log('[bui] auto-diff stopped')
+}
+
+window.__buiPipelineStart = () => {
+  startContextChangeWatcher()
+}
+
+window.__buiPipelineStop = () => {
+  return stopContextChangeWatcher()
 }
