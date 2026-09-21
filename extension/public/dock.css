@@ -11,8 +11,6 @@
   --bui-ink-on: #ffe7d6;
   --bui-z-top: 2147483647;
   --bui-cursor-size: 18px;
-  --bui-highlight-shadow-rest: color-mix(in srgb, var(--bui-primary) 25%, transparent);
-  --bui-highlight-shadow-peak: color-mix(in srgb, var(--bui-primary) 8%, transparent);
 
   --bui-cursor-ink: #ff5f1e;
   --bui-cursor-ink-dimmed: #ff8038;
@@ -349,33 +347,6 @@
   }
 }
 
-.bui-highlight {
-  position: fixed;
-  z-index: var(--bui-z-top);
-  pointer-events: none;
-  box-sizing: border-box;
-  border: 2px solid var(--bui-highlight-color, var(--bui-primary));
-  border-radius: 8px;
-  animation: bui-highlight-pulse 1s ease-in-out 2;
-}
-
-@keyframes bui-highlight-pulse {
-  0%,
-  100% {
-    box-shadow: 0 0 0 4px var(--bui-highlight-shadow-rest);
-  }
-  50% {
-    box-shadow: 0 0 0 10px var(--bui-highlight-shadow-peak);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .bui-highlight {
-    animation: none;
-    box-shadow: 0 0 0 4px var(--bui-highlight-shadow-rest);
-  }
-}
-
 .bui-click-ripple {
   position: fixed;
   z-index: var(--bui-z-top);
@@ -602,4 +573,3 @@
   color: var(--bui-on-primary);
   border-color: var(--bui-primary);
 }
-

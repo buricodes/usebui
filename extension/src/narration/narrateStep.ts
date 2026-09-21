@@ -76,5 +76,7 @@ export function narrateStep(step: ExecutionStep): NarratedMessage | null {
       return both("Looks like that's already done!")
     case 'error':
       return both('Something went wrong trying to do that.')
+    case 'nothing-to-do':
+      return both("I couldn't find anything to do for that — could you tell me a bit more?")
   }
 }

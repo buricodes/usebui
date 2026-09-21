@@ -7,7 +7,7 @@ import type { AgentName } from '@/session/agentJob'
 import type { TaskState, TaskStatus } from '@/session/taskState'
 import type { ContextVerification } from '@/types/browserContext'
 
-const MAX_ITERATIONS = 8
+export const MAX_ITERATIONS = 8
 
 export type StepExecutor = (
   action: Exclude<BuiAction, { type: 'reply' } | { type: 'teach' } | { type: 'background_task' }>,
@@ -36,6 +36,7 @@ export type ExecutionStep =
       events: ObservationEvent[]
     }
   | { kind: 'error' }
+  | { kind: 'nothing-to-do' }
 
 export type ExecutionSeed = {
   taskId: string
@@ -58,7 +59,7 @@ function isBackgroundTaskAction(
   return action.type === 'background_task'
 }
 
-function isSameAction(a: BuiAction, b: BuiAction): boolean {
+export function isSameAction(a: BuiAction, b: BuiAction): boolean {
   return JSON.stringify(a) === JSON.stringify(b)
 }
 

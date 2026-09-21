@@ -12,15 +12,19 @@ import { generateRandomFieldValue } from '@/browser/actions/randomFieldValue'
 import { readRelatedStatusText } from '@/verification/readRelatedStatusText'
 
 const SCROLL_SETTLE_DELAY = 450
-const HIGHLIGHT_DURATION = 2000
 const CLICK_PRESS_DURATION = 150
 const RIPPLE_DURATION = 500
 const FILL_CONFIRM_DELAY_MS = 150
 const PRONOUN_TARGETS = ['it', 'that', 'this']
-const REF_TARGET_PATTERN = /^#\d+$/
+// Accepts a bare numeric target too — the backend sometimes drops the leading "#".
+const REF_TARGET_PATTERN = /^#?\d+$/
 
 function isPronounTarget(target: string): boolean {
   return PRONOUN_TARGETS.includes(target.trim().toLowerCase())
+}
+
+function toRefString(target: string): string {
+  return target.startsWith('#') ? target : `#${target}`
 }
 
 export type FillResult = { found: boolean; valueConfirmed: boolean }
@@ -33,16 +37,12 @@ type LocateResult =
 type Point = { x: number; y: number }
 
 export function useElementActions(moveTo: (x: number, y: number) => void) {
-  const [highlightRect, setHighlightRect] = useState<DOMRect | null>(null)
   const [ripple, setRipple] = useState<Point | null>(null)
   const [cursorPressed, setCursorPressed] = useState(false)
   const [isAnticipating, setIsAnticipating] = useState(false)
   const latestRequest = useRef(0)
   const lastElement = useRef<HTMLElement | null>(null)
 
-  // INFO: a brief beat before the cursor commits to moving or clicking — gives Bui's actions a
-  // bit of "wind-up" instead of feeling instant/robotic. Purely a timing+visual layer on top of
-  // the existing glide/press choreography, doesn't touch how movement itself works.
   async function anticipate() {
     setIsAnticipating(true)
     await wait(CURSOR_ANTICIPATE_DURATION_MS)
@@ -54,7 +54,8 @@ export function useElementActions(moveTo: (x: number, y: number) => void) {
     findByQuery: (query: string) => HTMLElement | null,
   ): HTMLElement | null {
     const trimmed = target.trim()
-    if (REF_TARGET_PATTERN.test(trimmed)) return resolveByRef(trimmed) ?? findByQuery(target)
+    if (REF_TARGET_PATTERN.test(trimmed))
+      return resolveByRef(toRefString(trimmed)) ?? findByQuery(target)
 
     const normalized = trimmed.toLowerCase()
     if (isPronounTarget(normalized)) return lastElement.current
@@ -73,13 +74,6 @@ export function useElementActions(moveTo: (x: number, y: number) => void) {
   async function readRelatedStatus(target: string): Promise<string | undefined> {
     const element = resolveElement(target)
     return element ? readRelatedStatusText(element) : undefined
-  }
-
-  function flashHighlight(rect: DOMRect, requestId: number) {
-    setHighlightRect(rect)
-    window.setTimeout(() => {
-      if (latestRequest.current === requestId) setHighlightRect(null)
-    }, HIGHLIGHT_DURATION)
   }
 
   function triggerRipple(point: Point) {
@@ -125,18 +119,11 @@ export function useElementActions(moveTo: (x: number, y: number) => void) {
     moveTo(located.rect.left + located.rect.width / 2, located.rect.top + located.rect.height / 2)
   }
 
-  async function revealLocated(located: Extract<LocateResult, { status: 'found' }>) {
-    await moveCursorTo(located)
-    if (latestRequest.current !== located.requestId) return
-
-    flashHighlight(located.rect, located.requestId)
-  }
-
   async function revealResult(located: LocateResult): Promise<boolean> {
     if (located.status === 'not-found') return false
     if (located.status === 'stale') return true
 
-    await revealLocated(located)
+    await moveCursorTo(located)
     return true
   }
 
@@ -144,18 +131,9 @@ export function useElementActions(moveTo: (x: number, y: number) => void) {
     return revealResult(await locateAndSettle(target))
   }
 
-  // INFO: highlight without moving the cursor there — extracted out of revealLocated so it can
-  // stand alone as its own step, not just a side effect bundled into point/click/fill.
-  async function highlightResult(located: LocateResult): Promise<boolean> {
-    if (located.status === 'not-found') return false
-    if (located.status === 'stale') return true
-
-    flashHighlight(located.rect, located.requestId)
-    return true
-  }
-
   async function highlightElement(target: string): Promise<boolean> {
-    return highlightResult(await locateAndSettle(target))
+    const located = await locateAndSettle(target)
+    return located.status !== 'not-found'
   }
 
   async function scrollToElement(target: string): Promise<boolean> {
@@ -175,7 +153,6 @@ export function useElementActions(moveTo: (x: number, y: number) => void) {
     if (located.status === 'not-found') return false
     if (located.status === 'stale') return true
 
-    flashHighlight(located.rect, located.requestId)
     return true
   }
 
@@ -183,7 +160,7 @@ export function useElementActions(moveTo: (x: number, y: number) => void) {
     if (located.status === 'not-found') return false
     if (located.status === 'stale') return true
 
-    await revealLocated(located)
+    await moveCursorTo(located)
     await wait(CURSOR_GLIDE_DURATION_MS)
     if (latestRequest.current !== located.requestId) return true
 
@@ -251,7 +228,6 @@ export function useElementActions(moveTo: (x: number, y: number) => void) {
       if (settled.status === 'not-found') continue
 
       moveTo(settled.rect.left + settled.rect.width / 2, settled.rect.top + settled.rect.height / 2)
-      flashHighlight(settled.rect, requestId)
       await wait(CURSOR_GLIDE_DURATION_MS)
       if (latestRequest.current !== requestId) break
 
@@ -268,7 +244,6 @@ export function useElementActions(moveTo: (x: number, y: number) => void) {
   }
 
   return {
-    highlightRect,
     ripple,
     cursorPressed,
     isAnticipating,

@@ -28,7 +28,8 @@ const OPTION_SELECTOR = '[role="option"]'
 const MENUITEM_SELECTOR = '[role="menuitem"]'
 const TAB_SELECTOR = '[role="tab"]'
 const NON_RENDERING_TAGS = new Set(['script', 'style', 'template', 'noscript', 'svg'])
-const MAX_LEAF_NODES = 120
+// Jev's "target" choice question caps at 255 options, one per ref — keep well under that.
+const MAX_LEAF_NODES = 250
 
 function describeInputType(element: HTMLElement): string {
   if (element instanceof HTMLTextAreaElement) return 'textarea'
@@ -41,7 +42,8 @@ function detectRole(element: HTMLElement): string | null {
   if (element.matches(DIALOG_SELECTOR)) return 'dialog'
   if (element.matches(BUTTON_SELECTOR)) return 'button'
   if (element.matches(LINK_SELECTOR)) return 'link'
-  if (element.matches(CHECKABLE_SELECTOR)) return element.matches(RADIO_SELECTOR) ? 'radio' : 'checkbox'
+  if (element.matches(CHECKABLE_SELECTOR))
+    return element.matches(RADIO_SELECTOR) ? 'radio' : 'checkbox'
   if (element.matches(OPTION_SELECTOR)) return 'option'
   if (element.matches(MENUITEM_SELECTOR)) return 'menuitem'
   if (element.matches(TAB_SELECTOR)) return 'tab'
@@ -55,7 +57,14 @@ function shouldSkipSubtree(element: HTMLElement): boolean {
 }
 
 function describeNode(element: HTMLElement, role: string): ContextNode {
-  if (role === 'heading' || role === 'button' || role === 'link' || role === 'option' || role === 'menuitem' || role === 'tab') {
+  if (
+    role === 'heading' ||
+    role === 'button' ||
+    role === 'link' ||
+    role === 'option' ||
+    role === 'menuitem' ||
+    role === 'tab'
+  ) {
     return { role, name: getAccessibleText(element), ...getElementState(element) }
   }
   if (role === 'checkbox' || role === 'radio') {
@@ -98,10 +107,28 @@ function deriveGroupName(element: HTMLElement, children: ContextNode[]): string 
   return heading?.name || undefined
 }
 
-let lastRefTable = new Map<string, HTMLElement>()
+const elementRefs = new WeakMap<HTMLElement, string>()
+const refToElement = new Map<string, HTMLElement>()
+let nextRefId = 0
+
+function getOrAssignRef(element: HTMLElement): string {
+  const existing = elementRefs.get(element)
+  if (existing) return existing
+  nextRefId += 1
+  const ref = `#${nextRefId}`
+  elementRefs.set(element, ref)
+  refToElement.set(ref, element)
+  return ref
+}
+
+export function describeRefTarget(ref: string): string {
+  const element = resolveByRef(ref)
+  if (!element) return ref
+  return getFieldLabel(element) || getAccessibleText(element) || ref
+}
 
 export function resolveByRef(ref: string): HTMLElement | null {
-  return lastRefTable.get(ref) ?? null
+  return refToElement.get(ref) ?? null
 }
 
 export type ContextSnapshot = {
@@ -114,12 +141,11 @@ export function buildContextTree(): ContextNode {
 }
 
 export function buildContextSnapshot(): ContextSnapshot {
-  const refTable = new Map<string, HTMLElement>()
-  const leafElements = new Map<ContextNode, HTMLElement>()
+  const dialogLeafElements = new Map<ContextNode, HTMLElement>()
+  const backgroundLeafElements = new Map<ContextNode, HTMLElement>()
   const nodeElements = new Map<ContextNode, HTMLElement>()
-  let refCounter = 0
 
-  function walkChildren(parent: Element): ContextNode[] {
+  function walkChildren(parent: Element, insideDialog: boolean): ContextNode[] {
     const nodes: ContextNode[] = []
 
     for (const child of Array.from(parent.children)) {
@@ -132,26 +158,28 @@ export function buildContextSnapshot(): ContextSnapshot {
         const node = describeNode(child, role)
         nodeElements.set(node, child)
         if (role !== 'dialog') {
-          refCounter += 1
-          node.ref = `#${refCounter}`
-          refTable.set(node.ref, child)
-          leafElements.set(node, child)
+          node.ref = getOrAssignRef(child)
+          ;(insideDialog ? dialogLeafElements : backgroundLeafElements).set(node, child)
         }
         if (role === 'dialog' || role === 'heading') {
-          const innerChildren = walkChildren(child)
+          const innerChildren = walkChildren(child, insideDialog || role === 'dialog')
           if (innerChildren.length > 0) node.children = innerChildren
         }
         nodes.push(node)
         continue
       }
 
-      const childNodes = walkChildren(child)
+      const childNodes = walkChildren(child, insideDialog)
       if (childNodes.length === 0) continue
       if (childNodes.length === 1) {
         nodes.push(...childNodes)
         continue
       }
-      const groupNode: ContextNode = { role: 'group', name: deriveGroupName(child, childNodes), children: childNodes }
+      const groupNode: ContextNode = {
+        role: 'group',
+        name: deriveGroupName(child, childNodes),
+        children: childNodes,
+      }
       nodeElements.set(groupNode, child)
       nodes.push(groupNode)
     }
@@ -159,24 +187,37 @@ export function buildContextSnapshot(): ContextSnapshot {
     return nodes
   }
 
-  const topLevel = walkChildren(document.body)
+  const topLevel = walkChildren(document.body, false)
   const tree: ContextNode = { role: 'root', children: topLevel.length > 0 ? topLevel : undefined }
   nodeElements.set(tree, document.body)
 
-  if (leafElements.size > MAX_LEAF_NODES) {
-    const prioritized = prioritizeByViewport(Array.from(leafElements.values()))
-    const keepElements = new Set(prioritized.slice(0, MAX_LEAF_NODES))
-    const keep = new Set<ContextNode>()
+  const totalLeaves = dialogLeafElements.size + backgroundLeafElements.size
+  if (totalLeaves > MAX_LEAF_NODES) {
+    let keep: Set<ContextNode>
 
-    for (const [node, element] of leafElements) {
-      if (keepElements.has(element)) keep.add(node)
-      else if (node.ref) refTable.delete(node.ref)
+    if (dialogLeafElements.size >= MAX_LEAF_NODES) {
+      const prioritized = prioritizeByViewport(Array.from(dialogLeafElements.values()))
+      const keepElements = new Set(prioritized.slice(0, MAX_LEAF_NODES))
+      keep = new Set(
+        Array.from(dialogLeafElements)
+          .filter(([, element]) => keepElements.has(element))
+          .map(([node]) => node),
+      )
+    } else {
+      keep = new Set(dialogLeafElements.keys())
+      const remaining = MAX_LEAF_NODES - dialogLeafElements.size
+      const prioritizedBackground = prioritizeByViewport(
+        Array.from(backgroundLeafElements.values()),
+      )
+      const keepBackgroundElements = new Set(prioritizedBackground.slice(0, remaining))
+      for (const [node, element] of backgroundLeafElements) {
+        if (keepBackgroundElements.has(element)) keep.add(node)
+      }
     }
 
     tree.children = pruneToKeepSet(tree.children ?? [], keep, nodeElements)
   }
 
-  lastRefTable = refTable
   return { tree, elements: nodeElements }
 }
 

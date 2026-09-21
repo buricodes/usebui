@@ -1,4 +1,5 @@
 import type { ResolvedAction, TeachStep, TeachStepType } from '@/ai/buiAction'
+import type { TurnAction } from '@/ai/turnAction'
 import { AGENT_NAMES } from '@/session/agentJob'
 import type { AgentName } from '@/session/agentJob'
 
@@ -56,6 +57,33 @@ export function parseBuiAction(parsed: unknown): ResolvedAction | null {
       action: { type: 'teach', steps, closing: typeof closing === 'string' ? closing : undefined },
       plan: parsedPlan,
     }
+  }
+  return null
+}
+
+export function parseTurnAction(parsed: unknown): TurnAction | null {
+  if (typeof parsed !== 'object' || parsed === null) return null
+  const { type, text, goal, steps, closing, agentName, jobId, taskType } = parsed as Record<
+    string,
+    unknown
+  >
+
+  if (type === 'reply' && typeof text === 'string') {
+    return { type: 'reply', text }
+  }
+  if (
+    type === 'background_task' &&
+    isAgentName(agentName) &&
+    typeof jobId === 'number' &&
+    typeof taskType === 'string'
+  ) {
+    return { type: 'background_task', agentName, jobId, taskType }
+  }
+  if (type === 'teach' && Array.isArray(steps) && steps.length > 0 && steps.every(isTeachStep)) {
+    return { type: 'teach', steps, closing: typeof closing === 'string' ? closing : undefined }
+  }
+  if (type === 'doing' && typeof text === 'string' && typeof goal === 'string') {
+    return { type: 'doing', text, goal }
   }
   return null
 }

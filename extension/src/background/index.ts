@@ -34,6 +34,12 @@ import { arrayBufferToBase64, BUI_SPEAK_MESSAGE, synthesizeSpeech } from '@/serv
 import type { SpeakMessageRequest } from '@/services/tts'
 import { BUI_TURN_EVENT_MESSAGE, BUI_TURN_MESSAGE, runTurn } from '@/services/turn'
 import type { TurnMessageRequest } from '@/services/turn'
+import { BUI_DECIDE_MESSAGE, BUI_GENERATE_CONTENT_MESSAGE } from '@/services/decide'
+import type {
+  DecideMessageRequest,
+  DecideResult,
+  GenerateContentMessageRequest,
+} from '@/services/decide'
 import {
   BUI_ADD_AGENT_JOB_MESSAGE,
   BUI_FETCH_JOB_RESULT_MESSAGE,
@@ -80,6 +86,75 @@ chrome.runtime.onMessage.addListener((message: ChatMessageRequest, _sender, send
   )
   return true
 })
+
+chrome.runtime.onMessage.addListener((message: DecideMessageRequest, _sender, sendResponse) => {
+  if (message?.type !== BUI_DECIDE_MESSAGE) return undefined
+  ;(async () => {
+    try {
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+        ...(await getAuthHeaders()),
+      }
+      const response = await fetch(`${BUI_BACKEND_URL}/api/v1/decide`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          context: message.context,
+          userRequest: message.userRequest,
+          plan: message.plan,
+          lastInteraction: message.lastInteraction,
+        }),
+      })
+      if (!response.ok) {
+        pushDebugLogs([`[decide] request failed: HTTP ${response.status}`])
+        sendResponse(null)
+        return
+      }
+      const envelope = await response.json()
+      sendResponse((envelope?.data as DecideResult | undefined) ?? null)
+    } catch (error) {
+      pushDebugLogs([
+        `[decide] request failed: ${error instanceof Error ? error.message : String(error)}`,
+      ])
+      sendResponse(null)
+    }
+  })()
+  return true
+})
+
+chrome.runtime.onMessage.addListener(
+  (message: GenerateContentMessageRequest, _sender, sendResponse) => {
+    if (message?.type !== BUI_GENERATE_CONTENT_MESSAGE) return undefined
+    ;(async () => {
+      try {
+        const headers: Record<string, string> = {
+          'Content-Type': 'application/json',
+          ...(await getAuthHeaders()),
+        }
+        const prompt = `Given this goal: "${message.goal}", what value should go in a form field labeled "${message.fieldLabel}"? Respond with just the value itself, nothing else — no quotes, no explanation.`
+        const response = await fetch(`${BUI_BACKEND_URL}/api/v1/complete`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ provider: 'claude-api', message: prompt }),
+        })
+        if (!response.ok) {
+          pushDebugLogs([`[generateContent] request failed: HTTP ${response.status}`])
+          sendResponse('')
+          return
+        }
+        const envelope = await response.json()
+        const content = envelope?.data?.content
+        sendResponse(typeof content === 'string' ? content.trim() : '')
+      } catch (error) {
+        pushDebugLogs([
+          `[generateContent] request failed: ${error instanceof Error ? error.message : String(error)}`,
+        ])
+        sendResponse('')
+      }
+    })()
+    return true
+  },
+)
 
 chrome.runtime.onMessage.addListener((message: HasSessionRequest, _sender, sendResponse) => {
   if (message?.type !== BUI_HAS_SESSION_MESSAGE) return undefined

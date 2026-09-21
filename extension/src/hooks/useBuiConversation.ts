@@ -6,8 +6,9 @@ import { useVoiceInput } from '@/hooks/useVoiceInput'
 import { useVoiceShortcut } from '@/hooks/useVoiceShortcut'
 import { createStepExecutor } from '@/execution/executeStep'
 import type { ActionHandlers } from '@/execution/executeStep'
-import { actionTarget, runExecutionLoop } from '@/execution/executionLoop'
+import { runExecutionLoop } from '@/execution/executionLoop'
 import type { ExecutionSeed, ExecutionStep } from '@/execution/executionLoop'
+import { runJevContinuationLoop } from '@/execution/jevContinuationLoop'
 import { hasSession } from '@/services/auth/authClient'
 import { useSession } from '@/session/useSession'
 import { isTaskExpired } from '@/session/taskState'
@@ -36,7 +37,7 @@ import type { SpeechQueue } from '@/services/tts'
 import { BUI_TURN_EVENT_MESSAGE, BUI_TURN_MESSAGE } from '@/services/turn'
 import type { TurnEventMessage, TurnMessageRequest } from '@/services/turn'
 import type { WorkspaceBlock } from '@/ai/tambo/workspaceBlock'
-import { parseBuiAction } from '@/ai/actionSchema'
+import { parseTurnAction } from '@/ai/actionSchema'
 import { getBrowserContext } from '@/browser/context'
 import { AWAITING_SPEECH_TIMEOUT_MS, MAX_VISIBLE_MESSAGES, STT_PROVIDER } from '@/const/voice'
 import {
@@ -96,6 +97,7 @@ export function useBuiConversation({
   const voiceFinishRef = useRef<((error?: { reason: VoiceErrorReason }) => void) | null>(null)
   const resolvedJobIdsRef = useRef<Set<number>>(new Set())
   const contextWatcherStoppedRef = useRef(true)
+  const jevLoopControllerRef = useRef<AbortController | null>(null)
 
   function dismissWorkspace() {
     setWorkspaceBlocks([])
@@ -129,7 +131,13 @@ export function useBuiConversation({
   }
 
   function speakViaQueue(text: string, onStart?: () => void, onEnd?: () => void) {
-    speechQueueRef.current?.enqueue({ id: crypto.randomUUID(), text, onStart, onEnd, onError: handleAudioError })
+    speechQueueRef.current?.enqueue({
+      id: crypto.randomUUID(),
+      text,
+      onStart,
+      onEnd,
+      onError: handleAudioError,
+    })
   }
 
   const teachMode = useTeachMode({
@@ -266,7 +274,9 @@ export function useBuiConversation({
     }
 
     function onTurnAudioError(id: string, error: unknown) {
-      pushDebugLogs([`[turn] "${id}" degraded: ${error instanceof Error ? error.message : String(error)}`])
+      pushDebugLogs([
+        `[turn] "${id}" degraded: ${error instanceof Error ? error.message : String(error)}`,
+      ])
     }
 
     function appendSpokenText(text: string) {
@@ -308,47 +318,40 @@ export function useBuiConversation({
       setIsAwaitingSpeech(false)
     }
 
-    async function handleAction(data: unknown, transcriptText: string) {
-      const resolved = parseBuiAction(data)
-      if (!resolved || resolved.action.type === 'reply') return
-      const action = resolved.action
+    function handleAction(data: unknown) {
+      const resolved = parseTurnAction(data)
+      if (!resolved || resolved.type === 'reply') return
 
-      if (action.type === 'teach') {
+      if (resolved.type === 'teach') {
         if (pendingSpeechRef.current) {
-          pendingSpeechRef.current.unspokenText = action.closing || 'Started a guided walkthrough.'
+          pendingSpeechRef.current.unspokenText =
+            resolved.closing || 'Started a guided walkthrough.'
         }
-        teachMode.start(action.steps, action.closing)
+        teachMode.start(resolved.steps, resolved.closing)
         return
       }
 
-      if (action.type === 'background_task') {
-        recordBackgroundTask(action.agentName, action.jobId, action.taskType)
+      if (resolved.type === 'background_task') {
+        recordBackgroundTask(resolved.agentName, resolved.jobId, resolved.taskType)
         return
       }
 
-      const target = actionTarget(action)
-      if (pendingSpeechRef.current && target) pendingSpeechRef.current.expectedPage = target
+      if (pendingSpeechRef.current) pendingSpeechRef.current.unspokenText = resolved.text
+      applyNarration({ chat: resolved.text, speech: resolved.text })
 
-      const task: TaskState = {
+      jevLoopControllerRef.current?.abort()
+      const controller = new AbortController()
+      jevLoopControllerRef.current = controller
+      runJevContinuationLoop({
         taskId: turnId,
-        userRequest: transcriptText,
+        userRequest: resolved.goal,
         plan: [],
         lastInteraction: undefined,
-        iterationCount: 0,
-        updatedAt: Date.now(),
-        status: 'active',
-        hostname: window.location.hostname,
-      }
-
-      try {
-        const { verification, events } = await executeStep(action, task)
-        const narrated = narrateStep({ kind: 'action', action, verification, events })
-        const spoken = narrated?.chat || narrated?.speech
-        if (spoken && pendingSpeechRef.current) pendingSpeechRef.current.unspokenText = spoken
-        applyNarration(narrated)
-      } catch {
-        applyNarration(narrateStep({ kind: 'error' }))
-      }
+        executeStep,
+        onStep: (step) => applyNarration(narrateStep(step)),
+        readRelatedStatus: onReadRelatedStatus,
+        signal: controller.signal,
+      })
     }
 
     let transcriptText = ''
@@ -365,7 +368,7 @@ export function useBuiConversation({
           break
         }
         case 'action':
-          handleAction(message.data, transcriptText)
+          handleAction(message.data)
           break
         case 'reply.sentence': {
           const { text } = message.data as { index: number; text: string }
@@ -373,7 +376,12 @@ export function useBuiConversation({
           break
         }
         case 'audio.chunk': {
-          const chunk = message.data as { sentenceIndex: number; seq: number; mime: string; b64: string }
+          const chunk = message.data as {
+            sentenceIndex: number
+            seq: number
+            mime: string
+            b64: string
+          }
           enqueueTurnAudio(`${turnId}-sentence-${chunk.sentenceIndex}`, '', chunk.b64)
           break
         }
@@ -480,7 +488,9 @@ export function useBuiConversation({
           finish()
           break
         default:
-          pushDebugLogs([`[turn] unrecognized event "${message.event}": ${JSON.stringify(message.data)}`])
+          pushDebugLogs([
+            `[turn] unrecognized event "${message.event}": ${JSON.stringify(message.data)}`,
+          ])
           break
       }
     }
@@ -761,7 +771,10 @@ export function useBuiConversation({
       if (nextState === 'listening') {
         contextWatcherStoppedRef.current = false
         startContextChangeWatcher()
-      } else if ((nextState === 'idle' || nextState === 'error') && !contextWatcherStoppedRef.current) {
+      } else if (
+        (nextState === 'idle' || nextState === 'error') &&
+        !contextWatcherStoppedRef.current
+      ) {
         contextWatcherStoppedRef.current = true
         stopContextChangeWatcher()
       }
@@ -787,6 +800,7 @@ export function useBuiConversation({
     stopAllAudio()
     onSpeakingChange?.(false)
     teachMode.interrupt()
+    jevLoopControllerRef.current?.abort()
     voice.start()
   }
 

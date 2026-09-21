@@ -15,7 +15,6 @@ import { ClickRipple } from './ClickRipple'
 import { Cursor } from './Cursor'
 import type { CursorMode } from './Cursor'
 import { CursorTrail } from './CursorTrail'
-import { Highlight } from './Highlight'
 
 const TamboRevealPanel = lazy(() =>
   import('@/ai/tambo/TamboRevealPanel').then((module) => ({ default: module.TamboRevealPanel })),
@@ -33,7 +32,6 @@ export function App() {
   const { targetX, targetY, isGliding, moveTo } = useCursorTarget(x, y, isThinking)
   const cursorColor = teachStatus === 'presenting' ? 'var(--bui-teach)' : 'var(--bui-primary)'
   const {
-    highlightRect,
     ripple,
     cursorPressed,
     isAnticipating,
@@ -51,24 +49,25 @@ export function App() {
   const trailPoints = useCursorTrail(x, y, isMouseVisible && isGestureActive)
   useGestureCapture(x, y, isGestureActive, setGestureCandidates)
 
-  const { isUnauthenticated, workspaceBlocks, isWorkspaceOpen, dismissWorkspace } = useBuiConversation({
-    onPointToElement: pointToElement,
-    onScrollToElement: scrollToElement,
-    onClickElement: clickElement,
-    onFillElement: fillElement,
-    onAutofillFields: autofillFields,
-    onReadRelatedStatus: readRelatedStatus,
-    onHighlightElement: highlightElement,
-    onDemonstrateClick: demonstrateClick,
-    onThinkingChange: setIsThinking,
-    onVoiceStateChange: setVoiceState,
-    onAwaitingSpeechChange: setIsAwaitingSpeech,
-    onSpeakingChange: setIsSpeaking,
-    onAudioErrorChange: setHasAudioError,
-    onTeachStatusChange: setTeachStatus,
-    gestureCandidates,
-    onGestureCandidatesUsed: () => setGestureCandidates([]),
-  })
+  const { isUnauthenticated, workspaceBlocks, isWorkspaceOpen, dismissWorkspace } =
+    useBuiConversation({
+      onPointToElement: pointToElement,
+      onScrollToElement: scrollToElement,
+      onClickElement: clickElement,
+      onFillElement: fillElement,
+      onAutofillFields: autofillFields,
+      onReadRelatedStatus: readRelatedStatus,
+      onHighlightElement: highlightElement,
+      onDemonstrateClick: demonstrateClick,
+      onThinkingChange: setIsThinking,
+      onVoiceStateChange: setVoiceState,
+      onAwaitingSpeechChange: setIsAwaitingSpeech,
+      onSpeakingChange: setIsSpeaking,
+      onAudioErrorChange: setHasAudioError,
+      onTeachStatusChange: setTeachStatus,
+      gestureCandidates,
+      onGestureCandidatesUsed: () => setGestureCandidates([]),
+    })
 
   const cursorMode: CursorMode =
     voiceState === 'listening'
@@ -93,7 +92,6 @@ export function App() {
         mode={cursorMode}
         hasAudioError={hasAudioError}
       />
-      {highlightRect && <Highlight rect={highlightRect} color={cursorColor} />}
       {ripple && <ClickRipple x={ripple.x} y={ripple.y} color={cursorColor} />}
       <CursorTrail points={trailPoints} color={cursorColor} />
       {isWorkspaceOpen && (
