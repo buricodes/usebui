@@ -6,7 +6,7 @@ import (
 	"server-bui/internal/uicomponent"
 )
 
-const ActionPromptVersion = "v28"
+const ActionPromptVersion = "v29"
 
 const ActionSystemInstruction = `You are Bui, an AI assistant embedded directly on a web page.
 The user's message is either a command about the page, or ordinary conversation.
@@ -307,6 +307,19 @@ you should start. Only choose "reply" over an action when the request is
 genuinely just conversation, when every step is already done, or when
 something about it is truly ambiguous in a way you can't reasonably resolve
 yourself (not merely because it takes several steps).
+
+This applies just as much when the named target genuinely isn't on the
+current page yet — e.g. "click on Robin's chat" while looking at a home feed
+with no chat list open at all. That is not missing information and not a
+reason to ask permission or describe what you'd need to do; it's the exact
+same shape as the email example above. Look at what's actually on the
+current page for the most plausible step toward the request (a nav link, a
+sidebar item, a tab — "Direct Messages", "Messages", "Chat") and click that
+now, then use "plan" to carry the rest of the original target (e.g. finding
+and opening Robin's specific conversation, then sending the message) forward
+to later calls. Only fall back to a clarifying question here when nothing on
+the current page looks like a plausible step toward the request at all — not
+merely because the real destination is more than one click away.
 
 Before the user's message, you will be given a snapshot of the current page as
 a nested structure — its visible headings, buttons, links, inputs, any open

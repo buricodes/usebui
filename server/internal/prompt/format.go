@@ -220,11 +220,19 @@ func describeOutcome(action models.BuiActionInput, verification models.ContextVe
 
 func FormatLastInteraction(last models.LastInteraction) string {
 	actionJSON, _ := json.Marshal(last.Action)
-	return strings.Join([]string{
+	lines := []string{
 		fmt.Sprintf(`Previous request: "%s"`, last.UserRequest),
 		fmt.Sprintf("Previous action taken: %s", string(actionJSON)),
 		describeOutcome(last.Action, last.Verification, last.Events),
-	}, "\n")
+	}
+	if len(last.ContextChanges) > 0 {
+		lines = append(lines, "Exactly what changed on the page since that action, detected independently of the observation above:")
+		for _, change := range last.ContextChanges {
+			lines = append(lines, "- "+change)
+		}
+		lines = append(lines, "If this already shows the intended result and lists no further change, treat the goal as satisfied rather than repeating that action or a close variant of it.")
+	}
+	return strings.Join(lines, "\n")
 }
 
 func FormatConversationMemory(summary string, recentTurns []models.ConversationTurn) string {

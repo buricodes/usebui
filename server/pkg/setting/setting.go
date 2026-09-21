@@ -50,6 +50,12 @@ type AcknowledgmentSettings struct {
 	MaxConcurrent  int `yaml:"maxConcurrent"`
 }
 
+type JevSettings struct {
+	Model          string `yaml:"model"`
+	TimeoutSeconds int    `yaml:"timeoutSeconds"`
+	MaxConcurrent  int    `yaml:"maxConcurrent"`
+}
+
 type LoggingSettings struct {
 	Dir string `yaml:"dir"`
 }
@@ -63,5 +69,6 @@ type Config struct {
 	DB             DBSettings             `yaml:"db"`
 	Turn           TurnSettings           `yaml:"turn"`
 	Acknowledgment AcknowledgmentSettings `yaml:"acknowledgment"`
+	Jev            JevSettings            `yaml:"jev"`
 	Logging        LoggingSettings        `yaml:"logging"`
 }

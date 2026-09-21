@@ -37,5 +37,10 @@ acknowledgment:
   timeoutSeconds: 8
   maxConcurrent: 4
 
+jev:
+  model: typesafe/jev-1.13
+  timeoutSeconds: 5
+  maxConcurrent: 8
+
 logging:
   dir: logs

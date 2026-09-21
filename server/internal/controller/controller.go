@@ -5,6 +5,7 @@ import "server-bui/internal/service"
 type Container struct {
 	*AvailabilityController
 	*CompletionController
+	*DecideController
 	*HealthController
 	*JobController
 	*PaymentController
@@ -18,6 +19,7 @@ func NewContainer(services *service.Container) *Container {
 	return &Container{
 		AvailabilityController:  NewAvailabilityController(services.AIService, services.TTSService, services.SttService),
 		CompletionController:    NewCompletionController(services.AIService),
+		DecideController:        NewDecideController(services.JevService),
 		HealthController:        NewHealthController(),
 		JobController:           NewJobController(services.JobService),
 		PaymentController:       NewPaymentController(services.PaymentService),

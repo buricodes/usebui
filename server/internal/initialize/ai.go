@@ -17,3 +17,7 @@ func AIProviders() map[string]ai.Provider {
 func Acknowledgment() *ai.AcknowledgmentService {
 	return ai.NewAcknowledgmentService(os.Getenv("ANTHROPIC_API_KEY"), global.Config.Anthropic.Model, global.Config.Acknowledgment)
 }
+
+func Jev() *ai.JevService {
+	return ai.NewJevService(os.Getenv("OPEN_ROUTER_KEY"), global.Config.Jev)
+}

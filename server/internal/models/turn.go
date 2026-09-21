@@ -35,6 +35,8 @@ type ActionEvent struct {
 	Target    string      `json:"target,omitempty"`
 	Value     string      `json:"value,omitempty"`
 	Query     string      `json:"query,omitempty"`
+	Text      string      `json:"text,omitempty"`
+	Goal      string      `json:"goal,omitempty"`
 	Plan      []string    `json:"plan,omitempty"`
 	Steps     []TeachStep `json:"steps,omitempty"`
 	Closing   string      `json:"closing,omitempty"`

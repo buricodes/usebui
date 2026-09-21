@@ -61,10 +61,11 @@ type BuiActionInput struct {
 }
 
 type LastInteraction struct {
-	UserRequest  string              `json:"userRequest"`
-	Action       BuiActionInput      `json:"action"`
-	Verification ContextVerification `json:"verification"`
-	Events       []ObservationEvent  `json:"events"`
+	UserRequest    string              `json:"userRequest"`
+	Action         BuiActionInput      `json:"action"`
+	Verification   ContextVerification `json:"verification"`
+	Events         []ObservationEvent  `json:"events"`
+	ContextChanges []string            `json:"contextChanges,omitempty"`
 }
 
 type ConversationTurn struct {

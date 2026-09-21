@@ -45,6 +45,7 @@ type turnCompletion struct {
 	Value   string                      `json:"value"`
 	Query   string                      `json:"query"`
 	Text    string                      `json:"text"`
+	Goal    string                      `json:"goal"`
 	Plan    []string                    `json:"plan"`
 	Steps   []models.TeachStep          `json:"steps"`
 	Closing string                      `json:"closing"`
@@ -132,7 +133,7 @@ func (tc *TurnController) Turn(c *gin.Context) {
 	contextBytes := len(req.contextRaw)
 	global.Logger.Info("composed turn prompt",
 		"elapsedMs", time.Since(start).Milliseconds(),
-		"promptVersion", prompt.ActionPromptVersion,
+		"promptVersion", prompt.TurnActionPromptVersion,
 		"aiProvider", req.aiProvider,
 		"contextBytes", contextBytes,
 		"promptBytes", len(composedMessage),
@@ -183,7 +184,7 @@ func (tc *TurnController) Turn(c *gin.Context) {
 
 	go func() {
 		defer close(sentenceCh)
-		content, completionErr = tc.aiService.Complete(ctx, req.aiProvider, prompt.ActionSystemInstruction, composedMessage, contextPrefixLen, prompt.ActionResponseSchema, onDelta)
+		content, completionErr = tc.aiService.Complete(ctx, req.aiProvider, prompt.TurnActionSystemInstruction, composedMessage, contextPrefixLen, prompt.TurnActionResponseSchema, onDelta)
 		tracker.flush()
 	}()
 
@@ -313,6 +314,8 @@ collectingSentences:
 			Target:  parsed.Target,
 			Value:   parsed.Value,
 			Query:   parsed.Query,
+			Text:    parsed.Text,
+			Goal:    parsed.Goal,
 			Plan:    parsed.Plan,
 			Steps:   parsed.Steps,
 			Closing: parsed.Closing,
