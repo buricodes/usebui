@@ -16,6 +16,7 @@ import (
 type Container struct {
 	AIService             *ai.AIService
 	AcknowledgmentService *ai.AcknowledgmentService
+	AnnotateService       *ai.AnnotateService
 	JevService            *ai.JevService
 	JobService            *job.JobService
 	SttService            *stt.STTService
@@ -24,12 +25,13 @@ type Container struct {
 	PaymentService        *payment_service.PaymentService
 }
 
-func NewServiceContainer(q *repo.Queries, aiProviders map[string]ai.Provider, ackService *ai.AcknowledgmentService, jevService *ai.JevService, ttsProviders map[string]tts.Provider, sttProviders map[string]stt.Provider, pool *pgxpool.Pool) *Container {
+func NewServiceContainer(q *repo.Queries, aiProviders map[string]ai.Provider, ackService *ai.AcknowledgmentService, annotateService *ai.AnnotateService, jevService *ai.JevService, ttsProviders map[string]tts.Provider, sttProviders map[string]stt.Provider, pool *pgxpool.Pool) *Container {
 	aiSvc := ai.NewService(aiProviders)
 	dodoAdapter := dodo.NewDodoPaymentAdapter()
 	return &Container{
 		AIService:             aiSvc,
 		AcknowledgmentService: ackService,
+		AnnotateService:       annotateService,
 		JevService:            jevService,
 		JobService:            job.NewJobService(q, aiSvc),
 		SttService:            stt.NewService(sttProviders, "elevenlabs"),

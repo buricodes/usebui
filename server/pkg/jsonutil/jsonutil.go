@@ -56,3 +56,45 @@ func RepairUnescapedQuotes(jsonLike []byte) []byte {
 
 	return result
 }
+
+func RepairPrematureClose(jsonLike []byte) []byte {
+	result := make([]byte, 0, len(jsonLike))
+	inString := false
+	depth := 0
+
+	for i := 0; i < len(jsonLike); i++ {
+		b := jsonLike[i]
+
+		if inString {
+			result = append(result, b)
+			if b == '\\' && i+1 < len(jsonLike) {
+				result = append(result, jsonLike[i+1])
+				i++
+			} else if b == '"' {
+				inString = false
+			}
+			continue
+		}
+
+		switch b {
+		case '"':
+			inString = true
+		case '{', '[':
+			depth++
+		case '}', ']':
+			if depth == 1 {
+				next := i + 1
+				for next < len(jsonLike) && strings.ContainsRune(" \t\n\r", rune(jsonLike[next])) {
+					next++
+				}
+				if next < len(jsonLike) && jsonLike[next] == ',' {
+					continue
+				}
+			}
+			depth--
+		}
+		result = append(result, b)
+	}
+
+	return result
+}

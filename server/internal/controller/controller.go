@@ -3,6 +3,7 @@ package controller
 import "server-bui/internal/service"
 
 type Container struct {
+	*AnnotateController
 	*AvailabilityController
 	*CompletionController
 	*DecideController
@@ -17,6 +18,7 @@ type Container struct {
 
 func NewContainer(services *service.Container) *Container {
 	return &Container{
+		AnnotateController:      NewAnnotateController(services.AnnotateService, services.TTSService),
 		AvailabilityController:  NewAvailabilityController(services.AIService, services.TTSService, services.SttService),
 		CompletionController:    NewCompletionController(services.AIService),
 		DecideController:        NewDecideController(services.JevService),

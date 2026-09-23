@@ -2,10 +2,11 @@ package controller
 
 import (
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"net/http"
+	"regexp"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -69,9 +70,7 @@ func (tc *TurnController) Turn(c *gin.Context) {
 		return
 	}
 
-	c.Writer.Header().Set("Content-Type", "text/event-stream")
-	c.Writer.Header().Set("Cache-Control", "no-cache")
-	c.Writer.Header().Set("Connection", "keep-alive")
+	startSSE(c)
 
 	ctx := c.Request.Context()
 
@@ -154,6 +153,9 @@ func (tc *TurnController) Turn(c *gin.Context) {
 
 	sentenceCh := make(chan string, 4)
 	blocksCh := make(chan []models.UIBlockInstruction, 1)
+	earlyActionCh := make(chan turnCompletion, 1)
+	earlyActionChecked := false
+	earlyActionEmitted := false
 	var content string
 	var completionErr error
 
@@ -168,6 +170,14 @@ func (tc *TurnController) Turn(c *gin.Context) {
 			close(firstTokenSignal)
 		}
 		tracker.onDelta(delta)
+		if !earlyActionChecked {
+			if early, decided := detectEarlyAnnotate(tracker.Raw()); decided {
+				earlyActionChecked = true
+				if early.Type == "annotate" {
+					earlyActionCh <- early
+				}
+			}
+		}
 
 		if !blocksSent {
 			if raw, ok := tracker.Blocks(); ok {
@@ -220,6 +230,11 @@ collectingSentences:
 					pendingReveals[i].revealed = true
 				}
 			}
+
+		case early := <-earlyActionCh:
+			earlyActionEmitted = true
+			global.Logger.Info("annotate hand-off emitted early", "elapsedMs", time.Since(start).Milliseconds())
+			tc.emit(c, "action", models.ActionEvent{Type: early.Type, Text: early.Text, Goal: early.Goal})
 
 		case blocks := <-blocksCh:
 			blocksLiveHandled = true
@@ -280,7 +295,9 @@ collectingSentences:
 	if extracted := jsonutil.ExtractJSON(content); extracted != nil {
 		if err := json.Unmarshal(extracted, &parsed); err != nil {
 			if err := json.Unmarshal(jsonutil.RepairUnescapedQuotes(extracted), &parsed); err != nil {
-				parseFailed = true
+				if err := json.Unmarshal(jsonutil.RepairPrematureClose(jsonutil.RepairUnescapedQuotes(extracted)), &parsed); err != nil {
+					parseFailed = true
+				}
 			}
 		}
 	}
@@ -309,6 +326,10 @@ collectingSentences:
 			)
 		}
 		global.Logger.Info("turn done (action)", "elapsedMs", time.Since(start).Milliseconds(), "type", parsed.Type, "stepCount", len(parsed.Steps))
+		if earlyActionEmitted && parsed.Type == "annotate" {
+			tc.emit(c, "done", models.DoneEvent{TotalSentences: sentenceIndex, Summary: parsed.Summary, PendingJob: pendingJobStatus})
+			return
+		}
 		tc.emit(c, "action", models.ActionEvent{
 			Type:    parsed.Type,
 			Target:  parsed.Target,
@@ -355,18 +376,8 @@ collectingSentences:
 	tc.emit(c, "done", models.DoneEvent{TotalSentences: sentenceIndex, Summary: parsed.Summary, PendingJob: pendingJobStatus})
 }
 
-func (tc *TurnController) synthesizeAudio(ctx context.Context, ttsProvider, text string) (mime, b64 string, ttsMs int64, err error) {
-	ttsStart := time.Now()
-	audioOut, mime, err := tc.ttsService.Synthesize(ctx, ttsProvider, text, "")
-	ttsMs = time.Since(ttsStart).Milliseconds()
-	if err != nil {
-		return "", "", ttsMs, err
-	}
-	return mime, base64.StdEncoding.EncodeToString(audioOut), ttsMs, nil
-}
-
 func (tc *TurnController) speakSentence(c *gin.Context, ctx context.Context, ttsProvider string, index int, text string, turnStart time.Time) int64 {
-	mime, b64, ttsMs, err := tc.synthesizeAudio(ctx, ttsProvider, text)
+	mime, b64, ttsMs, err := synthesizeAudio(ctx, tc.ttsService, ttsProvider, text)
 	if index == 0 {
 		global.Logger.Info("first tts done",
 			"ttsMs", ttsMs,
@@ -389,7 +400,7 @@ func (tc *TurnController) speakSentence(c *gin.Context, ctx context.Context, tts
 }
 
 func (tc *TurnController) speakAcknowledgment(c *gin.Context, ctx context.Context, ttsProvider string, text string, turnStart time.Time) int64 {
-	mime, b64, ttsMs, err := tc.synthesizeAudio(ctx, ttsProvider, text)
+	mime, b64, ttsMs, err := synthesizeAudio(ctx, tc.ttsService, ttsProvider, text)
 	global.Logger.Info("first tts done",
 		"ttsMs", ttsMs,
 		"elapsedMs", time.Since(turnStart).Milliseconds(),
@@ -404,8 +415,7 @@ func (tc *TurnController) speakAcknowledgment(c *gin.Context, ctx context.Contex
 }
 
 func (tc *TurnController) emit(c *gin.Context, event string, payload any) {
-	c.SSEvent(event, payload)
-	c.Writer.Flush()
+	emitSSE(c, event, payload)
 }
 
 func previewString(s string, n int) string {
@@ -413,4 +423,32 @@ func previewString(s string, n int) string {
 		return s
 	}
 	return s[:n] + "…"
+}
+
+var (
+	earlyTypeRe         = regexp.MustCompile(`"type"\s*:\s*"([a-z_]+)"`)
+	earlyAnnotateGoalRe = regexp.MustCompile(`"goal"\s*:\s*("(?:[^"\\]|\\.)*")`)
+	earlyAnnotateTextRe = regexp.MustCompile(`"text"\s*:\s*("(?:[^"\\]|\\.)*")`)
+)
+
+func detectEarlyAnnotate(raw string) (early turnCompletion, decided bool) {
+	typeMatch := earlyTypeRe.FindStringSubmatch(raw)
+	if typeMatch == nil {
+		return turnCompletion{}, false
+	}
+	if typeMatch[1] != "annotate" {
+		return turnCompletion{Type: typeMatch[1]}, true
+	}
+	goalMatch := earlyAnnotateGoalRe.FindStringSubmatch(raw)
+	if goalMatch == nil {
+		return turnCompletion{}, false
+	}
+	var goal, text string
+	if err := json.Unmarshal([]byte(goalMatch[1]), &goal); err != nil || strings.TrimSpace(goal) == "" {
+		return turnCompletion{}, false
+	}
+	if textMatch := earlyAnnotateTextRe.FindStringSubmatch(raw); textMatch != nil {
+		_ = json.Unmarshal([]byte(textMatch[1]), &text)
+	}
+	return turnCompletion{Type: "annotate", Text: text, Goal: goal}, true
 }

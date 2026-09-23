@@ -56,6 +56,14 @@ type JevSettings struct {
 	MaxConcurrent  int    `yaml:"maxConcurrent"`
 }
 
+type AnnotateSettings struct {
+	Model          string `yaml:"model"`
+	Effort         string `yaml:"effort"`
+	MaxTokens      int    `yaml:"maxTokens"`
+	TimeoutSeconds int    `yaml:"timeoutSeconds"`
+	MaxConcurrent  int    `yaml:"maxConcurrent"`
+}
+
 type LoggingSettings struct {
 	Dir string `yaml:"dir"`
 }
@@ -70,5 +78,6 @@ type Config struct {
 	Turn           TurnSettings           `yaml:"turn"`
 	Acknowledgment AcknowledgmentSettings `yaml:"acknowledgment"`
 	Jev            JevSettings            `yaml:"jev"`
+	Annotate       AnnotateSettings       `yaml:"annotate"`
 	Logging        LoggingSettings        `yaml:"logging"`
 }

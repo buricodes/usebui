@@ -42,5 +42,12 @@ jev:
   timeoutSeconds: 5
   maxConcurrent: 8
 
+annotate:
+  model: claude-opus-5
+  effort: low
+  maxTokens: 4096
+  timeoutSeconds: 45
+  maxConcurrent: 2
+
 logging:
   dir: logs

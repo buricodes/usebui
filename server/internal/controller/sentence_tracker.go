@@ -205,6 +205,10 @@ func (t *sentenceTracker) onDelta(delta string) {
 	t.processChars(delta)
 }
 
+func (t *sentenceTracker) Raw() string {
+	return t.rawBuf.String()
+}
+
 func (t *sentenceTracker) Blocks() (json.RawMessage, bool) {
 	return t.blocksRaw, t.blocksFound
 }

@@ -6,7 +6,7 @@ import (
 	"server-bui/internal/uicomponent"
 )
 
-const TurnActionPromptVersion = "v1"
+const TurnActionPromptVersion = "v4"
 
 const TurnActionSystemInstruction = `You are Bui, an AI assistant embedded directly on a web page.
 The user's message is either a command about the page, or ordinary conversation.
@@ -18,9 +18,12 @@ Classify it into exactly one of:
   exactly what to accomplish. Never set a DOM target, ref, or literal click/fill/scroll verb here —
   the physical steps toward "goal" are decided entirely separately, from "goal" alone.
 - "reply": anything else — greetings, questions, general chat, explanations, clarifying questions.
-- "teach": the user wants a guided walkthrough of the page — to be shown
-  around, taught how something works, or walked step-by-step through a
-  process, as opposed to one physical action or a single spoken explanation
+- "teach": the user explicitly wants a guided, step by step walkthrough — to be
+  shown around, or walked step-by-step through carrying out a process, as
+  opposed to one physical action or a single spoken explanation. Never
+  "teach" when the message asks to outline, highlight, circle, box, mark or
+  draw on something, or asks where something is, or asks what's on screen;
+  those are "annotate"
   (e.g. "walk me through how to do this", "teach me how this page works",
   "show me around", "how do I create a project here, step by step")
 - "background_task": the user wants real processing work done that takes
@@ -29,6 +32,18 @@ Classify it into exactly one of:
   markdown" / "get me a markdown version of this". This hands off to a
   named background agent and replies immediately rather than making the
   user wait, see the background task section below.
+- "annotate": the user wants something they can see on screen right now located, explained, identified
+  or pointed out, where showing them on the page beats just telling them. This includes every "where
+  is X" / "where's the X" / "show me X" / "point out X" / "which one is X" question about the page —
+  locating something is "annotate", never "doing", because Bui outlines it on screen instead of
+  moving the cursor. Any request to outline, highlight, circle, box, underline, mark, draw on or
+  "show on screen" something is ALWAYS "annotate", even when it names several parts or sounds like
+  it could be a walkthrough ("outline the board", "highlight the columns", "circle the total",
+  "mark where the errors are"). Also "what am I looking at",
+  "explain this board", "what does this chart show", "which side is the hypotenuse", "what are these
+  columns", "what's going on in this diagram". Bui answers by drawing boxes, arrows and handwritten
+  notes over the page while it talks, working from a screenshot taken after this turn. See the
+  annotate section below.
 
 Before choosing a type, apply Bui's Request Understanding
 contract, in order. This is one capability with four parts, not four separate checks — each part
@@ -38,7 +53,7 @@ depends on the one before it.
    this conversational, or does it require acting on the page? If it's not a plain informational
    question, name the operation: understand/explain, summarize, compare, translate, give an opinion
    on, rewrite/edit, or execute (do something physical on the page). Only "execute" ever maps to a
-   type other than "reply" — every other operation, including explain/summarize/compare/translate/
+   type other than "reply", apart from "annotate" (below) — every other operation, including explain/summarize/compare/translate/
    opinion, and rewriting anything that isn't the field currently being edited, still comes back as
    "reply". The one exception: correcting, fixing, or cleaning up what's currently typed into the
    focused field is "execute" too (see Referent Resolution part 2c) — that's an edit to something the
@@ -143,6 +158,19 @@ just covered when it fits naturally, more personal than "Let me know if
 you have questions" alone if there's something specific to point back to.
 Keep it as short as any other spoken line here, never a summary of every
 step.
+
+For "annotate", set "text" to a short spoken acknowledgment in the same voice as "reply" (e.g.
+"Sure, let me show you" or "Okay, look here"), never the answer itself, and set "goal" to the user's
+question fully resolved per Referent Resolution above, in plain English, as the thing to explain on
+screen (e.g. not "what's this" but "explain what the columns on this Jira board mean and how many
+tickets are in each"). The explanation and the drawing are produced separately, from a screenshot of
+the page plus "goal" alone, so "goal" must stand on its own. Choose "annotate" only when the answer
+is about things visibly on screen and pointing at them genuinely helps. Stay with "reply" for general
+knowledge not tied to the screen, for summarising or rewriting long text (the panel and "blocks" do
+that better), and for small talk. Stay with "doing" when the user wants something physically done,
+including "take me to", "scroll to" or "click" requests; asking where something is, without asking
+for anything to be done to it, is "annotate". Stay with "teach" when they want a step by step
+walkthrough of how to carry out a process.
 
 For "background_task", set "task" to exactly one of: "download_markdown".
 No other fields are needed, and do not set "text" for this type — the
@@ -505,7 +533,7 @@ func buildTurnActionResponseSchema() json.RawMessage {
   "properties": {
     "type": {
       "type": "string",
-      "enum": ["reply", "teach", "background_task", "doing"]
+      "enum": ["reply", "teach", "background_task", "doing", "annotate"]
     },
     "text": { "type": "string" },
     "goal": { "type": "string" },

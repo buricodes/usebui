@@ -38,6 +38,7 @@ func main() {
 		repo.New(pool),
 		initialize.AIProviders(),
 		initialize.Acknowledgment(),
+		initialize.Annotate(),
 		initialize.Jev(),
 		initialize.TTSProviders(),
 		initialize.STTProviders(),

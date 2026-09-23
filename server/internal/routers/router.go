@@ -23,6 +23,7 @@ func RegisterRoutes(services *service.Container, controllers *controller.Contain
 	registerSpeechRoutes(v1, controllers, middlewares)
 	registerTurnRoutes(v1, controllers, middlewares)
 	registerDecideRoutes(v1, controllers, middlewares)
+	registerAnnotateRoutes(v1, controllers, middlewares)
 	registerJobRoutes(v1, controllers, middlewares)
 	registerWebhookRoutes(v1, controllers)
 
