@@ -58,7 +58,12 @@ export default defineManifest({
     },
   ],
   permissions: ['storage', 'tabs', 'activeTab', 'cookies'],
-  host_permissions: ['http://localhost:8787/*', `${CLERK_SYNC_HOST}/*`, `${CLERK_FRONTEND_API}/*`],
+  host_permissions: [
+    '<all_urls>',
+    'http://localhost:8787/*',
+    `${CLERK_SYNC_HOST}/*`,
+    `${CLERK_FRONTEND_API}/*`,
+  ],
   web_accessible_resources: [
     {
       resources: ['dock.css', 'selection-lookup.gif', 'audio/*', 'fonts/*'],

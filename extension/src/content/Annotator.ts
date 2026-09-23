@@ -1,12 +1,32 @@
 const NS = 'http://www.w3.org/2000/svg'
 const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches
 
-const INK_LIGHT = '#cf5a22'
-const INK_DARK = '#ff9061'
+const INK_LIGHT = '#ec6a3d'
+const INK_DARK = '#ff8a5c'
 export const INK = matchMedia('(prefers-color-scheme: dark)').matches ? INK_DARK : INK_LIGHT
+
+export const HAND_FONT_FAMILY = 'Bui Hand'
+
+export const PEN_EASE: [number, number, number, number] = [0.45, 0.05, 0.55, 0.95]
+const PEN_EASE_CSS = `cubic-bezier(${PEN_EASE.join(',')})`
+const PEN_SPEED_PX_PER_S = 420
+const PEN_MIN_MS = 420
+const PEN_MAX_MS = 2600
+const PEN_HEAD_MS = 200
+const PEN_FLICK_MS = 170
 
 export type AnnotatorCorner = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right'
 export type AnnotatorTexture = 'marker' | 'pencil' | 'clean'
+
+export interface AnnotatorAnchor {
+  rect(): DOMRect | null
+}
+
+export type AnnotatorTarget = Element | AnnotatorAnchor
+
+function rectOf(target: AnnotatorTarget): DOMRect | null {
+  return target instanceof Element ? target.getBoundingClientRect() : target.rect()
+}
 
 export interface AnnotatorOptions {
   colour?: string
@@ -23,6 +43,18 @@ interface StrokeOptions {
   animate?: boolean
   cap?: 'butt' | 'round' | 'square'
   arrow?: boolean
+  pen?: boolean
+  ease?: string
+}
+
+export type PenPoint = { x: number; y: number }
+
+export type PenStroke = {
+  g: SVGGElement
+  points: PenPoint[]
+  dur: number
+  delay: number
+  linear?: boolean
 }
 
 export interface OutlineOptions extends StrokeOptions {
@@ -47,6 +79,7 @@ export interface ArrowOptions extends StrokeOptions {
 
 export interface BurstOptions extends StrokeOptions {
   corner?: AnnotatorCorner
+  bow?: number
   count?: number
   spread?: number
   gap?: number
@@ -59,6 +92,26 @@ export interface CornersOptions extends StrokeOptions {
   pad?: number
   arm?: number
   stagger?: number
+}
+
+export interface LoopOptions extends StrokeOptions {
+  pad?: number
+  turns?: number
+}
+
+export interface BracketOptions extends StrokeOptions {
+  gap?: number
+  depth?: number
+}
+
+export interface NoteOptions {
+  text?: string
+  delay?: number
+  side?: 'left' | 'right'
+  vertical?: 'above' | 'below'
+  rotate?: number
+  charsPerSecond?: number
+  width?: number
 }
 
 export interface TooltipOptions {
@@ -80,8 +133,8 @@ interface AnnotatorTip extends HTMLDivElement {
   _dy: number
 }
 
-interface TrackedItem {
-  target: Element
+export interface TrackedItem {
+  target: AnnotatorTarget
   g: SVGGElement
   build: (g: SVGGElement, rect: DOMRect, first: boolean) => void
   w: number
@@ -126,6 +179,11 @@ const FILTER_FOR: Record<AnnotatorTexture, string | null> = {
   pencil: 'anno-pencil',
 }
 
+function applyTexture(el: SVGElement, texture: AnnotatorTexture) {
+  const filter = FILTER_FOR[texture]
+  if (filter) el.setAttribute('filter', `url(#${filter})`)
+}
+
 function drawIn(
   path: SVGPathElement,
   { dur = 850, delay = 0, ease = 'cubic-bezier(.62,.04,.34,1)' } = {},
@@ -151,7 +209,7 @@ export class Annotator {
   tipLayer: HTMLDivElement
   items: TrackedItem[] = []
   raf: number | null = null
-  private markerId: string | null = null
+  onPen: ((stroke: PenStroke) => void) | null = null
   private onResize: () => void
 
   constructor({ colour = INK, texture = 'marker', zIndex = 2147483646 }: AnnotatorOptions = {}) {
@@ -177,6 +235,11 @@ export class Annotator {
         content:''; position:absolute; left:14px; top:100%;
         border:6px solid transparent; border-top-color:inherit;
       }
+      .anno-note {
+        position:absolute; white-space:nowrap; overflow:hidden; padding:4px 6px;
+        transform-origin:left bottom;
+        font:600 25px/1 '${HAND_FONT_FAMILY}', 'Caveat', 'Segoe Print', cursive;
+      }
     `
     this.shadow.append(style)
 
@@ -196,25 +259,8 @@ export class Annotator {
     addEventListener('resize', this.onResize, { passive: true })
   }
 
-  private arrowMarker(): string {
-    if (this.markerId) return this.markerId
-    this.markerId = 'anno-head'
-    const m = svgEl('marker', {
-      id: this.markerId,
-      viewBox: '0 0 10 10',
-      refX: '7.5',
-      refY: '5',
-      markerWidth: '4.4',
-      markerHeight: '4.4',
-      orient: 'auto-start-reverse',
-    })
-    m.append(svgEl('path', { d: 'M0.5 0.5 L10 5 L0.5 9.5 L2.8 5 Z', fill: this.colour }))
-    this.defs.append(m)
-    return this.markerId
-  }
-
   private track(
-    target: Element,
+    target: AnnotatorTarget,
     build: (g: SVGGElement, rect: DOMRect, first: boolean) => void,
   ): TrackedItem {
     const g = svgEl('g')
@@ -228,7 +274,11 @@ export class Annotator {
 
   private sync(only?: TrackedItem) {
     for (const item of only ? [only] : this.items) {
-      const r = item.target.getBoundingClientRect()
+      const r = rectOf(item.target)
+      const hidden = r === null
+      item.g.style.display = hidden ? 'none' : ''
+      for (const t of item.tips) t.style.display = hidden ? 'none' : ''
+      if (!r) continue
       if (Math.abs(r.width - item.w) > 1 || Math.abs(r.height - item.h) > 1) {
         item.w = r.width
         item.h = r.height
@@ -261,6 +311,20 @@ export class Annotator {
     this.tipLayer.textContent = ''
   }
 
+  fade(item: TrackedItem, dur = 450) {
+    const index = this.items.indexOf(item)
+    if (index === -1) return
+    this.items.splice(index, 1)
+    for (const el of [item.g, ...item.tips]) {
+      const fading = el.animate([{ opacity: 1 }, { opacity: 0 }], {
+        duration: REDUCED ? 1 : dur,
+        easing: 'ease-out',
+        fill: 'forwards',
+      })
+      fading.finished.then(() => el.remove()).catch(() => el.remove())
+    }
+  }
+
   destroy() {
     this.clear()
     removeEventListener('resize', this.onResize)
@@ -277,6 +341,8 @@ export class Annotator {
       animate = true,
       cap = 'round',
       arrow = false,
+      pen = false,
+      ease = pen ? PEN_EASE_CSS : undefined,
     } = o
 
     const passes =
@@ -299,14 +365,71 @@ export class Annotator {
           'stroke-linejoin': 'round',
         })
         path.setAttribute('opacity', String(p.op * opacity))
-        const filt = FILTER_FOR[texture]
-        if (filt) path.setAttribute('filter', `url(#${filt})`)
+        applyTexture(path, texture)
         if (p.dx || p.dy) path.setAttribute('transform', `translate(${p.dx} ${p.dy})`)
-        if (arrow && i === 0) path.setAttribute('marker-end', `url(#${this.arrowMarker()})`)
         g.append(path)
-        return animate ? drawIn(path, { dur, delay: delay + p.d }) : Promise.resolve()
+        if (pen && animate && i === 0) this.emitPen(g, path, dur, delay)
+        const shaft = animate ? drawIn(path, { dur, delay: delay + p.d, ease }) : Promise.resolve()
+        if (!arrow || i !== 0) return shaft
+        const head = this.openHead(g, path, p.w, p.op * opacity, texture)
+        if (pen && animate) this.emitPen(g, head, PEN_HEAD_MS, delay + dur)
+        return Promise.all([
+          shaft,
+          animate
+            ? drawIn(head, { dur: PEN_HEAD_MS, delay: delay + dur, ease: PEN_EASE_CSS })
+            : Promise.resolve(),
+        ])
       }),
     )
+  }
+
+  private penTime(d: string, explicit?: number): number {
+    if (explicit !== undefined) return explicit
+    const probe = svgEl('path', { d })
+    this.defs.append(probe)
+    const length = probe.getTotalLength()
+    probe.remove()
+    return Math.min(PEN_MAX_MS, Math.max(PEN_MIN_MS, (length / PEN_SPEED_PX_PER_S) * 1000))
+  }
+
+  private emitPen(g: SVGGElement, path: SVGPathElement, dur: number, delay: number) {
+    if (!this.onPen || REDUCED) return
+    const L = path.getTotalLength()
+    const steps = Math.max(8, Math.min(90, Math.round(L / 10)))
+    const points = Array.from({ length: steps + 1 }, (_, k) => {
+      const p = path.getPointAtLength((L * k) / steps)
+      return { x: p.x, y: p.y }
+    })
+    this.onPen({ g, points, dur, delay })
+  }
+
+  private openHead(
+    g: SVGGElement,
+    shaft: SVGPathElement,
+    width: number,
+    opacity: number,
+    texture: AnnotatorTexture,
+  ) {
+    const L = shaft.getTotalLength()
+    const tip = shaft.getPointAtLength(L)
+    const back = shaft.getPointAtLength(Math.max(0, L - 8))
+    const angle = Math.atan2(tip.y - back.y, tip.x - back.x)
+    const len = 10 + width
+    const spread = 0.5
+    const wing = (a: number) =>
+      `${f(tip.x - len * Math.cos(a) + rnd(1))} ${f(tip.y - len * Math.sin(a) + rnd(1))}`
+    const head = svgEl('path', {
+      d: `M${wing(angle - spread)} L${f(tip.x)} ${f(tip.y)} L${wing(angle + spread)}`,
+      fill: 'none',
+      stroke: this.colour,
+      'stroke-width': width,
+      'stroke-linecap': 'round',
+      'stroke-linejoin': 'round',
+    })
+    head.setAttribute('opacity', String(opacity))
+    applyTexture(head, texture)
+    g.append(head)
+    return head
   }
 
   static roughRoundRect(w: number, h: number, { jitter = 2.2, pad = 9, radius = 16 } = {}) {
@@ -327,22 +450,28 @@ export class Annotator {
     d += ` Q${f(x)} ${f(y + H)} ${P(x, y + H - R)}`
     d += ` Q${f(x + rnd(k))} ${f(y + H / 2 + rnd(k))} ${P(x, y + R)}`
     d += ` Q${f(x)} ${f(y)} ${P(x + R, y)}`
-    return d + ` q${f(11 + rnd(jitter))} ${f(rnd(jitter))} ${f(17 + rnd(jitter))} ${f(-2 + rnd(jitter))}`
+    return (
+      d + ` q${f(11 + rnd(jitter))} ${f(rnd(jitter))} ${f(17 + rnd(jitter))} ${f(-2 + rnd(jitter))}`
+    )
   }
 
-  static radiusOf(target: Element, extra = 4): number {
+  static radiusOf(target: AnnotatorTarget, extra = 4): number {
+    if (!(target instanceof Element)) return extra
     const r = parseFloat(getComputedStyle(target).borderTopLeftRadius) || 0
     return r + extra
   }
 
-  outline(target: Element, o: OutlineOptions = {}): TrackedItem {
-    const { jitter = 2.2, pad = 9, dur = 900, radius = Annotator.radiusOf(target) } = o
+  outline(target: AnnotatorTarget, o: OutlineOptions = {}): TrackedItem {
+    const { jitter = 2.2, pad = 9, radius = Annotator.radiusOf(target) } = o
     return this.track(target, (g, r, first) => {
-      this.stroke(g, Annotator.roughRoundRect(r.width, r.height, { jitter, pad, radius }), {
+      const main = Annotator.roughRoundRect(r.width, r.height, { jitter, pad, radius })
+      const dur = this.penTime(main, o.dur)
+      this.stroke(g, main, {
         ...o,
         width: o.width || 2.6,
         dur,
         animate: first,
+        pen: true,
       })
       this.stroke(
         g,
@@ -351,41 +480,90 @@ export class Annotator {
           pad: pad + 2.5,
           radius: radius + 3,
         }),
-        { ...o, width: 1.5, opacity: 0.4, dur: dur + 60, delay: 120, animate: first },
+        {
+          ...o,
+          width: 1.5,
+          opacity: 0.4,
+          dur,
+          delay: (o.delay ?? 0) + 70,
+          animate: first,
+          ease: PEN_EASE_CSS,
+        },
       )
     })
   }
 
-  highlight(target: Element, o: HighlightOptions = {}): TrackedItem {
-    const { dur = 700, pad = 5, opacity = 0.3 } = o
+  highlight(target: AnnotatorTarget, o: HighlightOptions = {}): TrackedItem {
+    const { pad = 5, opacity = 0.3, texture = this.texture } = o
     return this.track(target, (g, r, first) => {
-      const y = r.height / 2
-      const sag = Math.max(3, r.height * 0.04)
-      const d = `M${-pad} ${f(y + sag)} Q${f(r.width / 2)} ${f(y - sag * 1.6)} ${f(r.width + pad)} ${f(y + sag * 0.6)}`
-      g.style.mixBlendMode = 'multiply'
-      this.stroke(g, d, { ...o, cap: 'butt', opacity, width: r.height + pad * 2, dur, animate: first })
+      const dur = this.penTime(`M0 0 L${f(r.width + pad * 2)} 0`, o.dur)
+      const j = () => rnd(2.4)
+      const top = -pad * 0.6
+      const bottom = r.height + pad * 0.6
+      const d =
+        `M${f(-pad + j())} ${f(top + 2 + j())}` +
+        ` Q${f(r.width / 2)} ${f(top - 1 + j())} ${f(r.width + pad + j())} ${f(top + j())}` +
+        ` L${f(r.width + pad - 2 + j())} ${f(bottom + j())}` +
+        ` Q${f(r.width / 2)} ${f(bottom + 2 + j())} ${f(-pad + 2 + j())} ${f(bottom - 1 + j())} Z`
+      const block = svgEl('path', { d, fill: this.colour, stroke: 'none' })
+      block.setAttribute('opacity', String(opacity))
+      applyTexture(block, texture)
+      block.style.transformBox = 'fill-box'
+      block.style.transformOrigin = 'left center'
+      g.append(block)
+      if (first && this.onPen && !REDUCED) {
+        this.onPen({
+          g,
+          points: [
+            { x: -pad, y: r.height / 2 },
+            { x: r.width + pad, y: r.height / 2 },
+          ],
+          dur,
+          delay: 0,
+        })
+      }
+      if (first) {
+        block.animate([{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], {
+          duration: REDUCED ? 1 : dur,
+          easing: PEN_EASE_CSS,
+          fill: 'backwards',
+        })
+      }
     })
   }
 
-  underline(target: Element, o: UnderlineOptions = {}): TrackedItem {
-    const { jitter = 2.2, dur = 460, gap = 4 } = o
+  underline(target: AnnotatorTarget, o: UnderlineOptions = {}): TrackedItem {
+    const { jitter = 2.2, gap = 4 } = o
     return this.track(target, (g, r, first) => {
       const y = r.height + gap
       const d = `M-2 ${f(y + rnd(jitter))} Q${f(r.width / 2)} ${f(y + 5 + rnd(jitter))} ${f(r.width + 3)} ${f(y - 1 + rnd(jitter))}`
-      this.stroke(g, d, { ...o, width: o.width || 2.6, dur, animate: first })
+      const dur = this.penTime(d, o.dur)
+      this.stroke(g, d, { ...o, width: o.width || 2.6, dur, animate: first, pen: true })
     })
   }
 
-  arrow(target: Element, o: ArrowOptions = {}): TrackedItem {
-    const { dur = 700, from = 'bottom-right', len = 95 } = o
+  arrow(target: AnnotatorTarget, o: ArrowOptions = {}): TrackedItem {
+    const { from = 'bottom-right', len = 95 } = o
     return this.track(target, (g, r, first) => {
       const corners: Record<
         AnnotatorCorner,
         { ex: number; ey: number; sx: number; sy: number; bow: number }
       > = {
         'top-left': { ex: 6, ey: -8, sx: -len * 0.75, sy: -len * 0.68, bow: 1 },
-        'top-right': { ex: r.width - 6, ey: -8, sx: r.width + len * 0.75, sy: -len * 0.68, bow: -1 },
-        'bottom-left': { ex: 6, ey: r.height + 8, sx: -len * 0.75, sy: r.height + len * 0.6, bow: -1 },
+        'top-right': {
+          ex: r.width - 6,
+          ey: -8,
+          sx: r.width + len * 0.75,
+          sy: -len * 0.68,
+          bow: -1,
+        },
+        'bottom-left': {
+          ex: 6,
+          ey: r.height + 8,
+          sx: -len * 0.75,
+          sy: r.height + len * 0.6,
+          bow: -1,
+        },
         'bottom-right': {
           ex: r.width - 6,
           ey: r.height + 8,
@@ -401,12 +579,28 @@ export class Annotator {
       const dy = c.ey - c.sy
       const k = 0.28 * c.bow
       const d = `M${f(c.sx)} ${f(c.sy)} Q${f(mx - dy * k)} ${f(my + dx * k)} ${f(c.ex)} ${f(c.ey)}`
-      this.stroke(g, d, { ...o, width: o.width || 2.6, dur, arrow: true, animate: first })
+      this.stroke(g, d, {
+        ...o,
+        width: o.width || 2.6,
+        dur: this.penTime(d, o.dur),
+        arrow: true,
+        animate: first,
+        pen: true,
+      })
     })
   }
 
-  burst(target: Element, o: BurstOptions = {}): TrackedItem {
-    const { corner = 'top-right', count = 3, spread = 54, gap = 12, len = 15, stagger = 55, delay = 0 } = o
+  burst(target: AnnotatorTarget, o: BurstOptions = {}): TrackedItem {
+    const {
+      corner = 'top-right',
+      count = 3,
+      spread = 54,
+      gap = 12,
+      len = 15,
+      stagger = 55,
+      delay = 0,
+      bow = 0.15,
+    } = o
     return this.track(target, (g, r, first) => {
       const anchors: Record<AnnotatorCorner, { x: number; y: number; base: number }> = {
         'top-right': { x: r.width, y: 0, base: -45 },
@@ -424,20 +618,21 @@ export class Annotator {
         const y1 = a.y + Math.sin(ang) * gap
         const x2 = a.x + Math.cos(ang) * (gap + L)
         const y2 = a.y + Math.sin(ang) * (gap + L)
-        const cx = (x1 + x2) / 2 - (y2 - y1) * 0.15
-        const cy = (y1 + y2) / 2 + (x2 - x1) * 0.15
+        const cx = (x1 + x2) / 2 - (y2 - y1) * bow
+        const cy = (y1 + y2) / 2 + (x2 - x1) * bow
         this.stroke(g, `M${f(x1)} ${f(y1)} Q${f(cx)} ${f(cy)} ${f(x2)} ${f(y2)}`, {
           ...o,
           width: o.width || 3.2,
-          dur: 190,
+          dur: PEN_FLICK_MS,
           delay: delay + i * stagger,
           animate: first,
+          pen: o.pen,
         })
       }
     })
   }
 
-  corners(target: Element, o: CornersOptions = {}): TrackedItem {
+  corners(target: AnnotatorTarget, o: CornersOptions = {}): TrackedItem {
     const { jitter = 2, pad = 9, arm = 22, stagger = 70 } = o
     return this.track(target, (g, r, first) => {
       const x = -pad
@@ -470,12 +665,18 @@ export class Annotator {
         const d =
           `M${f(a[0] + rnd(jitter))} ${f(a[1] + rnd(jitter))}` +
           ` Q${f(b[0])} ${f(b[1])} ${f(c[0] + rnd(jitter))} ${f(c[1] + rnd(jitter))}`
-        this.stroke(g, d, { ...o, width: o.width || 3, dur: 260, delay: i * stagger, animate: first })
+        this.stroke(g, d, {
+          ...o,
+          width: o.width || 3,
+          dur: 260,
+          delay: i * stagger,
+          animate: first,
+        })
       })
     })
   }
 
-  tooltip(target: Element, o: TooltipOptions = {}): TrackedItem {
+  tooltip(target: AnnotatorTarget, o: TooltipOptions = {}): TrackedItem {
     const { text = '', delay = 0, offset = 15, icon = '+' } = o
 
     const tip = document.createElement('div') as AnnotatorTip
@@ -515,6 +716,166 @@ export class Annotator {
     return item
   }
 
+  loop(target: AnnotatorTarget, o: LoopOptions = {}): TrackedItem {
+    const { pad = 9, turns = 1.18 } = o
+    return this.track(target, (g, r, first) => {
+      const cx = r.width / 2
+      const cy = r.height / 2
+      const rx = r.width / 2 + pad
+      const ry = r.height / 2 + pad * 0.85
+      const start = -2.5 + rnd(0.3)
+      const steps = 72
+      const points: string[] = []
+      for (let i = 0; i <= steps; i++) {
+        const t = i / steps
+        const a = start + t * turns * Math.PI * 2
+        const grow = 1 + 0.09 * t
+        points.push(
+          `${f(cx + rx * grow * Math.cos(a) + rnd(0.6))} ${f(cy + ry * (1 + 0.05 * t) * Math.sin(a) + rnd(0.6))}`,
+        )
+      }
+      const d = `M${points.join(' L')}`
+      this.stroke(g, d, {
+        ...o,
+        width: o.width || 2.6,
+        dur: this.penTime(d, o.dur),
+        animate: first,
+        pen: true,
+      })
+    })
+  }
+
+  bracket(target: AnnotatorTarget, o: BracketOptions = {}): TrackedItem {
+    const { gap = 16, depth = 9 } = o
+    return this.track(target, (g, r, first) => {
+      const x = -gap
+      const top = -3
+      const bottom = r.height + 3
+      const mid = r.height / 2
+      const q = Math.min(10, r.height / 6)
+      const j = () => rnd(1.2)
+      const d =
+        `M${f(x + depth + j())} ${f(top)}` +
+        ` Q${f(x)} ${f(top)} ${f(x + j())} ${f(top + q)}` +
+        ` L${f(x + j())} ${f(mid - q)}` +
+        ` Q${f(x)} ${f(mid)} ${f(x - depth)} ${f(mid)}` +
+        ` Q${f(x)} ${f(mid)} ${f(x + j())} ${f(mid + q)}` +
+        ` L${f(x + j())} ${f(bottom - q)}` +
+        ` Q${f(x)} ${f(bottom)} ${f(x + depth + j())} ${f(bottom)}`
+      this.stroke(g, d, {
+        ...o,
+        width: o.width || 2.6,
+        dur: this.penTime(d, o.dur),
+        animate: first,
+        pen: true,
+      })
+    })
+  }
+
+  note(target: AnnotatorTarget, o: NoteOptions = {}): TrackedItem {
+    const {
+      text = '',
+      delay = 0,
+      side = 'right',
+      vertical = 'above',
+      rotate = -9,
+      charsPerSecond = 9,
+      width = 2.2,
+    } = o
+    const writeMs = REDUCED ? 1 : (text.length / charsPerSecond) * 1000
+
+    const tip = document.createElement('div') as AnnotatorTip
+    tip.className = 'anno-note'
+    tip.style.color = this.colour
+    tip.style.transform = `rotate(${rotate}deg)`
+    tip._dx = 0
+    tip._dy = 0
+    const ink = document.createElement('span')
+    ink.textContent = text
+    tip.append(ink)
+    this.tipLayer.append(tip)
+    const fullWidth = tip.offsetWidth
+
+    const item = this.track(target, (g, r, first) => {
+      const w = fullWidth
+      const h = tip.offsetHeight
+      const gapX = 56
+      const tx = side === 'right' ? r.width + gapX : -gapX - w
+      const ty = vertical === 'above' ? -h * 0.6 : r.height + 12
+      tip._dx = tx
+      tip._dy = ty
+      if (first && this.onPen && !REDUCED) {
+        const baseline = ty + h * 0.62
+        const slope = Math.tan((rotate * Math.PI) / 180)
+        const letters = Math.max(1, text.length)
+        const count = letters * 4
+        const points = Array.from({ length: count + 1 }, (_, k) => {
+          const t = k / count
+          const x = tx + 6 + t * (w - 12)
+          const bob = Math.sin(t * letters * Math.PI * 2) * 5
+          return { x, y: baseline + (x - tx) * slope - Math.abs(bob) }
+        })
+        this.onPen({ g, points, dur: writeMs, delay, linear: true })
+      }
+
+      const sx = side === 'right' ? tx + 2 : tx + w - 2
+      const sy = vertical === 'above' ? ty + h + 2 : ty + h * 0.5
+      const ex = side === 'right' ? r.width + 14 : -14
+      const ey = vertical === 'above' ? r.height * 0.78 : r.height * 0.6
+      const cx = side === 'right' ? sx - 6 : sx + 6
+      const cy = Math.max(sy, ey) + 14
+      this.stroke(g, `M${f(sx)} ${f(sy)} Q${f(cx)} ${f(cy)} ${f(ex)} ${f(ey)}`, {
+        width,
+        dur: this.penTime(`M${f(sx)} ${f(sy)} Q${f(cx)} ${f(cy)} ${f(ex)} ${f(ey)}`),
+        delay: delay + writeMs + 120,
+        arrow: true,
+        animate: first,
+        pen: true,
+      })
+    })
+    item.tips.push(tip)
+    this.sync(item)
+
+    tip.animate([{ width: '0px' }, { width: `${fullWidth}px` }], {
+      duration: writeMs,
+      delay: REDUCED ? 0 : delay,
+      easing: 'linear',
+      fill: 'both',
+    })
+    return item
+  }
+
+  ghost(target: AnnotatorTarget): TrackedItem {
+    return this.track(target, (g, r) => {
+      g.append(
+        svgEl('rect', {
+          x: 0,
+          y: 0,
+          width: f(r.width),
+          height: f(r.height),
+          fill: 'none',
+          stroke: '#8a8a8a',
+          'stroke-width': 1.2,
+          'stroke-dasharray': '4 4',
+        }),
+      )
+    })
+  }
+
+  strike(target: AnnotatorTarget, o: StrokeOptions = {}): TrackedItem {
+    return this.track(target, (g, r, first) => {
+      const y = r.height / 2
+      const d = `M-4 ${f(y + 3 + rnd(2))} Q${f(r.width / 2)} ${f(y - 2 + rnd(2))} ${f(r.width + 4)} ${f(y - 3 + rnd(2))}`
+      this.stroke(g, d, {
+        ...o,
+        width: o.width || 2.6,
+        dur: this.penTime(d, o.dur),
+        animate: first,
+        pen: true,
+      })
+    })
+  }
+
   async reveal(target: Element) {
     target.scrollIntoView({ block: 'center', behavior: REDUCED ? 'auto' : 'smooth' })
     let last: number | null = null
@@ -529,7 +890,12 @@ export class Annotator {
 
   run(
     target: Element,
-    { text = '', underlineTarget = null, corner = 'top-right', from = 'bottom-right' }: RunOptions = {},
+    {
+      text = '',
+      underlineTarget = null,
+      corner = 'top-right',
+      from = 'bottom-right',
+    }: RunOptions = {},
   ) {
     this.clear()
     this.outline(target)

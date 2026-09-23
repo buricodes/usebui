@@ -9,6 +9,8 @@ import type { ActionHandlers } from '@/execution/executeStep'
 import { runExecutionLoop } from '@/execution/executionLoop'
 import type { ExecutionSeed, ExecutionStep } from '@/execution/executionLoop'
 import { runJevContinuationLoop } from '@/execution/jevContinuationLoop'
+import { runAnnotation } from '@/annotation/runAnnotation'
+import type { PenTrace } from '@/annotation/renderAnnotations'
 import { hasSession } from '@/services/auth/authClient'
 import { useSession } from '@/session/useSession'
 import { isTaskExpired } from '@/session/taskState'
@@ -33,7 +35,7 @@ import type { TeachStatus } from '@/hooks/useTeachMode'
 import { narrateStep } from '@/narration'
 import type { NarratedMessage } from '@/narration'
 import { createSpeechQueue, fadeOutAudio, unlockAudioContext } from '@/services/tts'
-import type { SpeechQueue } from '@/services/tts'
+import type { SpeechItem, SpeechQueue } from '@/services/tts'
 import { BUI_TURN_EVENT_MESSAGE, BUI_TURN_MESSAGE } from '@/services/turn'
 import type { TurnEventMessage, TurnMessageRequest } from '@/services/turn'
 import type { WorkspaceBlock } from '@/ai/tambo/workspaceBlock'
@@ -54,6 +56,7 @@ type BuiConversationHandlers = ActionHandlers & {
   onReadRelatedStatus: (target: string) => Promise<string | undefined>
   onHighlightElement: (target: string) => Promise<boolean>
   onDemonstrateClick: (target: string) => Promise<boolean>
+  onTraceCursor?: PenTrace
   onThinkingChange?: (thinking: boolean) => void
   onVoiceStateChange?: (state: VoiceState) => void
   onAwaitingSpeechChange?: (waiting: boolean) => void
@@ -73,6 +76,7 @@ export function useBuiConversation({
   onReadRelatedStatus,
   onHighlightElement,
   onDemonstrateClick,
+  onTraceCursor,
   onThinkingChange,
   onVoiceStateChange,
   onAwaitingSpeechChange,
@@ -98,6 +102,7 @@ export function useBuiConversation({
   const resolvedJobIdsRef = useRef<Set<number>>(new Set())
   const contextWatcherStoppedRef = useRef(true)
   const jevLoopControllerRef = useRef<AbortController | null>(null)
+  const annotationControllerRef = useRef<AbortController | null>(null)
 
   function dismissWorkspace() {
     setWorkspaceBlocks([])
@@ -131,12 +136,16 @@ export function useBuiConversation({
   }
 
   function speakViaQueue(text: string, onStart?: () => void, onEnd?: () => void) {
+    enqueueSpeech({ id: crypto.randomUUID(), text, onStart, onEnd })
+  }
+
+  function enqueueSpeech(item: SpeechItem) {
     speechQueueRef.current?.enqueue({
-      id: crypto.randomUUID(),
-      text,
-      onStart,
-      onEnd,
-      onError: handleAudioError,
+      ...item,
+      onError: (error) => {
+        item.onError?.(error)
+        handleAudioError()
+      },
     })
   }
 
@@ -333,6 +342,21 @@ export function useBuiConversation({
 
       if (resolved.type === 'background_task') {
         recordBackgroundTask(resolved.agentName, resolved.jobId, resolved.taskType)
+        return
+      }
+
+      if (resolved.type === 'annotate') {
+        appendMessages(createMessage('ai', resolved.text))
+        annotationControllerRef.current?.abort()
+        const controller = new AbortController()
+        annotationControllerRef.current = controller
+        runAnnotation({
+          question: resolved.goal,
+          enqueueSpeech,
+          onNarrate: (text) => appendMessages(createMessage('ai', text)),
+          onTrace: onTraceCursor,
+          signal: controller.signal,
+        })
         return
       }
 
@@ -801,6 +825,7 @@ export function useBuiConversation({
     onSpeakingChange?.(false)
     teachMode.interrupt()
     jevLoopControllerRef.current?.abort()
+    annotationControllerRef.current?.abort()
     voice.start()
   }
 

@@ -573,3 +573,57 @@
   color: var(--bui-on-primary);
   border-color: var(--bui-primary);
 }
+
+@keyframes bui-pencil-scribble {
+  0%,
+  100% {
+    transform: translate(0, 0) rotate(-6deg);
+  }
+  25% {
+    transform: translate(3px, -1px) rotate(2deg);
+  }
+  50% {
+    transform: translate(6px, 0) rotate(-4deg);
+  }
+  75% {
+    transform: translate(3px, 1px) rotate(3deg);
+  }
+}
+
+@keyframes bui-pencil-ink {
+  from {
+    stroke-dashoffset: 26;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.bui-cursor-badge--pencil {
+  top: -18px;
+  left: 10px;
+}
+
+.bui-cursor-badge-pencil {
+  display: block;
+  filter: drop-shadow(0 0 2px var(--bui-primary));
+  transform-origin: 3px 13px;
+  animation: bui-pencil-scribble 0.9s ease-in-out infinite;
+}
+
+.bui-cursor-badge-scribble {
+  display: block;
+  margin: -2px 0 0 -2px;
+}
+
+.bui-cursor-badge-scribble path {
+  stroke-dasharray: 26;
+  animation: bui-pencil-ink 0.9s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bui-cursor-badge-pencil,
+  .bui-cursor-badge-scribble path {
+    animation: none;
+  }
+}

@@ -58,6 +58,7 @@ import { getAuthHeaders, hasClerkSession, warmClerkClient } from '@/background/c
 import { pushDebugLogs } from '@/lib/debugLog'
 import { base64ToArrayBuffer } from '@/utils/audioEncoding'
 import { addAgentJob, loadAgentJobs, removeAgentJob } from './agentJobStore'
+import { registerAnnotateHandler } from './annotateCapture'
 import { loadMemory, registerMemoryTabCleanup, saveMemory } from './conversationMemoryStore'
 import {
   clearPendingReplyForTab,
@@ -78,6 +79,7 @@ registerTabCleanup()
 registerTeachTabCleanup()
 registerMemoryTabCleanup()
 registerPendingReplyTabCleanup()
+registerAnnotateHandler()
 
 chrome.runtime.onMessage.addListener((message: ChatMessageRequest, _sender, sendResponse) => {
   if (message?.type !== BUI_CHAT_MESSAGE) return undefined

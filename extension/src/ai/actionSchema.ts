@@ -85,5 +85,8 @@ export function parseTurnAction(parsed: unknown): TurnAction | null {
   if (type === 'doing' && typeof text === 'string' && typeof goal === 'string') {
     return { type: 'doing', text, goal }
   }
+  if (type === 'annotate' && typeof text === 'string' && typeof goal === 'string') {
+    return { type: 'annotate', text, goal }
+  }
   return null
 }

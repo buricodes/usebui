@@ -29,7 +29,11 @@ export function App() {
   const [teachStatus, setTeachStatus] = useState<TeachStatus>('done')
   const [gestureCandidates, setGestureCandidates] = useState<GestureCandidatePayload[]>([])
   const { x, y, isVisible: isMouseVisible } = useMousePosition()
-  const { targetX, targetY, isGliding, moveTo } = useCursorTarget(x, y, isThinking)
+  const { targetX, targetY, isGliding, isDrawing, moveTo, trace } = useCursorTarget(
+    x,
+    y,
+    isThinking,
+  )
   const cursorColor = teachStatus === 'presenting' ? 'var(--bui-teach)' : 'var(--bui-primary)'
   const {
     ripple,
@@ -59,6 +63,7 @@ export function App() {
       onReadRelatedStatus: readRelatedStatus,
       onHighlightElement: highlightElement,
       onDemonstrateClick: demonstrateClick,
+      onTraceCursor: trace,
       onThinkingChange: setIsThinking,
       onVoiceStateChange: setVoiceState,
       onAwaitingSpeechChange: setIsAwaitingSpeech,
@@ -72,13 +77,15 @@ export function App() {
   const cursorMode: CursorMode =
     voiceState === 'listening'
       ? 'listening'
-      : isSpeaking
-        ? 'speaking'
-        : isAwaitingSpeech
-          ? 'processing'
-          : isUnauthenticated
-            ? 'sleeping'
-            : 'pointer'
+      : isDrawing
+        ? 'drawing'
+        : isSpeaking
+          ? 'speaking'
+          : isAwaitingSpeech
+            ? 'processing'
+            : isUnauthenticated
+              ? 'sleeping'
+              : 'pointer'
 
   return (
     <>

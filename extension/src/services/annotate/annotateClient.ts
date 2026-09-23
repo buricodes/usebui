@@ -1,0 +1,52 @@
+import {
+  BUI_ANNOTATE_ABORT_MESSAGE,
+  BUI_ANNOTATE_EVENT_MESSAGE,
+  BUI_ANNOTATE_MESSAGE,
+} from './protocol'
+import type { AnnotateAbortRequest, AnnotateEventMessage, AnnotateMessageRequest } from './protocol'
+
+export function streamAnnotation(
+  question: string,
+  onEvent: (event: AnnotateEventMessage['event'], data: unknown) => void,
+  signal: AbortSignal,
+) {
+  const annotateId = crypto.randomUUID()
+
+  function listener(message: AnnotateEventMessage) {
+    if (message?.type !== BUI_ANNOTATE_EVENT_MESSAGE || message.annotateId !== annotateId) return
+    onEvent(message.event, message.data)
+    if (message.event === 'done' || message.event === 'error') stop()
+  }
+
+  function stop() {
+    chrome.runtime.onMessage.removeListener(listener)
+  }
+
+  chrome.runtime.onMessage.addListener(listener)
+  signal.addEventListener(
+    'abort',
+    () => {
+      stop()
+      const abort: AnnotateAbortRequest = { type: BUI_ANNOTATE_ABORT_MESSAGE, annotateId }
+      chrome.runtime.sendMessage(abort).catch(() => {})
+    },
+    { once: true },
+  )
+
+  const request: AnnotateMessageRequest = {
+    type: BUI_ANNOTATE_MESSAGE,
+    annotateId,
+    question,
+    viewport: {
+      viewportWidth: window.innerWidth,
+      viewportHeight: window.innerHeight,
+      scrollX: window.scrollX,
+      scrollY: window.scrollY,
+      devicePixelRatio: window.devicePixelRatio,
+    },
+  }
+  chrome.runtime.sendMessage(request).catch(() => {
+    stop()
+    onEvent('error', { message: 'background unreachable' })
+  })
+}
