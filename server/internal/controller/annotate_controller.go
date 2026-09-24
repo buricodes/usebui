@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"encoding/json"
 	"io"
 	"net/http"
 	"os"
@@ -77,30 +78,27 @@ func (ac *AnnotateController) Annotate(c *gin.Context) {
 		return
 	}
 
+	pageContext := ""
+	if raw := c.PostForm("context"); raw != "" {
+		var browserCtx models.BrowserContext
+		if err := json.Unmarshal([]byte(raw), &browserCtx); err != nil {
+			global.Logger.Warn("annotate: ignoring unreadable page context", "error", err.Error())
+		} else {
+			pageContext = prompt.FormatBrowserContext(browserCtx)
+		}
+	}
+
 	startSSE(c)
 	ctx := c.Request.Context()
 
-	stepCh := make(chan []byte, 8)
-	var content string
-	var modelErr error
-	go func() {
-		defer close(stepCh)
-		tracker := &annotation.StepTracker{}
-		content, modelErr = ac.annotateService.Annotate(ctx, prompt.AnnotateSystemInstruction, prompt.ComposeAnnotatePrompt(question, width, height), image, mediaType, func(delta string) {
-			for _, raw := range tracker.Feed(delta) {
-				stepCh <- raw
-			}
-		})
-	}()
-
-	assembler := annotation.NewAssembler(width, height)
-	var firstStepMs int64 = -1
-	for raw := range stepCh {
-		step, err := assembler.Step(raw)
-		if err != nil {
-			global.Logger.Warn("annotate: dropping malformed step", "error", err.Error(), "rawPreview", previewString(string(raw), 300))
-			continue
-		}
+	assembler, stats, err := annotation.RunPipeline(ctx, ac.annotateService, annotation.PipelineInput{
+		Question:    question,
+		PageContext: pageContext,
+		Image:       image,
+		MediaType:   mediaType,
+		Width:       width,
+		Height:      height,
+	}, func(step annotation.Step) {
 		event := annotateStepEvent{Step: step}
 		if step.Text != "" {
 			mime, b64, _, err := synthesizeAudio(ctx, ac.ttsService, "", step.Text)
@@ -109,38 +107,36 @@ func (ac *AnnotateController) Annotate(c *gin.Context) {
 			}
 			event.Mime, event.B64 = mime, b64
 		}
-		if firstStepMs < 0 {
-			firstStepMs = time.Since(start).Milliseconds()
-			global.Logger.Info("annotate first step ready", "elapsedMs", firstStepMs, "marks", len(step.Annotations))
+		if step.Index == 0 {
+			global.Logger.Info("annotate first step ready", "elapsedMs", time.Since(start).Milliseconds(), "marks", len(step.Annotations))
 		}
 		emitSSE(c, "step", event)
-	}
-
-	if modelErr != nil && assembler.Steps() == 0 {
-		global.Logger.Error("annotate failed at model stage", "elapsedMs", time.Since(start).Milliseconds(), "error", modelErr.Error())
-		emitSSE(c, "error", models.ErrorEvent{Stage: "llm", Message: modelErr.Error()})
-		return
-	}
-	if assembler.Steps() == 0 {
-		global.Logger.Warn("annotate: model returned no steps", "contentPreview", previewString(content, 500))
-		emitSSE(c, "error", models.ErrorEvent{Stage: "llm", Message: "model returned no steps"})
+	})
+	if err != nil {
+		global.Logger.Error("annotate failed", "elapsedMs", time.Since(start).Milliseconds(), "error", err.Error())
+		emitSSE(c, "error", models.ErrorEvent{Stage: "llm", Message: err.Error()})
 		return
 	}
 
 	global.Logger.Info("annotate done",
 		"elapsedMs", time.Since(start).Milliseconds(),
-		"firstStepMs", firstStepMs,
+		"firstStepMs", stats.FirstStepMs,
+		"catalogMs", stats.CatalogMs,
+		"regions", stats.Regions,
+		"corrections", stats.Corrections,
 		"promptVersion", prompt.AnnotatePromptVersion,
-		"model", ac.annotateService.Model(),
+		"readerModel", ac.annotateService.ReaderModel(),
+		"explainerModel", ac.annotateService.ExplainerModel(),
 		"imageBytes", len(image),
 		"imageWidth", width,
 		"imageHeight", height,
+		"hasPageContext", pageContext != "",
 		"steps", assembler.Steps(),
 		"marksReceived", assembler.Report.Received,
 		"dropped", assembler.Report.Dropped,
 	)
 	if os.Getenv("ANNOTATE_SAVE_FIXTURES") == "true" {
-		saveFixture(question, image, mediaType)
+		saveFixture(question, image, mediaType, c.PostForm("context"))
 	}
 	emitSSE(c, "done", annotateDoneEvent{Steps: assembler.Steps()})
 }
@@ -155,7 +151,7 @@ type annotateDoneEvent struct {
 	Steps int `json:"steps"`
 }
 
-func saveFixture(question string, image []byte, mediaType string) {
+func saveFixture(question string, image []byte, mediaType, pageContext string) {
 	dir := filepath.Join(global.Config.Logging.Dir, "annotate-fixtures", time.Now().Format("20060102-150405.000"))
 	ext := ".jpg"
 	if mediaType == "image/png" {
@@ -171,5 +167,10 @@ func saveFixture(question string, image []byte, mediaType string) {
 	}
 	if err := os.WriteFile(filepath.Join(dir, "question.txt"), []byte(question), 0o644); err != nil {
 		global.Logger.Warn("annotate: saving fixture question", "error", err.Error())
+	}
+	if pageContext != "" {
+		if err := os.WriteFile(filepath.Join(dir, "context.json"), []byte(pageContext), 0o644); err != nil {
+			global.Logger.Warn("annotate: saving fixture context", "error", err.Error())
+		}
 	}
 }

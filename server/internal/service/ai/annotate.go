@@ -16,24 +16,43 @@ import (
 )
 
 type AnnotateService struct {
-	apiKey    string
-	model     string
-	effort    string
-	maxTokens int
-	timeout   time.Duration
-	sem       chan struct{}
-	client    *http.Client
+	apiKey          string
+	readerModel     string
+	explainerModel  string
+	effort          string
+	disableThinking bool
+	verifyPlacement bool
+	maxTokens       int
+	timeout         time.Duration
+	sem             chan struct{}
+	client          *http.Client
+}
+
+type AnnotateImage struct {
+	Data      []byte
+	MediaType string
+}
+
+type AnnotateCall struct {
+	Label  string
+	Model  string
+	System string
+	Text   string
+	Image  *AnnotateImage
 }
 
 func NewAnnotateService(apiKey string, cfg setting.AnnotateSettings) *AnnotateService {
 	return &AnnotateService{
-		apiKey:    apiKey,
-		model:     cfg.Model,
-		effort:    cfg.Effort,
-		maxTokens: cfg.MaxTokens,
-		timeout:   time.Duration(cfg.TimeoutSeconds) * time.Second,
-		sem:       make(chan struct{}, cfg.MaxConcurrent),
-		client:    &http.Client{},
+		apiKey:          apiKey,
+		readerModel:     cfg.Model,
+		explainerModel:  cfg.ExplainerModel,
+		effort:          cfg.Effort,
+		disableThinking: cfg.DisableThinking,
+		verifyPlacement: cfg.VerifyPlacement,
+		maxTokens:       cfg.MaxTokens,
+		timeout:         time.Duration(cfg.TimeoutSeconds) * time.Second,
+		sem:             make(chan struct{}, cfg.MaxConcurrent),
+		client:          &http.Client{},
 	}
 }
 
@@ -41,8 +60,16 @@ func (s *AnnotateService) Available() bool {
 	return s.apiKey != ""
 }
 
-func (s *AnnotateService) Model() string {
-	return s.model
+func (s *AnnotateService) ReaderModel() string {
+	return s.readerModel
+}
+
+func (s *AnnotateService) ExplainerModel() string {
+	return s.explainerModel
+}
+
+func (s *AnnotateService) VerifyPlacement() bool {
+	return s.verifyPlacement
 }
 
 type visionImageSource struct {
@@ -67,12 +94,17 @@ type visionOutputConfig struct {
 	Effort string `json:"effort,omitempty"`
 }
 
+type visionThinking struct {
+	Type string `json:"type"`
+}
+
 type visionRequest struct {
 	Model        string               `json:"model"`
 	MaxTokens    int                  `json:"max_tokens"`
 	System       []visionContentBlock `json:"system"`
 	Messages     []visionMessage      `json:"messages"`
 	OutputConfig *visionOutputConfig  `json:"output_config,omitempty"`
+	Thinking     *visionThinking      `json:"thinking,omitempty"`
 	Stream       bool                 `json:"stream"`
 }
 
@@ -93,7 +125,7 @@ type visionStreamEvent struct {
 	Usage *claudeAPIUsage `json:"usage"`
 }
 
-func (s *AnnotateService) Annotate(ctx context.Context, systemInstruction, message string, image []byte, mediaType string, onDelta func(string)) (string, error) {
+func (s *AnnotateService) Call(ctx context.Context, call AnnotateCall, onDelta func(string)) (string, error) {
 	release, err := acquireSemaphore(ctx, s.sem)
 	if err != nil {
 		return "", err
@@ -103,26 +135,36 @@ func (s *AnnotateService) Annotate(ctx context.Context, systemInstruction, messa
 	timeoutCtx, cancel := context.WithTimeout(ctx, s.timeout)
 	defer cancel()
 
+	content := []visionContentBlock{}
+	if call.Image != nil {
+		content = append(content, visionContentBlock{
+			Type: "image",
+			Source: &visionImageSource{
+				Type:      "base64",
+				MediaType: call.Image.MediaType,
+				Data:      base64.StdEncoding.EncodeToString(call.Image.Data),
+			},
+			CacheControl: &claudeAPICacheControl{Type: "ephemeral"},
+		})
+	}
+	content = append(content, visionContentBlock{Type: "text", Text: call.Text})
+
 	reqBody := visionRequest{
-		Model:     s.model,
+		Model:     call.Model,
 		MaxTokens: s.maxTokens,
 		System: []visionContentBlock{{
 			Type:         "text",
-			Text:         systemInstruction,
+			Text:         call.System,
 			CacheControl: &claudeAPICacheControl{Type: "ephemeral"},
 		}},
-		Messages: []visionMessage{{Role: "user", Content: []visionContentBlock{
-			{Type: "image", Source: &visionImageSource{
-				Type:      "base64",
-				MediaType: mediaType,
-				Data:      base64.StdEncoding.EncodeToString(image),
-			}},
-			{Type: "text", Text: message},
-		}}},
-		Stream: true,
+		Messages: []visionMessage{{Role: "user", Content: content}},
+		Stream:   true,
 	}
 	if s.effort != "" {
 		reqBody.OutputConfig = &visionOutputConfig{Effort: s.effort}
+	}
+	if s.disableThinking {
+		reqBody.Thinking = &visionThinking{Type: "disabled"}
 	}
 
 	payload, err := json.Marshal(reqBody)
@@ -197,7 +239,8 @@ func (s *AnnotateService) Annotate(ctx context.Context, systemInstruction, messa
 	}
 
 	global.Logger.Info("annotate model done",
-		"model", s.model,
+		"call", call.Label,
+		"model", call.Model,
 		"firstTextMs", firstTextMs,
 		"modelMs", time.Since(callStart).Milliseconds(),
 		"stopReason", stopReason,

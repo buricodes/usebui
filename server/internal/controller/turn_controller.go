@@ -296,12 +296,19 @@ collectingSentences:
 		if err := json.Unmarshal(extracted, &parsed); err != nil {
 			if err := json.Unmarshal(jsonutil.RepairUnescapedQuotes(extracted), &parsed); err != nil {
 				if err := json.Unmarshal(jsonutil.RepairPrematureClose(jsonutil.RepairUnescapedQuotes(extracted)), &parsed); err != nil {
-					parseFailed = true
+					if err := json.Unmarshal(jsonutil.ExtractFirstObject(content), &parsed); err != nil {
+						parseFailed = true
+					}
 				}
 			}
 		}
 	}
 
+	if parseFailed && earlyActionEmitted {
+		global.Logger.Warn("model returned malformed JSON after the annotate hand-off, ignoring", "elapsedMs", time.Since(start).Milliseconds(), "contentPreview", previewString(content, 500))
+		tc.emit(c, "done", models.DoneEvent{TotalSentences: sentenceIndex, PendingJob: pendingJobStatus})
+		return
+	}
 	if parseFailed {
 		global.Logger.Warn("model returned malformed JSON", "elapsedMs", time.Since(start).Milliseconds(), "contentPreview", previewString(content, 500))
 		tc.emit(c, "error", models.ErrorEvent{Stage: "llm", Message: "model returned malformed JSON"})

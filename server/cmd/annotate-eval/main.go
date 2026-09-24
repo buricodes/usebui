@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"html/template"
@@ -20,31 +21,41 @@ import (
 	"server-bui/internal/models"
 	"server-bui/internal/prompt"
 	"server-bui/internal/service/ai"
-	"server-bui/pkg/jsonutil"
 	"server-bui/pkg/utils"
 )
 
 type fixture struct {
-	Name      string
-	ImagePath string
-	MediaType string
-	Question  string
+	Name        string
+	ImagePath   string
+	MediaType   string
+	Question    string
+	PageContext string
+}
+
+type evalResult struct {
+	Narration   []string
+	Annotations []models.Annotation
 }
 
 type outcome struct {
-	Fixture   fixture
-	ImageSrc  template.URL
-	Width     int
-	Height    int
-	ElapsedMs int64
-	Result    models.AnnotateResult
-	Dropped   []string
-	Error     string
+	Fixture     fixture
+	ImageSrc    template.URL
+	Width       int
+	Height      int
+	ElapsedMs   int64
+	FirstStepMs int64
+	CatalogMs   int64
+	Corrections int
+	Result      evalResult
+	Dropped     []string
+	Error       string
 }
 
 func main() {
 	dir := flag.String("dir", "logs/annotate-fixtures", "folder of fixtures, one subfolder each holding image.jpg|png and question.txt")
-	model := flag.String("model", "", "override annotate.model")
+	model := flag.String("model", "", "override annotate.model (the page reader)")
+	explainer := flag.String("explainer", "", "override annotate.explainerModel")
+	verify := flag.String("verify", "", "override annotate.verifyPlacement: true or false")
 	effort := flag.String("effort", "", "override annotate.effort")
 	only := flag.String("only", "", "run only fixtures whose name contains this")
 	flag.Parse()
@@ -56,6 +67,12 @@ func main() {
 	cfg := global.Config.Annotate
 	if *model != "" {
 		cfg.Model = *model
+	}
+	if *explainer != "" {
+		cfg.ExplainerModel = *explainer
+	}
+	if *verify != "" {
+		cfg.VerifyPlacement = *verify == "true"
 	}
 	if *effort != "" {
 		cfg.Effort = *effort
@@ -86,7 +103,7 @@ func main() {
 	}
 
 	out := filepath.Join(global.Config.Logging.Dir, fmt.Sprintf("annotate-eval-%s.html", time.Now().Format("20060102-150405")))
-	if err := writeReport(out, cfg.Model, cfg.Effort, outcomes); err != nil {
+	if err := writeReport(out, cfg.Model+" reads, "+cfg.ExplainerModel+" explains, verify "+fmt.Sprint(cfg.VerifyPlacement), cfg.Effort, outcomes); err != nil {
 		log.Fatal(err)
 	}
 	abs, _ := filepath.Abs(out)
@@ -113,7 +130,13 @@ func loadFixtures(dir, only string) ([]fixture, error) {
 		} {
 			path := filepath.Join(base, candidate.file)
 			if _, err := os.Stat(path); err == nil {
-				fixtures = append(fixtures, fixture{e.Name(), path, candidate.media, strings.TrimSpace(string(question))})
+				fixtures = append(fixtures, fixture{
+					Name:        e.Name(),
+					ImagePath:   path,
+					MediaType:   candidate.media,
+					Question:    strings.TrimSpace(string(question)),
+					PageContext: loadPageContext(base),
+				})
 				break
 			}
 		}
@@ -141,26 +164,39 @@ func run(service *ai.AnnotateService, f fixture) outcome {
 	}
 	o.Width, o.Height = cfg.Width, cfg.Height
 	o.ImageSrc = template.URL("file://" + mustAbs(f.ImagePath))
-
 	start := time.Now()
-	content, err := service.Annotate(context.Background(), prompt.AnnotateSystemInstruction, prompt.ComposeAnnotatePrompt(f.Question, o.Width, o.Height), data, f.MediaType, nil)
+
+	o.Result = evalResult{Narration: []string{}, Annotations: []models.Annotation{}}
+	assembler, stats, err := annotation.RunPipeline(context.Background(), service, annotation.PipelineInput{
+		Question:    f.Question,
+		PageContext: f.PageContext,
+		Image:       data,
+		MediaType:   f.MediaType,
+		Width:       o.Width,
+		Height:      o.Height,
+	}, func(step annotation.Step) {
+		o.Result.Narration = append(o.Result.Narration, step.Text)
+		o.Result.Annotations = append(o.Result.Annotations, step.Annotations...)
+	})
+	o.FirstStepMs, o.CatalogMs, o.Corrections = stats.FirstStepMs, stats.CatalogMs, stats.Corrections
 	o.ElapsedMs = time.Since(start).Milliseconds()
+	o.Dropped = assembler.Report.Dropped
 	if err != nil {
 		o.Error = err.Error()
-		return o
 	}
-	extracted := jsonutil.ExtractJSON(content)
-	if extracted == nil {
-		o.Error = "no JSON in model output: " + content
-		return o
-	}
-	result, report, err := annotation.Parse(extracted, o.Width, o.Height)
-	if err != nil {
-		o.Error = err.Error()
-		return o
-	}
-	o.Result, o.Dropped = result, report.Dropped
 	return o
+}
+
+func loadPageContext(dir string) string {
+	raw, err := os.ReadFile(filepath.Join(dir, "context.json"))
+	if err != nil {
+		return ""
+	}
+	var browserCtx models.BrowserContext
+	if err := json.Unmarshal(raw, &browserCtx); err != nil {
+		return ""
+	}
+	return prompt.FormatBrowserContext(browserCtx)
 }
 
 func mustAbs(p string) string {
@@ -210,7 +246,7 @@ ol{margin:6px 0 10px 18px;padding:0}
   <h3>{{.Fixture.Name}}</h3>
   <p><b>Q:</b> {{.Fixture.Question}}</p>
   {{if .Error}}<p class="err">{{.Error}}</p>{{else}}
-  <p class="meta">{{.ElapsedMs}} ms · {{.Width}}×{{.Height}} · {{len .Result.Annotations}} kept{{if .Dropped}} · dropped: {{range .Dropped}}{{.}}; {{end}}{{end}}</p>
+  <p class="meta">first step {{.FirstStepMs}} ms · catalog {{.CatalogMs}} ms · {{.Corrections}} corrected · total {{.ElapsedMs}} ms · {{.Width}}×{{.Height}} · {{len .Result.Annotations}} kept{{if .Dropped}} · dropped: {{range .Dropped}}{{.}}; {{end}}{{end}}</p>
   <ol start="0">{{range .Result.Narration}}<li>{{.}}</li>{{end}}</ol>
   <div class="stage"><img src="{{.ImageSrc}}">
   {{range .Result.Annotations}}<div class="mark {{.Emphasis}}" style="left:{{pct .Target.Box.X}};top:{{pct .Target.Box.Y}};width:{{pct .Target.Box.W}};height:{{pct .Target.Box.H}}"><span>{{.ID}} {{.Type}} · s{{.Cue}}{{if .Text}} · {{.Text}}{{end}}</span></div>{{end}}

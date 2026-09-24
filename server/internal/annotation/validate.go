@@ -1,14 +1,11 @@
 package annotation
 
 import (
-	"encoding/json"
-	"errors"
 	"fmt"
 	"math"
 	"strings"
 
 	"server-bui/internal/models"
-	"server-bui/pkg/jsonutil"
 )
 
 const (
@@ -16,8 +13,6 @@ const (
 	MaxLabelRunes  = 40
 	ModelSpace     = 1000
 )
-
-var ErrNoNarration = errors.New("annotation: model returned no narration")
 
 var primitives = map[string]bool{
 	"box": true, "highlight": true, "underline": true, "arrow": true,
@@ -31,11 +26,6 @@ type rawAnnotation struct {
 	Box      []float64 `json:"box"`
 	Text     string    `json:"text"`
 	Emphasis string    `json:"emphasis"`
-}
-
-type rawStep struct {
-	Say   string          `json:"say"`
-	Marks []rawAnnotation `json:"marks"`
 }
 
 type Report struct {
@@ -64,19 +54,12 @@ func (a *Assembler) Steps() int {
 	return a.steps
 }
 
-func (a *Assembler) Step(raw []byte) (Step, error) {
-	var parsed rawStep
-	if err := json.Unmarshal(raw, &parsed); err != nil {
-		if err := json.Unmarshal(jsonutil.RepairUnescapedQuotes(raw), &parsed); err != nil {
-			return Step{}, fmt.Errorf("annotation: decoding step: %w", err)
-		}
-	}
-
+func (a *Assembler) AddStep(say string, marks []rawAnnotation) Step {
 	index := a.steps
 	a.steps++
-	step := Step{Index: index, Text: strings.TrimSpace(parsed.Say), Annotations: []models.Annotation{}}
-	a.Report.Received += len(parsed.Marks)
-	for i, mark := range parsed.Marks {
+	step := Step{Index: index, Text: strings.TrimSpace(say), Annotations: []models.Annotation{}}
+	a.Report.Received += len(marks)
+	for i, mark := range marks {
 		if a.kept >= MaxAnnotations {
 			a.Report.Dropped = append(a.Report.Dropped, fmt.Sprintf("s%d #%d %s: over cap", index, i, mark.Type))
 			continue
@@ -90,52 +73,23 @@ func (a *Assembler) Step(raw []byte) (Step, error) {
 		out.ID = fmt.Sprintf("a%d", a.kept)
 		step.Annotations = append(step.Annotations, out)
 	}
-	return step, nil
+	return step
 }
 
-func Parse(raw []byte, imageWidth, imageHeight int) (models.AnnotateResult, Report, error) {
-	var parsed struct {
-		Steps []json.RawMessage `json:"steps"`
-	}
-	if err := json.Unmarshal(raw, &parsed); err != nil {
-		return models.AnnotateResult{}, Report{}, fmt.Errorf("annotation: decoding model output: %w", err)
-	}
-
-	assembler := NewAssembler(imageWidth, imageHeight)
-	result := models.AnnotateResult{Narration: []string{}, Annotations: []models.Annotation{}}
-	for _, rawStep := range parsed.Steps {
-		step, err := assembler.Step(rawStep)
-		if err != nil {
-			return models.AnnotateResult{}, assembler.Report, err
-		}
-		result.Narration = append(result.Narration, step.Text)
-		result.Annotations = append(result.Annotations, step.Annotations...)
-	}
-	if len(result.Narration) == 0 {
-		return models.AnnotateResult{}, assembler.Report, ErrNoNarration
-	}
-	return result, assembler.Report, nil
+func (a *Assembler) Drop(reason string) {
+	a.Report.Dropped = append(a.Report.Dropped, reason)
 }
 
 func repair(a rawAnnotation, imageWidth, imageHeight, cue int) (models.Annotation, string) {
 	if !primitives[a.Type] {
 		return models.Annotation{}, "unknown type"
 	}
-	if len(a.Box) != 4 {
-		return models.Annotation{}, "box needs 4 numbers"
+	box, ok := cleanBox(a.Box, imageWidth, imageHeight)
+	if !ok {
+		return models.Annotation{}, "invalid box"
 	}
-	for _, v := range a.Box {
-		if math.IsNaN(v) || math.IsInf(v, 0) {
-			return models.Annotation{}, "non finite coordinate"
-		}
-	}
-
 	w, h := float64(imageWidth), float64(imageHeight)
-	x1, y1 := clamp(a.Box[0], 0, w), clamp(a.Box[1], 0, h)
-	x2, y2 := clamp(a.Box[2], 0, w), clamp(a.Box[3], 0, h)
-	if x2 <= x1 || y2 <= y1 {
-		return models.Annotation{}, "zero or inverted extent"
-	}
+	x1, y1, x2, y2 := box[0], box[1], box[2], box[3]
 
 	text := strings.TrimSpace(a.Text)
 	if a.Type == "label" && text == "" {

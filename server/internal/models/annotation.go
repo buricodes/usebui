@@ -19,8 +19,3 @@ type Annotation struct {
 	Emphasis string           `json:"emphasis"`
 	Cue      int              `json:"cue"`
 }
-
-type AnnotateResult struct {
-	Narration   []string     `json:"narration"`
-	Annotations []Annotation `json:"annotations"`
-}

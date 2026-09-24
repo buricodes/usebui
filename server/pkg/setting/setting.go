@@ -57,11 +57,14 @@ type JevSettings struct {
 }
 
 type AnnotateSettings struct {
-	Model          string `yaml:"model"`
-	Effort         string `yaml:"effort"`
-	MaxTokens      int    `yaml:"maxTokens"`
-	TimeoutSeconds int    `yaml:"timeoutSeconds"`
-	MaxConcurrent  int    `yaml:"maxConcurrent"`
+	Model           string `yaml:"model"`
+	ExplainerModel  string `yaml:"explainerModel"`
+	Effort          string `yaml:"effort"`
+	DisableThinking bool   `yaml:"disableThinking"`
+	VerifyPlacement bool   `yaml:"verifyPlacement"`
+	MaxTokens       int    `yaml:"maxTokens"`
+	TimeoutSeconds  int    `yaml:"timeoutSeconds"`
+	MaxConcurrent   int    `yaml:"maxConcurrent"`
 }
 
 type LoggingSettings struct {

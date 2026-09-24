@@ -98,3 +98,39 @@ func RepairPrematureClose(jsonLike []byte) []byte {
 
 	return result
 }
+
+func ExtractFirstObject(raw string) []byte {
+	start := strings.IndexByte(raw, '{')
+	if start == -1 {
+		return nil
+	}
+	depth := 0
+	inString := false
+	escaping := false
+	for i := start; i < len(raw); i++ {
+		b := raw[i]
+		if inString {
+			switch {
+			case escaping:
+				escaping = false
+			case b == '\\':
+				escaping = true
+			case b == '"':
+				inString = false
+			}
+			continue
+		}
+		switch b {
+		case '"':
+			inString = true
+		case '{':
+			depth++
+		case '}':
+			depth--
+			if depth == 0 {
+				return []byte(raw[start : i+1])
+			}
+		}
+	}
+	return nil
+}

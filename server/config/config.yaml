@@ -44,10 +44,13 @@ jev:
 
 annotate:
   model: claude-opus-5
+  explainerModel: claude-sonnet-5
   effort: low
+  disableThinking: true
+  verifyPlacement: true
   maxTokens: 4096
   timeoutSeconds: 45
-  maxConcurrent: 2
+  maxConcurrent: 8
 
 logging:
   dir: logs
