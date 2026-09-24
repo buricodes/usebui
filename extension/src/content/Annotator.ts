@@ -45,6 +45,7 @@ interface StrokeOptions {
   arrow?: boolean
   pen?: boolean
   ease?: string
+  colour?: string
 }
 
 export type PenPoint = { x: number; y: number }
@@ -107,12 +108,24 @@ export interface BracketOptions extends StrokeOptions {
 export interface NoteOptions {
   text?: string
   delay?: number
-  side?: 'left' | 'right'
-  vertical?: 'above' | 'below'
-  rotate?: number
   charsPerSecond?: number
   width?: number
+  colour?: string
+  halo?: string
+  avoid?: DOMRect[]
 }
+
+type NotePlacement = { side: 'left' | 'right'; vertical: 'above' | 'below'; tilt: number }
+
+const NOTE_PLACEMENTS: NotePlacement[] = [
+  { side: 'right', vertical: 'above', tilt: -8 },
+  { side: 'left', vertical: 'above', tilt: 7 },
+  { side: 'right', vertical: 'below', tilt: -4 },
+  { side: 'left', vertical: 'below', tilt: 5 },
+]
+const NOTE_GAP_X = 56
+const NOTE_MARGIN = 8
+const NOTE_TILT_JITTER = 3
 
 export interface TooltipOptions {
   text?: string
@@ -179,6 +192,12 @@ const FILTER_FOR: Record<AnnotatorTexture, string | null> = {
   pencil: 'anno-pencil',
 }
 
+function overlapArea(a: DOMRect, b: DOMRect): number {
+  const w = Math.min(a.right, b.right) - Math.max(a.left, b.left)
+  const h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top)
+  return w > 0 && h > 0 ? w * h : 0
+}
+
 function applyTexture(el: SVGElement, texture: AnnotatorTexture) {
   const filter = FILTER_FOR[texture]
   if (filter) el.setAttribute('filter', `url(#${filter})`)
@@ -210,6 +229,7 @@ export class Annotator {
   items: TrackedItem[] = []
   raf: number | null = null
   onPen: ((stroke: PenStroke) => void) | null = null
+  penScale = 1
   private onResize: () => void
 
   constructor({ colour = INK, texture = 'marker', zIndex = 2147483646 }: AnnotatorOptions = {}) {
@@ -343,6 +363,7 @@ export class Annotator {
       arrow = false,
       pen = false,
       ease = pen ? PEN_EASE_CSS : undefined,
+      colour = this.colour,
     } = o
 
     const passes =
@@ -359,7 +380,7 @@ export class Annotator {
         const path = svgEl('path', {
           d,
           fill: 'none',
-          stroke: this.colour,
+          stroke: colour,
           'stroke-width': p.w,
           'stroke-linecap': cap,
           'stroke-linejoin': 'round',
@@ -371,12 +392,16 @@ export class Annotator {
         if (pen && animate && i === 0) this.emitPen(g, path, dur, delay)
         const shaft = animate ? drawIn(path, { dur, delay: delay + p.d, ease }) : Promise.resolve()
         if (!arrow || i !== 0) return shaft
-        const head = this.openHead(g, path, p.w, p.op * opacity, texture)
-        if (pen && animate) this.emitPen(g, head, PEN_HEAD_MS, delay + dur)
+        const head = this.openHead(g, path, p.w, p.op * opacity, texture, colour)
+        if (pen && animate) this.emitPen(g, head, PEN_HEAD_MS / this.penScale, delay + dur)
         return Promise.all([
           shaft,
           animate
-            ? drawIn(head, { dur: PEN_HEAD_MS, delay: delay + dur, ease: PEN_EASE_CSS })
+            ? drawIn(head, {
+                dur: PEN_HEAD_MS / this.penScale,
+                delay: delay + dur,
+                ease: PEN_EASE_CSS,
+              })
             : Promise.resolve(),
         ])
       }),
@@ -389,7 +414,8 @@ export class Annotator {
     this.defs.append(probe)
     const length = probe.getTotalLength()
     probe.remove()
-    return Math.min(PEN_MAX_MS, Math.max(PEN_MIN_MS, (length / PEN_SPEED_PX_PER_S) * 1000))
+    const natural = Math.min(PEN_MAX_MS, Math.max(PEN_MIN_MS, (length / PEN_SPEED_PX_PER_S) * 1000))
+    return natural / this.penScale
   }
 
   private emitPen(g: SVGGElement, path: SVGPathElement, dur: number, delay: number) {
@@ -409,6 +435,7 @@ export class Annotator {
     width: number,
     opacity: number,
     texture: AnnotatorTexture,
+    colour: string,
   ) {
     const L = shaft.getTotalLength()
     const tip = shaft.getPointAtLength(L)
@@ -421,7 +448,7 @@ export class Annotator {
     const head = svgEl('path', {
       d: `M${wing(angle - spread)} L${f(tip.x)} ${f(tip.y)} L${wing(angle + spread)}`,
       fill: 'none',
-      stroke: this.colour,
+      stroke: colour,
       'stroke-width': width,
       'stroke-linecap': 'round',
       'stroke-linejoin': 'round',
@@ -505,7 +532,7 @@ export class Annotator {
         ` Q${f(r.width / 2)} ${f(top - 1 + j())} ${f(r.width + pad + j())} ${f(top + j())}` +
         ` L${f(r.width + pad - 2 + j())} ${f(bottom + j())}` +
         ` Q${f(r.width / 2)} ${f(bottom + 2 + j())} ${f(-pad + 2 + j())} ${f(bottom - 1 + j())} Z`
-      const block = svgEl('path', { d, fill: this.colour, stroke: 'none' })
+      const block = svgEl('path', { d, fill: o.colour ?? this.colour, stroke: 'none' })
       block.setAttribute('opacity', String(opacity))
       applyTexture(block, texture)
       block.style.transformBox = 'fill-box'
@@ -623,8 +650,8 @@ export class Annotator {
         this.stroke(g, `M${f(x1)} ${f(y1)} Q${f(cx)} ${f(cy)} ${f(x2)} ${f(y2)}`, {
           ...o,
           width: o.width || 3.2,
-          dur: PEN_FLICK_MS,
-          delay: delay + i * stagger,
+          dur: PEN_FLICK_MS / this.penScale,
+          delay: delay + (i * stagger) / this.penScale,
           animate: first,
           pen: o.pen,
         })
@@ -772,22 +799,31 @@ export class Annotator {
     })
   }
 
+  private placeNote(r: DOMRect, w: number, h: number, avoid: DOMRect[]): NotePlacement {
+    const cost = (p: NotePlacement) => {
+      const left = r.left + (p.side === 'right' ? r.width + NOTE_GAP_X : -NOTE_GAP_X - w)
+      const top = r.top + (p.vertical === 'above' ? -h * 0.6 : r.height + 12)
+      const box = new DOMRect(left, top, w, h)
+      const overflow =
+        Math.max(0, NOTE_MARGIN - box.left) +
+        Math.max(0, box.right - (innerWidth - NOTE_MARGIN)) +
+        Math.max(0, NOTE_MARGIN - box.top) +
+        Math.max(0, box.bottom - (innerHeight - NOTE_MARGIN))
+      const covered = [r, ...avoid].reduce((sum, other) => sum + overlapArea(box, other), 0)
+      return overflow * w + covered
+    }
+    const best = NOTE_PLACEMENTS.reduce((a, b) => (cost(b) < cost(a) ? b : a))
+    return { ...best, tilt: best.tilt + rnd(NOTE_TILT_JITTER * 2) }
+  }
+
   note(target: AnnotatorTarget, o: NoteOptions = {}): TrackedItem {
-    const {
-      text = '',
-      delay = 0,
-      side = 'right',
-      vertical = 'above',
-      rotate = -9,
-      charsPerSecond = 9,
-      width = 2.2,
-    } = o
-    const writeMs = REDUCED ? 1 : (text.length / charsPerSecond) * 1000
+    const { text = '', delay = 0, charsPerSecond = 9, width = 2.2, colour = this.colour } = o
+    const writeMs = REDUCED ? 1 : (text.length / (charsPerSecond * this.penScale)) * 1000
 
     const tip = document.createElement('div') as AnnotatorTip
     tip.className = 'anno-note'
-    tip.style.color = this.colour
-    tip.style.transform = `rotate(${rotate}deg)`
+    tip.style.color = colour
+    if (o.halo) tip.style.textShadow = `0 0 3px ${o.halo}, 0 0 8px ${o.halo}`
     tip._dx = 0
     tip._dy = 0
     const ink = document.createElement('span')
@@ -795,25 +831,30 @@ export class Annotator {
     tip.append(ink)
     this.tipLayer.append(tip)
     const fullWidth = tip.offsetWidth
+    let placement: NotePlacement | null = null
 
     const item = this.track(target, (g, r, first) => {
       const w = fullWidth
       const h = tip.offsetHeight
-      const gapX = 56
-      const tx = side === 'right' ? r.width + gapX : -gapX - w
+      placement ??= this.placeNote(r, w, h, o.avoid ?? [])
+      const { side, vertical, tilt } = placement
+      tip.style.transformOrigin = side === 'right' ? 'left bottom' : 'right bottom'
+      tip.style.transform = `rotate(${tilt}deg)`
+      const tx = side === 'right' ? r.width + NOTE_GAP_X : -NOTE_GAP_X - w
       const ty = vertical === 'above' ? -h * 0.6 : r.height + 12
       tip._dx = tx
       tip._dy = ty
       if (first && this.onPen && !REDUCED) {
         const baseline = ty + h * 0.62
-        const slope = Math.tan((rotate * Math.PI) / 180)
+        const slope = Math.tan((tilt * Math.PI) / 180)
         const letters = Math.max(1, text.length)
         const count = letters * 4
+        const pivot = side === 'right' ? tx : tx + w
         const points = Array.from({ length: count + 1 }, (_, k) => {
           const t = k / count
           const x = tx + 6 + t * (w - 12)
           const bob = Math.sin(t * letters * Math.PI * 2) * 5
-          return { x, y: baseline + (x - tx) * slope - Math.abs(bob) }
+          return { x, y: baseline + (x - pivot) * slope - Math.abs(bob) }
         })
         this.onPen({ g, points, dur: writeMs, delay, linear: true })
       }
@@ -824,9 +865,11 @@ export class Annotator {
       const ey = vertical === 'above' ? r.height * 0.78 : r.height * 0.6
       const cx = side === 'right' ? sx - 6 : sx + 6
       const cy = Math.max(sy, ey) + 14
-      this.stroke(g, `M${f(sx)} ${f(sy)} Q${f(cx)} ${f(cy)} ${f(ex)} ${f(ey)}`, {
+      const d = `M${f(sx)} ${f(sy)} Q${f(cx)} ${f(cy)} ${f(ex)} ${f(ey)}`
+      this.stroke(g, d, {
         width,
-        dur: this.penTime(`M${f(sx)} ${f(sy)} Q${f(cx)} ${f(cy)} ${f(ex)} ${f(ey)}`),
+        colour,
+        dur: this.penTime(d),
         delay: delay + writeMs + 120,
         arrow: true,
         animate: first,

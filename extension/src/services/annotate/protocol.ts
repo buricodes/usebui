@@ -11,6 +11,8 @@ export type AnnotateMessageRequest = {
   annotateId: string
   question: string
   viewport: AnnotateViewport
+  context: string
+  reuseCapture: boolean
 }
 
 export type AnnotateAbortRequest = {

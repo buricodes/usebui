@@ -30,4 +30,5 @@ export type CaptureMetadata = {
   devicePixelRatio: number
   imageWidth: number
   imageHeight: number
+  reused?: boolean
 }

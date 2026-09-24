@@ -3,6 +3,10 @@ import type { SpeechItem } from '@/services/tts'
 import type { AnnotateStep, CaptureMetadata } from '@/types/annotation'
 import { base64ToArrayBuffer } from '@/utils/audioEncoding'
 
+import { getBrowserContext } from '@/browser/context'
+
+import { showCaptureGlow } from './captureGlow'
+import { canReuseCapture, captureSignature, rememberCapture } from './captureReuse'
 import { loadHandFont } from './handFont'
 import { clearAnnotations, prepareAnnotations } from './renderAnnotations'
 import type { AnnotationSet, PenTrace } from './renderAnnotations'
@@ -64,14 +68,23 @@ export function runAnnotation({
     })
   }
 
+  const signature = captureSignature(getBrowserContext())
+  const reuseCapture = canReuseCapture(signature)
+
   streamAnnotation(
     question,
+    { context: JSON.stringify(signature.context), reuseCapture },
     (event, data) => {
       queue = queue.then(async () => {
         if (signal.aborted) return
         if (event === 'capture') {
+          const capture = data as CaptureMetadata
+          if (!capture.reused) {
+            rememberCapture(signature)
+            showCaptureGlow()
+          }
           await fontReady
-          set = prepareAnnotations(data as CaptureMetadata, onTrace)
+          set = prepareAnnotations(capture, onTrace)
         } else if (event === 'step') {
           stepsReceived++
           playStep(data as AnnotateStep)

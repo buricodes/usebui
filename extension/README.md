@@ -74,7 +74,34 @@ no copy-paste, no breaking your flow.
   in the same spot depending on what Bui's doing — a pulsing 4-bar waveform while
   it's listening to you, a spinning gradient loader while it's waiting on a
   response — cross-fading between all three
-  ([`src/content/Cursor.tsx`](src/content/Cursor.tsx)).
+  ([`src/content/Cursor.tsx`](src/content/Cursor.tsx)). While Bui is drawing on
+  the page (see below) it becomes the pen: it shows a wiggling pencil badge and
+  traces each stroke as the ink appears.
+- **Draws explanations on the page** — ask _"explain this board"_, _"outline the
+  Pro plan"_, _"circle the two tickets in To Do"_ or _"where is the search box"_
+  and Bui answers out loud while sketching on the page itself: hand-drawn
+  outlines, looping circles, marker highlights, underlines, arrows, curly
+  brackets, and short handwritten notes in a bundled handwriting font (Caveat,
+  OFL). Each mark is drawn the moment the sentence that mentions it starts
+  playing, Bui's cursor traces it at hand speed, earlier marks fade as the
+  explanation moves on, and everything fades a few seconds after it finishes
+  (Escape clears it at once). How it works: `/turn` classifies the request as
+  `annotate`, the background worker screenshots the tab (a soft aurora on the
+  screen edges shows when it does; a follow-up on an unchanged page reuses the
+  last screenshot) and streams [`server-bui`](../server-bui)'s
+  `POST /api/v1/annotate`: a fast model starts speaking at once while Claude
+  Opus reads the screenshot, then the explanation continues with marks placed on
+  what Opus found. Each streamed step (sentence, voice clip, marks) is played as
+  it lands. Ink colour follows the page background, and notes pick a spot that
+  stays on screen. Boxes
+  come from the model looking at the screenshot, then get a small correction
+  onto the real element's edges when they're already close
+  ([`src/annotation/resolver.ts`](src/annotation/resolver.ts)). Code:
+  [`src/annotation`](src/annotation), drawing engine
+  [`src/content/Annotator.ts`](src/content/Annotator.ts), capture and streaming
+  [`src/background/annotateCapture.ts`](src/background/annotateCapture.ts).
+  Needs the `<all_urls>` host permission for tab capture. Known gap: the voice
+  starts quickly but the first mark still lands several seconds in.
 - **"Point to X"** — the actual mechanism, not just UI. Type _"where is the login
   button"_, _"I can't find pricing"_, _"show me the dashboard"_, or a dozen other
   natural phrasings, and Bui searches the real DOM, scrolls to the match if it's
@@ -132,7 +159,7 @@ no copy-paste, no breaking your flow.
   **One utterance is one turn** — unlike typed input's execution loop, a
   spoken multi-step request ("open the form and fill it") runs one action
   and stops; no auto-continuation yet, see Coming next. Full architecture:
-  [`docs/turn-pipeline-design.md`](docs/turn-pipeline-design.md).
+  [`docs/voice-pipeline/turn-pipeline-design.md`](docs/voice-pipeline/turn-pipeline-design.md).
   No longer tied to Chrome specifically — the old Web Speech API dependency
   (Google-key-gated, so Brave and other privacy-focused Chromium forks
   couldn't use it) is gone, replaced by standard `MediaRecorder`/
@@ -250,7 +277,7 @@ regardless of which provider answered.
   popovers), so Bui can't tell a dropdown click worked at all — confirmed on
   a real page, not yet fixed
 - Selection-aware operations (explain/summarize/rewrite/fix selected text) —
-  designed but not built yet, see `docs/context-operations-design.md`
+  designed but not built yet, see `docs/context/context-operations-design.md`
 - Rich-text/contentEditable field support (many real "description" fields
   aren't plain inputs)
 - Highlight-many — extending the same action engine

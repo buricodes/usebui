@@ -3,6 +3,7 @@ import type { AnnotatorAnchor, AnnotatorCorner, PenPoint, TrackedItem } from '@/
 import { pushDebugLogs } from '@/lib/debugLog'
 import type { Annotation, AnnotationEmphasis, CaptureMetadata } from '@/types/annotation'
 
+import { inkFor } from './ink'
 import { resolveTarget } from './resolver'
 import type { SnapKind } from './resolver'
 
@@ -14,9 +15,10 @@ const LINGER_AFTER_SPEECH_MS = 4000
 const FADE_OUT_MS = 600
 const BURST_GAP_PX = 24
 const BURST_BOW = 0.03
-const NOTE_CHAR_WIDTH_PX = 11
-const NOTE_GAP_PX = 40
-const NOTE_HEIGHT_PX = 56
+const CATCH_UP_PEN_SCALE = 3
+const BUSY_PEN_SCALE = 1.6
+const UNSNAPPED_WIDTH_SCALE = 0.85
+const UNSNAPPED_OPACITY_SCALE = 0.75
 const DEBUG_FLAG_KEY = 'buiAnnotateDebug'
 const MAX_LOOP_WIDTH_PX = 160
 const MAX_LOOP_HEIGHT_PX = 70
@@ -107,15 +109,14 @@ function arrowCorner(rect: DOMRect): AnnotatorCorner {
   return `${vertical}-${horizontal}`
 }
 
-function notePlacement(rect: DOMRect, text: string) {
-  const estimatedWidth = text.length * NOTE_CHAR_WIDTH_PX + NOTE_GAP_PX
-  const side: 'left' | 'right' =
-    rect.right + estimatedWidth < window.innerWidth || rect.left < estimatedWidth ? 'right' : 'left'
-  const vertical: 'above' | 'below' = rect.top > NOTE_HEIGHT_PX ? 'above' : 'below'
-  return { side, vertical }
-}
+type DrawnMark = { items: TrackedItem[]; rect: DOMRect }
 
-function draw(target: Annotator, annotation: Annotation, capture: CaptureMetadata): TrackedItem[] {
+function draw(
+  target: Annotator,
+  annotation: Annotation,
+  capture: CaptureMetadata,
+  avoid: DOMRect[],
+): DrawnMark {
   const modelAnchor = documentAnchor(toDocumentRect(annotation, capture))
   const modelRect = modelAnchor.rect()!
   const resolveStarted = performance.now()
@@ -123,7 +124,16 @@ function draw(target: Annotator, annotation: Annotation, capture: CaptureMetadat
   const resolveMs = performance.now() - resolveStarted
   const anchor = resolution.anchor
   const rect = anchor.rect() ?? modelRect
-  const style = EMPHASIS_STYLE[annotation.emphasis]
+  const { colour, halo } = inkFor(rect)
+  const base = EMPHASIS_STYLE[annotation.emphasis]
+  const style =
+    resolution.kind === 'raw'
+      ? {
+          width: base.width * UNSNAPPED_WIDTH_SCALE,
+          opacity: base.opacity * UNSNAPPED_OPACITY_SCALE,
+          colour,
+        }
+      : { ...base, colour }
   const isPrimary = annotation.emphasis === 'primary'
   const items: TrackedItem[] = []
 
@@ -145,7 +155,7 @@ function draw(target: Annotator, annotation: Annotation, capture: CaptureMetadat
       )
       break
     case 'highlight':
-      items.push(target.highlight(anchor, { opacity: 0.28 * style.opacity }))
+      items.push(target.highlight(anchor, { opacity: 0.28 * style.opacity, colour }))
       break
     case 'bracket':
       items.push(target.bracket(anchor, style))
@@ -159,11 +169,9 @@ function draw(target: Annotator, annotation: Annotation, capture: CaptureMetadat
     case 'strike':
       items.push(target.strike(anchor, style))
       break
-    case 'label': {
-      const text = annotation.text ?? ''
-      items.push(target.note(anchor, { text, ...notePlacement(rect, text) }))
+    case 'label':
+      items.push(target.note(anchor, { text: annotation.text ?? '', colour, halo, avoid }))
       break
-    }
   }
 
   if (isPrimary && (annotation.type === 'box' || annotation.type === 'circle')) {
@@ -173,13 +181,14 @@ function draw(target: Annotator, annotation: Annotation, capture: CaptureMetadat
         delay: Math.max(0, penBusyUntil - performance.now()) + PEN_GAP_MS / 2,
         stagger: BURST_STAGGER_MS,
         width: style.width,
+        colour,
         gap: BURST_GAP_PX,
         bow: BURST_BOW,
         pen: true,
       }),
     )
   }
-  return items
+  return { items, rect }
 }
 
 export function prepareAnnotations(capture: CaptureMetadata, onTrace?: PenTrace): AnnotationSet {
@@ -202,6 +211,7 @@ export function prepareAnnotations(capture: CaptureMetadata, onTrace?: PenTrace)
   const drawn = new Set<string>()
   let visibleCue: number | null = null
   let visibleItems: TrackedItem[] = []
+  let visibleRects: DOMRect[] = []
 
   function drawOne(annotation: Annotation) {
     if (drawn.has(annotation.id) || annotator !== target) return
@@ -209,13 +219,22 @@ export function prepareAnnotations(capture: CaptureMetadata, onTrace?: PenTrace)
     if (visibleCue !== null && visibleCue !== annotation.cue) {
       visibleItems.forEach((item) => target.fade(item))
       visibleItems = []
+      visibleRects = []
     }
     visibleCue = annotation.cue
-    visibleItems.push(...draw(target, annotation, capture))
+    const drawnMark = draw(target, annotation, capture, visibleRects)
+    visibleItems.push(...drawnMark.items)
+    visibleRects.push(drawnMark.rect)
   }
 
   const pending: Annotation[] = []
   let pumpTimer: number | undefined
+  let latestCue = -1
+
+  function penScaleFor(annotation: Annotation): number {
+    if (annotation.cue < latestCue) return CATCH_UP_PEN_SCALE
+    return pending.some((a) => a.cue === annotation.cue) ? BUSY_PEN_SCALE : 1
+  }
   let lingerTimer: number | undefined
   let finishing = false
 
@@ -234,6 +253,7 @@ export function prepareAnnotations(capture: CaptureMetadata, onTrace?: PenTrace)
     }
     const run = () => {
       pumpTimer = undefined
+      target.penScale = penScaleFor(next)
       drawOne(next)
       pump()
     }
@@ -260,7 +280,10 @@ export function prepareAnnotations(capture: CaptureMetadata, onTrace?: PenTrace)
 
   return {
     add: (more) => annotations.push(...more),
-    drawCue: (cue) => drawInOrder(annotations.filter((a) => a.cue === cue)),
+    drawCue: (cue) => {
+      latestCue = Math.max(latestCue, cue)
+      drawInOrder(annotations.filter((a) => a.cue === cue))
+    },
     finish: () => {
       finishing = true
       pushDebugLogs([snapSummary()])

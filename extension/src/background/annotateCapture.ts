@@ -18,6 +18,7 @@ import type { CaptureMetadata } from '@/types/annotation'
 type CapturedImage = { blob: Blob; width: number; height: number }
 
 const activeStreams = new Map<string, AbortController>()
+const lastCaptureByTab = new Map<number, CapturedImage>()
 
 async function captureViewport(windowId: number): Promise<CapturedImage> {
   const dataUrl = await chrome.tabs.captureVisibleTab(windowId, {
@@ -44,22 +45,27 @@ async function captureViewport(windowId: number): Promise<CapturedImage> {
 
 async function streamAnnotate(
   message: AnnotateMessageRequest,
+  tabId: number,
   windowId: number,
   relay: (event: AnnotateEventMessage['event'], data: unknown) => void,
   signal: AbortSignal,
 ) {
   const started = performance.now()
-  const image = await captureViewport(windowId)
+  const stored = message.reuseCapture ? lastCaptureByTab.get(tabId) : undefined
+  const image = stored ?? (await captureViewport(windowId))
+  if (!stored) lastCaptureByTab.set(tabId, image)
   const captureMs = Math.round(performance.now() - started)
   const capture: CaptureMetadata = {
     ...message.viewport,
     imageWidth: image.width,
     imageHeight: image.height,
+    reused: Boolean(stored),
   }
   relay('capture', capture)
 
   const form = new FormData()
   form.append('question', message.question)
+  form.append('context', message.context)
   form.append('imageWidth', String(image.width))
   form.append('imageHeight', String(image.height))
   form.append('image', image.blob, 'viewport.jpg')
@@ -88,11 +94,16 @@ async function streamAnnotate(
   if (!finished) relay('error', { message: 'stream ended early' })
 
   pushDebugLogs([
-    `[annotate] ${image.width}x${image.height} ${Math.round(image.blob.size / 1024)}KB, capture ${captureMs}ms, first step ${firstStepMs ?? '-'}ms, total ${Math.round(performance.now() - started)}ms`,
+    `[annotate] ${image.width}x${image.height} ${Math.round(image.blob.size / 1024)}KB, ${stored ? 'reused capture' : `capture ${captureMs}ms`}, first step ${firstStepMs ?? '-'}ms, total ${Math.round(performance.now() - started)}ms`,
   ])
 }
 
 export function registerAnnotateHandler() {
+  chrome.tabs.onRemoved.addListener((tabId) => lastCaptureByTab.delete(tabId))
+  chrome.tabs.onUpdated.addListener((tabId, change) => {
+    if (change.url || change.status === 'loading') lastCaptureByTab.delete(tabId)
+  })
+
   chrome.runtime.onMessage.addListener(
     (message: AnnotateMessageRequest | AnnotateAbortRequest, sender, sendResponse) => {
       if (message?.type === BUI_ANNOTATE_ABORT_MESSAGE) {
@@ -121,7 +132,7 @@ export function registerAnnotateHandler() {
         chrome.tabs.sendMessage(tabId, payload).catch(() => {})
       }
 
-      streamAnnotate(message, windowId, relay, controller.signal)
+      streamAnnotate(message, tabId, windowId, relay, controller.signal)
         .catch((error) => {
           if (controller.signal.aborted) return
           pushDebugLogs([

@@ -7,6 +7,7 @@ import type { AnnotateAbortRequest, AnnotateEventMessage, AnnotateMessageRequest
 
 export function streamAnnotation(
   question: string,
+  page: { context: string; reuseCapture: boolean },
   onEvent: (event: AnnotateEventMessage['event'], data: unknown) => void,
   signal: AbortSignal,
 ) {
@@ -37,6 +38,8 @@ export function streamAnnotation(
     type: BUI_ANNOTATE_MESSAGE,
     annotateId,
     question,
+    context: page.context,
+    reuseCapture: page.reuseCapture,
     viewport: {
       viewportWidth: window.innerWidth,
       viewportHeight: window.innerHeight,
