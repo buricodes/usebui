@@ -246,12 +246,33 @@ no copy-paste, no breaking your flow.
   place that turns a step's outcome into words, and decides chat text vs.
   spoken text independently — a plain "clicked it" only shows up in chat,
   while "looks like that's already done" gets said out loud too.
+- **Deep Discovery: finding a page anywhere on the site** — ask for a page
+  that isn't on screen ("find the Expo Location page", "where are the
+  referrals") and Bui explores the site in the background while you keep
+  working. `/api/v1/turn` returns a `discover` action; the service worker
+  runs a best-first search ([`src/background/discovery`](src/background/discovery))
+  where Jev judges each page in one call (`/api/v1/discover/step`: is this
+  it, which link leads closer). Static sites are read with a plain fetch;
+  logged-in apps are opened in short-lived tabs of an unfocused worker
+  window (at most 10 open, each closed as soon as it's read, images and
+  fonts blocked). A live panel next to Bui's cursor shows what Jev is
+  weighing ([`src/content/DiscoveryPanel.tsx`](src/content/DiscoveryPanel.tsx));
+  Bui then says the route out loud and Enter opens the page. Stops on a
+  found page, 10 s of Jev thinking time or a 60 s safety limit. Button-only
+  apps (React Native web) are not supported yet. Details:
+  `docs/discovery/deep-discovery.md`.
 
 Point, Scroll, Click, Fill, Autofill, and Search are the browser action engine
 so far (highlight-many next), all resolved through the same `BuiAction` shape
 regardless of which provider answered.
 
 ## Coming next
+
+- Deep Discovery follow-ups: button and tab navigation for React Native web
+  apps (built, parked on branch `feat/deep-discovery-react-native` because
+  it made link-based sites much slower), site memory so
+  repeat questions skip the search, reusing one loaded tab on heavy apps,
+  an eval set, and step-by-step route guidance on the user's own page
 
 - More gen-UI component types — today's registry (metric card, time-series
   chart, checklist, page-target card, tip, prose summary) covers what's been
@@ -378,6 +399,14 @@ src/
   assets/         static assets imported by code (images, fonts)
   background/     MV3 background service worker — AI/TTS relay, taskStore.ts
                   (chrome.storage.session-backed task persistence, keyed per tab)
+    discovery/    Deep Discovery's search: index.ts (jobs per tab, fetch or
+                  worker-tab mode per site), runDiscovery.ts (best-first
+                  frontier, worker pool, stop rules), workerTabs.ts (the
+                  worker window, 10-tab limit, resource blocking),
+                  fetchPage.ts, requestVerdict.ts (Jev via /discover/step)
+  discovery/      page reading for Deep Discovery: extractPage.ts (links with
+                  landmark and sidebar path, headings, main text), urls.ts
+                  (normalising, blocked paths, URL templates), pageName.ts
   components/
     ui/           shadcn/ui primitives (generated via `npx shadcn add <name>`)
     common/       shared, hand-written components
@@ -468,6 +497,8 @@ src/
                   content script can't call chrome.tabs.create directly)
     tasks/        the relay client for saving/loading/clearing TaskState,
                   mirrors how the AI/TTS relays talk to the background script
+    discovery/    message protocol and client for starting/cancelling a Deep
+                  Discovery search and receiving its live updates
   stores/         app state (e.g. Zustand stores, to be added later)
   styles/         global CSS, Tailwind entry point
   types/          shared TypeScript types, grouped into one folder per domain
