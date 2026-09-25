@@ -23,7 +23,6 @@ type turnRequest struct {
 	browserCtx        models.BrowserContext
 	historySummary    string
 	recentTurns       []models.ConversationTurn
-	teachContext      *models.TeachContext
 	lastInteraction   *models.LastInteraction
 	plan              []string
 	gestureCandidates []models.GestureCandidate
@@ -89,14 +88,6 @@ func parseTurnRequest(c *gin.Context) (req turnRequest, ok bool) {
 	if _, err := bindOptionalJSONForm(c, "recentTurns", &req.recentTurns); err != nil {
 		response.Fail(c, http.StatusBadRequest, "recentTurns must be a valid JSON array of {user, bui} turns")
 		return req, false
-	}
-
-	var tctx models.TeachContext
-	if present, err := bindOptionalJSONForm(c, "teachContext", &tctx); err != nil {
-		response.Fail(c, http.StatusBadRequest, "teachContext must be valid JSON")
-		return req, false
-	} else if present {
-		req.teachContext = &tctx
 	}
 
 	var li models.LastInteraction

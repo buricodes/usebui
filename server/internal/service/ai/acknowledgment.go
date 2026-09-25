@@ -6,11 +6,45 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"server-bui/global"
+	"server-bui/internal/prompt"
 	"server-bui/pkg/setting"
 )
+
+var legacyAckPlaceholders = []string{"empty response", "no response", "n/a", "none", "nothing"}
+
+func sanitizeAcknowledgmentText(text string) string {
+	trimmed := strings.TrimSpace(text)
+	trimmed = strings.TrimSpace(strings.Trim(trimmed, "\"'\u201c\u201d\u2018\u2019"))
+	if trimmed == "" {
+		return ""
+	}
+
+	if strings.EqualFold(strings.TrimRight(trimmed, ".!"), prompt.AcknowledgmentSkipSentinel) {
+		return ""
+	}
+
+	wrapped := (strings.HasPrefix(trimmed, "(") && strings.HasSuffix(trimmed, ")")) ||
+		(strings.HasPrefix(trimmed, "[") && strings.HasSuffix(trimmed, "]"))
+	if wrapped {
+		return ""
+	}
+
+	lower := strings.ToLower(strings.TrimRight(trimmed, "."))
+	for _, placeholder := range legacyAckPlaceholders {
+		if lower == placeholder {
+			global.Logger.Warn("ack returned legacy placeholder instead of skip sentinel",
+				"text", trimmed,
+				"promptVersion", prompt.AcknowledgmentPromptVersion,
+			)
+			return ""
+		}
+	}
+	return trimmed
+}
 
 type AcknowledgmentService struct {
 	apiKey    string
@@ -45,25 +79,24 @@ type claudeAPINonStreamResponse struct {
 }
 
 func (s *AcknowledgmentService) Generate(ctx context.Context, transcript string) (string, int64, error) {
-	release, err := acquireSemaphore(ctx, s.sem)
-	if err != nil {
-		return "", 0, err
-	}
-	defer release()
-
 	timeoutCtx, cancel := context.WithTimeout(ctx, s.timeout)
 	defer cancel()
 
-	message := fmt.Sprintf(
-		"Respond with exactly one extremely short, self-contained spoken filler sound — a verbal pause, nothing more. Never a phrase that trails off implying more words are coming (avoid endings like \"...let me check\" or \"...one sec\", e.g. never \"Let's see...\") — a completely separate, independently-written real reply follows immediately after this, and needs to feel like its own fresh start, not a continuation of an unfinished thought. Never answer, greet back, or otherwise engage with what they actually said, even if it's just a greeting or small talk. Match the reaction to what kind of ask this sounds like — quick and assured for something simple or direct (\"Right.\", \"Yep.\", \"Mm-hm.\"), a touch more thoughtful for something that sounds involved or exploratory (\"Hm, okay.\", \"Ooh.\"), genuinely curious if it sounds unusual (\"Oh?\", \"Huh.\") — draw from a real range of natural short reactions, don't default to the same one or two every time. Just the filler sound itself, nothing else.\n\nWhat they said: %q",
-		transcript,
-	)
+	queueStart := time.Now()
+	release, err := acquireSemaphore(timeoutCtx, s.sem)
+	queueMs := time.Since(queueStart).Milliseconds()
+	if err != nil {
+		global.Logger.Warn("ack skipped waiting for a slot", "queueMs", queueMs, "err", err)
+		return "", 0, fmt.Errorf("acknowledgment: waiting for a slot: %w", err)
+	}
+	defer release()
 
 	reqBody := claudeAPIRequest{
 		Model:     s.model,
 		MaxTokens: s.maxTokens,
 		Stream:    false,
-		Messages:  []claudeAPIMessage{{Role: "user", Content: []claudeAPIContentBlock{{Type: "text", Text: message}}}},
+		System:    []claudeAPIContentBlock{{Type: "text", Text: prompt.AcknowledgmentSystemInstruction}},
+		Messages:  []claudeAPIMessage{{Role: "user", Content: []claudeAPIContentBlock{{Type: "text", Text: transcript}}}},
 	}
 	payload, err := json.Marshal(reqBody)
 	if err != nil {
@@ -78,32 +111,39 @@ func (s *AcknowledgmentService) Generate(ctx context.Context, transcript string)
 
 	callStart := time.Now()
 	resp, err := s.client.Do(httpReq)
-	haikuMs := time.Since(callStart).Milliseconds()
+	modelMs := time.Since(callStart).Milliseconds()
 	if err != nil {
-		return "", haikuMs, fmt.Errorf("acknowledgment: %w", err)
+		return "", modelMs, fmt.Errorf("acknowledgment: %w", err)
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		return "", haikuMs, readClaudeAPIError(resp)
+		return "", modelMs, readClaudeAPIError(resp)
 	}
 
 	var parsed claudeAPINonStreamResponse
 	if err := json.NewDecoder(resp.Body).Decode(&parsed); err != nil {
-		return "", haikuMs, fmt.Errorf("acknowledgment: decoding response: %w", err)
+		return "", modelMs, fmt.Errorf("acknowledgment: decoding response: %w", err)
 	}
-	haikuMs = time.Since(callStart).Milliseconds()
+	modelMs = time.Since(callStart).Milliseconds()
 
 	var text string
-	if len(parsed.Content) > 0 {
-		text = parsed.Content[0].Text
+	for _, block := range parsed.Content {
+		if block.Type == "text" {
+			text = block.Text
+			break
+		}
 	}
+	text = sanitizeAcknowledgmentText(text)
 
-	global.Logger.Info("ack haiku done",
-		"haikuMs", haikuMs,
+	global.Logger.Info("ack done",
+		"promptVersion", prompt.AcknowledgmentPromptVersion,
+		"queueMs", queueMs,
+		"modelMs", modelMs,
+		"spoken", text != "",
 		"inputTokens", parsed.Usage.InputTokens,
 		"outputTokens", parsed.Usage.OutputTokens,
 	)
 
-	return text, haikuMs, nil
+	return text, modelMs, nil
 }

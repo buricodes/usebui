@@ -2,16 +2,13 @@ package prompt
 
 import "server-bui/internal/models"
 
-func ComposeActionPrompt(message string, ctx models.BrowserContext, historySummary string, recentTurns []models.ConversationTurn, teachContext *models.TeachContext, last *models.LastInteraction, plan []string, gestureCandidates []models.GestureCandidate, pendingReply *models.PendingReply, pendingJob *models.PendingJob, agentsBusy bool) (string, int) {
-	var historySection, teachSection, previousSection, pendingSection, jobSection, busySection, planSection, gestureSection string
+func ComposeActionPrompt(message string, ctx models.BrowserContext, historySummary string, recentTurns []models.ConversationTurn, last *models.LastInteraction, plan []string, gestureCandidates []models.GestureCandidate, pendingReply *models.PendingReply, pendingJob *models.PendingJob, agentsBusy bool) (string, int) {
+	var historySection, previousSection, pendingSection, jobSection, busySection, planSection, gestureSection string
 	if agentsBusy {
 		busySection = AllAgentsBusyNotice + "\n\n"
 	}
 	if historySummary != "" || len(recentTurns) > 0 {
 		historySection = FormatConversationMemory(historySummary, recentTurns) + "\n\n"
-	}
-	if teachContext != nil {
-		teachSection = FormatTeachContext(*teachContext) + "\n\n"
 	}
 	if last != nil {
 		previousSection = FormatLastInteraction(*last) + "\n\n"
@@ -35,6 +32,6 @@ func ComposeActionPrompt(message string, ctx models.BrowserContext, historySumma
 	}
 
 	contextBlock := FormatBrowserContext(ctx)
-	rest := historySection + teachSection + previousSection + pendingSection + jobSection + busySection + planSection + gestureSection + trailer
+	rest := historySection + previousSection + pendingSection + jobSection + busySection + planSection + gestureSection + trailer
 	return contextBlock + "\n\n" + rest, len(contextBlock)
 }

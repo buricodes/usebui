@@ -253,18 +253,6 @@ func FormatConversationMemory(summary string, recentTurns []models.ConversationT
 	return strings.Join(lines, "\n")
 }
 
-func FormatTeachContext(tc models.TeachContext) string {
-	lines := []string{"A teach walkthrough is currently paused. Its original steps:"}
-	for i, step := range tc.Steps {
-		marker := ""
-		if i == tc.CurrentIndex {
-			marker = " <- showing when interrupted"
-		}
-		lines = append(lines, fmt.Sprintf(`%d. type: "%s", target: "%s", explanation: "%s"%s`, i+1, step.Type, step.Target, step.Explanation, marker))
-	}
-	return strings.Join(lines, "\n")
-}
-
 func FormatGestureCandidates(candidates []models.GestureCandidate) string {
 	lines := []string{"The user pointed at or circled something on the page while asking their question. Ranked candidates for what they're referring to, best match first:"}
 	for i, cand := range candidates {

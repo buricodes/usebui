@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"regexp"
 	"strings"
 	"time"
 
@@ -49,8 +48,6 @@ type turnCompletion struct {
 	Goal     string                      `json:"goal"`
 	Synonyms []string                    `json:"synonyms"`
 	Plan     []string                    `json:"plan"`
-	Steps    []models.TeachStep          `json:"steps"`
-	Closing  string                      `json:"closing"`
 	Task     string                      `json:"task"`
 	Blocks   []models.UIBlockInstruction `json:"blocks"`
 	Summary  string                      `json:"summary"`
@@ -129,7 +126,7 @@ func (tc *TurnController) Turn(c *gin.Context) {
 	}
 	agentsBusy := !tc.jobService.AnyAgentFree()
 
-	composedMessage, contextPrefixLen := prompt.ComposeActionPrompt(transcript, req.browserCtx, req.historySummary, req.recentTurns, req.teachContext, req.lastInteraction, req.plan, req.gestureCandidates, req.pendingReply, pendingJob, agentsBusy)
+	composedMessage, contextPrefixLen := prompt.ComposeActionPrompt(transcript, req.browserCtx, req.historySummary, req.recentTurns, req.lastInteraction, req.plan, req.gestureCandidates, req.pendingReply, pendingJob, agentsBusy)
 	contextBytes := len(req.contextRaw)
 	global.Logger.Info("composed turn prompt",
 		"elapsedMs", time.Since(start).Milliseconds(),
@@ -155,6 +152,8 @@ func (tc *TurnController) Turn(c *gin.Context) {
 	sentenceCh := make(chan string, 4)
 	blocksCh := make(chan []models.UIBlockInstruction, 1)
 	earlyActionCh := make(chan turnCompletion, 1)
+	typeCh := make(chan string, 1)
+	streamType := ""
 	earlyActionChecked := false
 	earlyActionEmitted := false
 	var content string
@@ -170,13 +169,17 @@ func (tc *TurnController) Turn(c *gin.Context) {
 			global.Logger.Info("first llm token", "elapsedMs", time.Since(start).Milliseconds())
 			close(firstTokenSignal)
 		}
+		if streamType == "" {
+			if t, ok := topLevelString(tracker.Raw()+delta, topLevelTypeRe); ok {
+				streamType = t
+				typeCh <- t
+			}
+		}
 		tracker.onDelta(delta)
-		if !earlyActionChecked {
-			if early, decided := detectEarlyAnnotate(tracker.Raw()); decided {
+		if streamType == "annotate" && !earlyActionChecked {
+			if early, ok := detectEarlyAnnotate(tracker.Raw()); ok {
 				earlyActionChecked = true
-				if early.Type == "annotate" {
-					earlyActionCh <- early
-				}
+				earlyActionCh <- early
 			}
 		}
 
@@ -200,6 +203,16 @@ func (tc *TurnController) Turn(c *gin.Context) {
 	}()
 
 	sentenceIndex := 0
+	turnType := ""
+	ackSpoken := false
+	droppedSentences := 0
+	readType := func() {
+		select {
+		case t := <-typeCh:
+			turnType = t
+		default:
+		}
+	}
 	realSentenceCount := 0
 	realSentenceSpoken := false
 	blocksLiveHandled := false
@@ -217,6 +230,13 @@ collectingSentences:
 			if !ok {
 				break collectingSentences
 			}
+			if turnType == "" {
+				readType()
+			}
+			if !shouldSpeakTurnText(turnType, ackSpoken) {
+				droppedSentences++
+				continue
+			}
 			if sentenceIndex == 0 {
 				global.Logger.Info("first sentence ready", "elapsedMs", time.Since(start).Milliseconds())
 			}
@@ -232,6 +252,9 @@ collectingSentences:
 				}
 			}
 
+		case t := <-typeCh:
+			turnType = t
+
 		case early := <-earlyActionCh:
 			earlyActionEmitted = true
 			global.Logger.Info("annotate hand-off emitted early", "elapsedMs", time.Since(start).Milliseconds())
@@ -243,7 +266,8 @@ collectingSentences:
 			blocksEmittedCount, pendingReveals = tc.emitBlocks(c, blocks)
 
 		case ack := <-ackCh:
-			if sentenceIndex == 0 && ack.text != "" {
+			if sentenceIndex == 0 && ack.text != "" && !earlyActionEmitted {
+				ackSpoken = true
 				global.Logger.Info("speaking dynamic acknowledgment", "elapsedMs", time.Since(start).Milliseconds())
 				ttsMs := tc.speakAcknowledgment(c, ctx, req.ttsProvider, ack.text, start)
 				global.Logger.Info("dynamic acknowledgment timing", "haikuMs", ack.haikuMs, "ttsMs", ttsMs, "totalMs", ack.haikuMs+ttsMs)
@@ -256,7 +280,7 @@ collectingSentences:
 
 		case <-fillerTimerC:
 			fillerTimerC = nil
-			if sentenceIndex == 0 {
+			if sentenceIndex == 0 && !earlyActionEmitted {
 				global.Logger.Info("speaking filler", "elapsedMs", time.Since(start).Milliseconds())
 				tc.speakSentence(c, ctx, req.ttsProvider, sentenceIndex, pickFiller(), start)
 				sentenceIndex++
@@ -321,19 +345,20 @@ collectingSentences:
 		return
 	}
 
+	if problems := validateTurnCompletion(parsed, firstTopLevelKey(content)); len(problems) > 0 {
+		global.Logger.Warn("turn response failed validation", "promptVersion", prompt.TurnActionPromptVersion, "type", parsed.Type, "problems", strings.Join(problems, "; "))
+	}
+
 	if parsed.Type == "background_task" {
 		tc.handleBackgroundTask(c, ctx, req, authedUser.ID, parsed, sentenceIndex, start, pendingJobStatus)
 		return
 	}
 
 	if parsed.Type != "" && parsed.Type != "reply" {
-		if realSentenceSpoken {
-			global.Logger.Warn("action turn also produced spoken sentences before resolving — model likely included a stray \"text\" field alongside a non-reply type",
-				"type", parsed.Type,
-				"sentencesSpoken", sentenceIndex,
-			)
+		if realSentenceSpoken && parsed.Type == "annotate" {
+			global.Logger.Warn("annotate turn spoke its own text; the type key probably came after text", "sentencesSpoken", sentenceIndex)
 		}
-		global.Logger.Info("turn done (action)", "elapsedMs", time.Since(start).Milliseconds(), "type", parsed.Type, "stepCount", len(parsed.Steps))
+		global.Logger.Info("turn done (action)", "elapsedMs", time.Since(start).Milliseconds(), "type", parsed.Type, "goal", parsed.Goal, "ackSpoken", ackSpoken, "turnSentencesDropped", droppedSentences)
 		if earlyActionEmitted && parsed.Type == "annotate" {
 			tc.emit(c, "done", models.DoneEvent{TotalSentences: sentenceIndex, Summary: parsed.Summary, PendingJob: pendingJobStatus})
 			return
@@ -347,8 +372,6 @@ collectingSentences:
 			Goal:     parsed.Goal,
 			Synonyms: parsed.Synonyms,
 			Plan:     parsed.Plan,
-			Steps:    parsed.Steps,
-			Closing:  parsed.Closing,
 		})
 		tc.emit(c, "done", models.DoneEvent{TotalSentences: sentenceIndex, Summary: parsed.Summary, PendingJob: pendingJobStatus})
 		return
@@ -432,32 +455,4 @@ func previewString(s string, n int) string {
 		return s
 	}
 	return s[:n] + "…"
-}
-
-var (
-	earlyTypeRe         = regexp.MustCompile(`"type"\s*:\s*"([a-z_]+)"`)
-	earlyAnnotateGoalRe = regexp.MustCompile(`"goal"\s*:\s*("(?:[^"\\]|\\.)*")`)
-	earlyAnnotateTextRe = regexp.MustCompile(`"text"\s*:\s*("(?:[^"\\]|\\.)*")`)
-)
-
-func detectEarlyAnnotate(raw string) (early turnCompletion, decided bool) {
-	typeMatch := earlyTypeRe.FindStringSubmatch(raw)
-	if typeMatch == nil {
-		return turnCompletion{}, false
-	}
-	if typeMatch[1] != "annotate" {
-		return turnCompletion{Type: typeMatch[1]}, true
-	}
-	goalMatch := earlyAnnotateGoalRe.FindStringSubmatch(raw)
-	if goalMatch == nil {
-		return turnCompletion{}, false
-	}
-	var goal, text string
-	if err := json.Unmarshal([]byte(goalMatch[1]), &goal); err != nil || strings.TrimSpace(goal) == "" {
-		return turnCompletion{}, false
-	}
-	if textMatch := earlyAnnotateTextRe.FindStringSubmatch(raw); textMatch != nil {
-		_ = json.Unmarshal([]byte(textMatch[1]), &text)
-	}
-	return turnCompletion{Type: "annotate", Text: text, Goal: goal}, true
 }

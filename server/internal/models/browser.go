@@ -74,11 +74,6 @@ type ConversationTurn struct {
 	Page string `json:"page"`
 }
 
-type TeachContext struct {
-	Steps        []TeachStep `json:"steps"`
-	CurrentIndex int         `json:"currentIndex"`
-}
-
 type PendingReply struct {
 	UnspokenText   string `json:"unspokenText"`
 	ExpectedPage   string `json:"expectedPage"`

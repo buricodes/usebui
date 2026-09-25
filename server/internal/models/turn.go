@@ -24,26 +24,18 @@ type AcknowledgmentEvent struct {
 	B64  string `json:"b64"`
 }
 
-type TeachStep struct {
-	Type        string `json:"type"`
-	Target      string `json:"target,omitempty"`
-	Explanation string `json:"explanation"`
-}
-
 type ActionEvent struct {
-	Type      string      `json:"type"`
-	Target    string      `json:"target,omitempty"`
-	Value     string      `json:"value,omitempty"`
-	Query     string      `json:"query,omitempty"`
-	Text      string      `json:"text,omitempty"`
-	Goal      string      `json:"goal,omitempty"`
-	Synonyms  []string    `json:"synonyms,omitempty"`
-	Plan      []string    `json:"plan,omitempty"`
-	Steps     []TeachStep `json:"steps,omitempty"`
-	Closing   string      `json:"closing,omitempty"`
-	AgentName string      `json:"agentName,omitempty"`
-	JobID     int64       `json:"jobId,omitempty"`
-	TaskType  string      `json:"taskType,omitempty"`
+	Type      string   `json:"type"`
+	Target    string   `json:"target,omitempty"`
+	Value     string   `json:"value,omitempty"`
+	Query     string   `json:"query,omitempty"`
+	Text      string   `json:"text,omitempty"`
+	Goal      string   `json:"goal,omitempty"`
+	Synonyms  []string `json:"synonyms,omitempty"`
+	Plan      []string `json:"plan,omitempty"`
+	AgentName string   `json:"agentName,omitempty"`
+	JobID     int64    `json:"jobId,omitempty"`
+	TaskType  string   `json:"taskType,omitempty"`
 }
 
 type ErrorEvent struct {
