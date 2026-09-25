@@ -6,6 +6,7 @@ import { watchAudioContextLifecycle } from '@/services/tts'
 import tailwindCss from '@/styles/globals.css?inline'
 
 import { App } from './App'
+import { isDiscoveryWorkerTab, runDiscoveryWorker } from './discoveryWorker'
 
 console.log('Bui content script loaded.')
 
@@ -35,5 +36,11 @@ function mount() {
   createRoot(mountPoint).render(<App />)
 }
 
-mount()
-watchAudioContextLifecycle()
+isDiscoveryWorkerTab().then((isWorker) => {
+  if (isWorker) {
+    runDiscoveryWorker()
+    return
+  }
+  mount()
+  watchAudioContextLifecycle()
+})

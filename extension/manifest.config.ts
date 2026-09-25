@@ -57,7 +57,7 @@ export default defineManifest({
       world: 'MAIN',
     },
   ],
-  permissions: ['storage', 'tabs', 'activeTab', 'cookies'],
+  permissions: ['storage', 'tabs', 'activeTab', 'cookies', 'declarativeNetRequestWithHostAccess'],
   host_permissions: [
     '<all_urls>',
     'http://localhost:8787/*',

@@ -1,4 +1,5 @@
 import { lazy, Suspense, useState } from 'react'
+import { AnimatePresence } from 'motion/react'
 
 import { useBuiConversation } from '@/hooks/useBuiConversation'
 import { useCursorTarget } from '@/hooks/useCursorTarget'
@@ -15,6 +16,7 @@ import { ClickRipple } from './ClickRipple'
 import { Cursor } from './Cursor'
 import type { CursorMode } from './Cursor'
 import { CursorTrail } from './CursorTrail'
+import { DiscoveryPanel } from './DiscoveryPanel'
 
 const TamboRevealPanel = lazy(() =>
   import('@/ai/tambo/TamboRevealPanel').then((module) => ({ default: module.TamboRevealPanel })),
@@ -53,7 +55,7 @@ export function App() {
   const trailPoints = useCursorTrail(x, y, isMouseVisible && isGestureActive)
   useGestureCapture(x, y, isGestureActive, setGestureCandidates)
 
-  const { isUnauthenticated, workspaceBlocks, isWorkspaceOpen, dismissWorkspace } =
+  const { isUnauthenticated, workspaceBlocks, isWorkspaceOpen, dismissWorkspace, discovery } =
     useBuiConversation({
       onPointToElement: pointToElement,
       onScrollToElement: scrollToElement,
@@ -101,6 +103,11 @@ export function App() {
       />
       {ripple && <ClickRipple x={ripple.x} y={ripple.y} color={cursorColor} />}
       <CursorTrail points={trailPoints} color={cursorColor} />
+      <AnimatePresence>
+        {discovery && (
+          <DiscoveryPanel key={discovery.jobId} update={discovery} x={targetX} y={targetY} />
+        )}
+      </AnimatePresence>
       {isWorkspaceOpen && (
         <Suspense fallback={null}>
           <TamboRevealPanel blocks={workspaceBlocks} onDismiss={dismissWorkspace} />

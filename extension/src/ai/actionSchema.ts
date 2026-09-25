@@ -63,10 +63,8 @@ export function parseBuiAction(parsed: unknown): ResolvedAction | null {
 
 export function parseTurnAction(parsed: unknown): TurnAction | null {
   if (typeof parsed !== 'object' || parsed === null) return null
-  const { type, text, goal, steps, closing, agentName, jobId, taskType } = parsed as Record<
-    string,
-    unknown
-  >
+  const { type, text, goal, synonyms, steps, closing, agentName, jobId, taskType } =
+    parsed as Record<string, unknown>
 
   if (type === 'reply' && typeof text === 'string') {
     return { type: 'reply', text }
@@ -87,6 +85,12 @@ export function parseTurnAction(parsed: unknown): TurnAction | null {
   }
   if (type === 'annotate' && typeof text === 'string' && typeof goal === 'string') {
     return { type: 'annotate', text, goal }
+  }
+  if (type === 'discover' && typeof text === 'string' && typeof goal === 'string') {
+    const names = Array.isArray(synonyms)
+      ? synonyms.filter((name): name is string => typeof name === 'string')
+      : []
+    return { type: 'discover', text, goal, synonyms: names }
   }
   return null
 }

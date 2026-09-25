@@ -30,6 +30,7 @@ import {
 } from '@/services/agentJobs/agentJobClient'
 import type { AgentJob, AgentName, PendingJobStatus } from '@/session/agentJob'
 import type { VoiceErrorReason, VoiceState } from '@/services/voice'
+import { useDiscovery } from '@/hooks/useDiscovery'
 import { useTeachMode } from '@/hooks/useTeachMode'
 import type { TeachStatus } from '@/hooks/useTeachMode'
 import { narrateStep } from '@/narration'
@@ -148,6 +149,10 @@ export function useBuiConversation({
       },
     })
   }
+
+  const { discovery, startDiscovery } = useDiscovery({
+    announce: (line) => applyNarration({ chat: line, speech: line }),
+  })
 
   const teachMode = useTeachMode({
     onPointToElement,
@@ -361,7 +366,12 @@ export function useBuiConversation({
       }
 
       if (pendingSpeechRef.current) pendingSpeechRef.current.unspokenText = resolved.text
-      applyNarration({ chat: resolved.text, speech: resolved.text })
+      if (!sentenceText) applyNarration({ chat: resolved.text, speech: resolved.text })
+
+      if (resolved.type === 'discover') {
+        startDiscovery(resolved.goal, resolved.synonyms)
+        return
+      }
 
       jevLoopControllerRef.current?.abort()
       const controller = new AbortController()
@@ -848,5 +858,6 @@ export function useBuiConversation({
     workspaceBlocks,
     isWorkspaceOpen,
     dismissWorkspace,
+    discovery,
   }
 }
