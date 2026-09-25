@@ -10,16 +10,6 @@ import {
   BUI_SAVE_TASK_MESSAGE,
 } from '@/services/tasks/protocol'
 import type { ClearTaskRequest, LoadTaskRequest, SaveTaskRequest } from '@/services/tasks/protocol'
-import {
-  BUI_CLEAR_TEACH_MESSAGE,
-  BUI_LOAD_TEACH_MESSAGE,
-  BUI_SAVE_TEACH_MESSAGE,
-} from '@/services/teach/protocol'
-import type {
-  ClearTeachRequest,
-  LoadTeachRequest,
-  SaveTeachRequest,
-} from '@/services/teach/protocol'
 import { BUI_LOAD_MEMORY_MESSAGE, BUI_SAVE_MEMORY_MESSAGE } from '@/services/memory/protocol'
 import type { LoadMemoryRequest, SaveMemoryRequest } from '@/services/memory/protocol'
 import {
@@ -68,7 +58,6 @@ import {
   savePendingReplyForTab,
 } from './pendingReplyStore'
 import { clearTask, loadTask, registerTabCleanup, saveTask } from './taskStore'
-import { clearTeach, loadTeach, registerTeachTabCleanup, saveTeach } from './teachStore'
 
 chrome.runtime.onInstalled.addListener(() => {
   console.log('Bui background service worker started.')
@@ -77,7 +66,6 @@ chrome.runtime.onInstalled.addListener(() => {
 warmClerkClient()
 
 registerTabCleanup()
-registerTeachTabCleanup()
 registerMemoryTabCleanup()
 registerPendingReplyTabCleanup()
 registerAnnotateHandler()
@@ -277,7 +265,6 @@ chrome.runtime.onMessage.addListener((message: TurnMessageRequest, sender) => {
   formData.set('context', message.context)
   if (message.lastInteraction) formData.set('lastInteraction', message.lastInteraction)
   if (message.plan) formData.set('plan', message.plan)
-  if (message.teachContext) formData.set('teachContext', message.teachContext)
   if (message.gestureCandidates) formData.set('gestureCandidates', message.gestureCandidates)
   if (message.historySummary) formData.set('historySummary', message.historySummary)
   if (message.recentTurns) formData.set('recentTurns', message.recentTurns)
@@ -327,30 +314,6 @@ chrome.runtime.onMessage.addListener((message: ClearTaskRequest, sender, sendRes
   const tabId = sender.tab?.id
   if (tabId === undefined) return undefined
   clearTask(tabId).then(() => sendResponse(undefined))
-  return true
-})
-
-chrome.runtime.onMessage.addListener((message: SaveTeachRequest, sender, sendResponse) => {
-  if (message?.type !== BUI_SAVE_TEACH_MESSAGE) return undefined
-  const tabId = sender.tab?.id
-  if (tabId === undefined) return undefined
-  saveTeach(tabId, message.state).then(() => sendResponse(undefined))
-  return true
-})
-
-chrome.runtime.onMessage.addListener((message: LoadTeachRequest, sender, sendResponse) => {
-  if (message?.type !== BUI_LOAD_TEACH_MESSAGE) return undefined
-  const tabId = sender.tab?.id
-  if (tabId === undefined) return undefined
-  loadTeach(tabId).then(sendResponse)
-  return true
-})
-
-chrome.runtime.onMessage.addListener((message: ClearTeachRequest, sender, sendResponse) => {
-  if (message?.type !== BUI_CLEAR_TEACH_MESSAGE) return undefined
-  const tabId = sender.tab?.id
-  if (tabId === undefined) return undefined
-  clearTeach(tabId).then(() => sendResponse(undefined))
   return true
 })
 

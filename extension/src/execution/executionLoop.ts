@@ -2,7 +2,7 @@ import { pushDebugLogs } from '@/lib/debugLog'
 import { observeOutcome } from '@/observation'
 import type { ObservationEvent } from '@/observation'
 import { resolveBuiAction } from '@/ai/resolveBuiAction'
-import type { BuiAction, LastInteraction, TeachStep } from '@/ai/resolveBuiAction'
+import type { BuiAction, LastInteraction } from '@/ai/resolveBuiAction'
 import type { AgentName } from '@/session/agentJob'
 import type { TaskState, TaskStatus } from '@/session/taskState'
 import type { ContextVerification } from '@/types/browserContext'
@@ -10,7 +10,7 @@ import type { ContextVerification } from '@/types/browserContext'
 export const MAX_ITERATIONS = 8
 
 export type StepExecutor = (
-  action: Exclude<BuiAction, { type: 'reply' } | { type: 'teach' } | { type: 'background_task' }>,
+  action: Exclude<BuiAction, { type: 'reply' } | { type: 'background_task' }>,
   task: TaskState,
 ) => Promise<{ verification: ContextVerification; events: ObservationEvent[] }>
 
@@ -49,10 +49,6 @@ function isTerminalAction(action: BuiAction): action is Extract<BuiAction, { typ
   return action.type === 'reply'
 }
 
-function isTeachAction(action: BuiAction): action is Extract<BuiAction, { type: 'teach' }> {
-  return action.type === 'teach'
-}
-
 function isBackgroundTaskAction(
   action: BuiAction,
 ): action is Extract<BuiAction, { type: 'background_task' }> {
@@ -80,7 +76,6 @@ export async function runExecutionLoop(
   seed: ExecutionSeed,
   executeStep: StepExecutor,
   onStep: (step: ExecutionStep) => void,
-  onTeach: (steps: TeachStep[], closing?: string) => void,
   onBackgroundTask: (agentName: AgentName, jobId: number, taskType: string) => void,
   onPersist: (task: TaskState) => Promise<void>,
   onTerminal: (status: TaskStatus) => Promise<void>,
@@ -101,12 +96,6 @@ export async function runExecutionLoop(
 
     if (isTerminalAction(action)) {
       onStep({ kind: 'reply', action })
-      await onTerminal('completed')
-      return
-    }
-
-    if (isTeachAction(action)) {
-      onTeach(action.steps, action.closing)
       await onTerminal('completed')
       return
     }

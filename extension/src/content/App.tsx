@@ -10,7 +10,6 @@ import { useGestureShortcut } from '@/hooks/useGestureShortcut'
 import { useElementActions } from '@/browser/actions/useElementActions'
 import { useMousePosition } from '@/hooks/useMousePosition'
 import type { VoiceState } from '@/services/voice'
-import type { TeachStatus } from '@/hooks/useTeachMode'
 
 import { ClickRipple } from './ClickRipple'
 import { Cursor } from './Cursor'
@@ -28,7 +27,6 @@ export function App() {
   const [isAwaitingSpeech, setIsAwaitingSpeech] = useState(false)
   const [isSpeaking, setIsSpeaking] = useState(false)
   const [hasAudioError, setHasAudioError] = useState(false)
-  const [teachStatus, setTeachStatus] = useState<TeachStatus>('done')
   const [gestureCandidates, setGestureCandidates] = useState<GestureCandidatePayload[]>([])
   const { x, y, isVisible: isMouseVisible } = useMousePosition()
   const { targetX, targetY, isGliding, isDrawing, moveTo, trace } = useCursorTarget(
@@ -36,16 +34,14 @@ export function App() {
     y,
     isThinking,
   )
-  const cursorColor = teachStatus === 'presenting' ? 'var(--bui-teach)' : 'var(--bui-primary)'
+  const cursorColor = 'var(--bui-primary)'
   const {
     ripple,
     cursorPressed,
     isAnticipating,
     pointToElement,
-    highlightElement,
     scrollToElement,
     clickElement,
-    demonstrateClick,
     fillElement,
     autofillFields,
     readRelatedStatus,
@@ -63,15 +59,12 @@ export function App() {
       onFillElement: fillElement,
       onAutofillFields: autofillFields,
       onReadRelatedStatus: readRelatedStatus,
-      onHighlightElement: highlightElement,
-      onDemonstrateClick: demonstrateClick,
       onTraceCursor: trace,
       onThinkingChange: setIsThinking,
       onVoiceStateChange: setVoiceState,
       onAwaitingSpeechChange: setIsAwaitingSpeech,
       onSpeakingChange: setIsSpeaking,
       onAudioErrorChange: setHasAudioError,
-      onTeachStatusChange: setTeachStatus,
       gestureCandidates,
       onGestureCandidatesUsed: () => setGestureCandidates([]),
     })

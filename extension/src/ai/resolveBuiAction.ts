@@ -2,7 +2,7 @@ import { OFFLINE_REPLY } from '@/const/ai'
 import type { LastInteraction } from '@/session/lastInteraction'
 import { requestAiAction } from './requestAiAction'
 
-export type { BuiAction, ResolvedAction, TeachStep } from './buiAction'
+export type { BuiAction, ResolvedAction } from './buiAction'
 export type { LastInteraction } from '@/session/lastInteraction'
 
 export async function resolveBuiAction(

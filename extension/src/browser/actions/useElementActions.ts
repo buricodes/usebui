@@ -131,11 +131,6 @@ export function useElementActions(moveTo: (x: number, y: number) => void) {
     return revealResult(await locateAndSettle(target))
   }
 
-  async function highlightElement(target: string): Promise<boolean> {
-    const located = await locateAndSettle(target)
-    return located.status !== 'not-found'
-  }
-
   async function scrollToElement(target: string): Promise<boolean> {
     const normalized = target.trim().toLowerCase()
 
@@ -156,7 +151,7 @@ export function useElementActions(moveTo: (x: number, y: number) => void) {
     return true
   }
 
-  async function clickResult(located: LocateResult, fireEvent: boolean): Promise<boolean> {
+  async function clickResult(located: LocateResult): Promise<boolean> {
     if (located.status === 'not-found') return false
     if (located.status === 'stale') return true
 
@@ -172,7 +167,7 @@ export function useElementActions(moveTo: (x: number, y: number) => void) {
     await anticipate()
     if (latestRequest.current !== located.requestId) return true
 
-    if (fireEvent) located.element.click()
+    located.element.click()
     triggerRipple({
       x: located.rect.left + located.rect.width / 2,
       y: located.rect.top + located.rect.height / 2,
@@ -181,12 +176,7 @@ export function useElementActions(moveTo: (x: number, y: number) => void) {
   }
 
   async function clickElement(target: string): Promise<boolean> {
-    return clickResult(await locateAndSettle(target), true)
-  }
-
-  // INFO: teach mode's "click" step is a demo — cursor-click animation only, no real DOM event.
-  async function demonstrateClick(target: string): Promise<boolean> {
-    return clickResult(await locateAndSettle(target), false)
+    return clickResult(await locateAndSettle(target))
   }
 
   async function fillElement(target: string, value: string): Promise<FillResult> {
@@ -248,10 +238,8 @@ export function useElementActions(moveTo: (x: number, y: number) => void) {
     cursorPressed,
     isAnticipating,
     pointToElement,
-    highlightElement,
     scrollToElement,
     clickElement,
-    demonstrateClick,
     fillElement,
     autofillFields,
     readRelatedStatus,

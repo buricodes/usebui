@@ -10,7 +10,6 @@ export type TurnMessageRequest = {
   context: string
   lastInteraction?: string
   plan?: string
-  teachContext?: string
   gestureCandidates?: string
   historySummary?: string
   recentTurns?: string

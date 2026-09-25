@@ -47,8 +47,6 @@ function describeAction(
       return 'Opened that in a new tab.'
     case 'reply':
       return action.text
-    case 'teach':
-      return "Let's walk through it."
     case 'background_task':
       return ''
   }

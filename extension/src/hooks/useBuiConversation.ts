@@ -16,8 +16,6 @@ import { useSession } from '@/session/useSession'
 import { isTaskExpired } from '@/session/taskState'
 import type { TaskState } from '@/session/taskState'
 import { clearTaskState, loadTaskState, saveTaskState } from '@/services/tasks/taskClient'
-import { clearTeachState, loadTeachState } from '@/services/teach/teachClient'
-import { isTeachExpired } from '@/session/teachState'
 import { loadConversationMemory, saveConversationMemory } from '@/services/memory/memoryClient'
 import { mergeConversationMemory } from '@/session/conversationMemory'
 import { loadPendingReply, savePendingReply } from '@/services/pendingReply/pendingReplyClient'
@@ -31,8 +29,6 @@ import {
 import type { AgentJob, AgentName, PendingJobStatus } from '@/session/agentJob'
 import type { VoiceErrorReason, VoiceState } from '@/services/voice'
 import { useDiscovery } from '@/hooks/useDiscovery'
-import { useTeachMode } from '@/hooks/useTeachMode'
-import type { TeachStatus } from '@/hooks/useTeachMode'
 import { narrateStep } from '@/narration'
 import type { NarratedMessage } from '@/narration'
 import { createSpeechQueue, fadeOutAudio, unlockAudioContext } from '@/services/tts'
@@ -55,15 +51,12 @@ type PendingReplyToSend = { unspokenText: string; expectedPage: string; landingM
 
 type BuiConversationHandlers = ActionHandlers & {
   onReadRelatedStatus: (target: string) => Promise<string | undefined>
-  onHighlightElement: (target: string) => Promise<boolean>
-  onDemonstrateClick: (target: string) => Promise<boolean>
   onTraceCursor?: PenTrace
   onThinkingChange?: (thinking: boolean) => void
   onVoiceStateChange?: (state: VoiceState) => void
   onAwaitingSpeechChange?: (waiting: boolean) => void
   onSpeakingChange?: (speaking: boolean) => void
   onAudioErrorChange?: (hasError: boolean) => void
-  onTeachStatusChange?: (status: TeachStatus) => void
   gestureCandidates: GestureCandidatePayload[]
   onGestureCandidatesUsed: () => void
 }
@@ -75,15 +68,12 @@ export function useBuiConversation({
   onFillElement,
   onAutofillFields,
   onReadRelatedStatus,
-  onHighlightElement,
-  onDemonstrateClick,
   onTraceCursor,
   onThinkingChange,
   onVoiceStateChange,
   onAwaitingSpeechChange,
   onSpeakingChange,
   onAudioErrorChange,
-  onTeachStatusChange,
   gestureCandidates,
   onGestureCandidatesUsed,
 }: BuiConversationHandlers) {
@@ -153,24 +143,6 @@ export function useBuiConversation({
   const { discovery, startDiscovery } = useDiscovery({
     announce: (line) => applyNarration({ chat: line, speech: line }),
   })
-
-  const teachMode = useTeachMode({
-    onPointToElement,
-    onHighlightElement,
-    onDemonstrateClick,
-    speak: speakViaQueue,
-    stopSpeaking: stopAllAudio,
-    onNarrate: (text) => appendMessages(createMessage('ai', text)),
-  })
-
-  useEffect(() => {
-    onTeachStatusChange?.(teachMode.status)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [teachMode.status])
-
-  useEffect(() => {
-    window.__buiTeach = teachMode.start
-  }, [teachMode.start])
 
   const executeStep = createStepExecutor({
     onPointToElement,
@@ -247,7 +219,6 @@ export function useBuiConversation({
       seed,
       executeStep,
       onStep,
-      teachMode.start,
       recordBackgroundTask,
       onPersist,
       onTerminal,
@@ -336,22 +307,13 @@ export function useBuiConversation({
       const resolved = parseTurnAction(data)
       if (!resolved || resolved.type === 'reply') return
 
-      if (resolved.type === 'teach') {
-        if (pendingSpeechRef.current) {
-          pendingSpeechRef.current.unspokenText =
-            resolved.closing || 'Started a guided walkthrough.'
-        }
-        teachMode.start(resolved.steps, resolved.closing)
-        return
-      }
-
       if (resolved.type === 'background_task') {
         recordBackgroundTask(resolved.agentName, resolved.jobId, resolved.taskType)
         return
       }
 
       if (resolved.type === 'annotate') {
-        appendMessages(createMessage('ai', resolved.text))
+        if (resolved.text) appendMessages(createMessage('ai', resolved.text))
         annotationControllerRef.current?.abort()
         const controller = new AbortController()
         annotationControllerRef.current = controller
@@ -543,10 +505,6 @@ export function useBuiConversation({
         : undefined,
       plan:
         taskState?.plan && taskState.plan.length > 0 ? JSON.stringify(taskState.plan) : undefined,
-      teachContext:
-        teachMode.status === 'paused'
-          ? JSON.stringify({ steps: teachMode.steps, currentIndex: teachMode.currentIndex })
-          : undefined,
       gestureCandidates:
         gestureCandidates.length > 0 ? JSON.stringify(gestureCandidates) : undefined,
       historySummary: memory?.summary || undefined,
@@ -626,25 +584,6 @@ export function useBuiConversation({
         plan: task.plan,
         iterationCount: task.iterationCount,
       })
-    })
-
-    return () => {
-      cancelled = true
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-
-  useEffect(() => {
-    let cancelled = false
-
-    loadTeachState().then((teach) => {
-      if (cancelled || !teach) return
-      if (isTeachExpired(teach) || teach.hostname !== window.location.hostname) {
-        clearTeachState()
-        return
-      }
-
-      teachMode.restore(teach)
     })
 
     return () => {
@@ -833,7 +772,6 @@ export function useBuiConversation({
     setIsUnauthenticated(false)
     stopAllAudio()
     onSpeakingChange?.(false)
-    teachMode.interrupt()
     jevLoopControllerRef.current?.abort()
     annotationControllerRef.current?.abort()
     voice.start()

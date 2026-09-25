@@ -1,7 +1,6 @@
 :host {
   all: initial;
   --bui-primary: #cf5a22;
-  --bui-teach: #2563eb;
   --bui-on-primary: #ffffff;
   --bui-surface-lowest: #ffffff;
   --bui-on-surface: #2a1a12;
@@ -23,7 +22,6 @@
 @media (prefers-color-scheme: dark) {
   :host {
     --bui-primary: #ff9061;
-    --bui-teach: #60a5fa;
     --bui-on-primary: #4d1c00;
     --bui-surface-lowest: #140d08;
     --bui-on-surface: #f2e3d8;
