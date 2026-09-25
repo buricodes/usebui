@@ -71,19 +71,29 @@ type jevRequest struct {
 	Questions map[string]jevQuestion `json:"questions"`
 }
 
+type jevUsage struct {
+	InputTokens  int     `json:"input_tokens"`
+	OutputTokens int     `json:"output_tokens"`
+	Cost         float64 `json:"cost"`
+}
+
 type jevResponse struct {
 	Answers map[string]jevAnswer `json:"answers"`
-	Usage   struct {
-		InputTokens  int     `json:"input_tokens"`
-		OutputTokens int     `json:"output_tokens"`
-		Cost         float64 `json:"cost"`
-	} `json:"usage"`
+	Usage   jevUsage             `json:"usage"`
 }
 
 func (s *JevService) decide(ctx context.Context, state string, questions map[string]jevQuestion) (map[string]jevAnswer, error) {
-	release, err := acquireSemaphore(ctx, s.sem)
+	parsed, err := s.call(ctx, state, questions)
 	if err != nil {
 		return nil, err
+	}
+	return parsed.Answers, nil
+}
+
+func (s *JevService) call(ctx context.Context, state string, questions map[string]jevQuestion) (jevResponse, error) {
+	release, err := acquireSemaphore(ctx, s.sem)
+	if err != nil {
+		return jevResponse{}, err
 	}
 	defer release()
 
@@ -93,34 +103,34 @@ func (s *JevService) decide(ctx context.Context, state string, questions map[str
 	reqBody := jevRequest{Model: s.model, State: state, Questions: questions}
 	payload, err := json.Marshal(reqBody)
 	if err != nil {
-		return nil, fmt.Errorf("jev: encoding request: %w", err)
+		return jevResponse{}, fmt.Errorf("jev: encoding request: %w", err)
 	}
 
 	httpReq, err := http.NewRequestWithContext(timeoutCtx, http.MethodPost, jevBaseURL, bytes.NewReader(payload))
 	if err != nil {
-		return nil, fmt.Errorf("jev: building request: %w", err)
+		return jevResponse{}, fmt.Errorf("jev: building request: %w", err)
 	}
 	httpReq.Header.Set("Content-Type", "application/json")
 	httpReq.Header.Set("Authorization", "Bearer "+s.apiKey)
 
 	resp, err := s.client.Do(httpReq)
 	if err != nil {
-		return nil, fmt.Errorf("jev: %w", err)
+		return jevResponse{}, fmt.Errorf("jev: %w", err)
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
 		body := new(bytes.Buffer)
 		body.ReadFrom(resp.Body)
-		return nil, fmt.Errorf("jev request failed with %d: %s", resp.StatusCode, body.String())
+		return jevResponse{}, fmt.Errorf("jev request failed with %d: %s", resp.StatusCode, body.String())
 	}
 
 	var parsed jevResponse
 	if err := json.NewDecoder(resp.Body).Decode(&parsed); err != nil {
-		return nil, fmt.Errorf("jev: decoding response: %w", err)
+		return jevResponse{}, fmt.Errorf("jev: decoding response: %w", err)
 	}
 
-	return parsed.Answers, nil
+	return parsed, nil
 }
 
 func describeNodeForJev(node models.ContextNode) string {

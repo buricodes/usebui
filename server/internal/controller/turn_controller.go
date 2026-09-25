@@ -41,18 +41,19 @@ func NewTurnController(aiService *ai.AIService, ackService *ai.AcknowledgmentSer
 }
 
 type turnCompletion struct {
-	Type    string                      `json:"type"`
-	Target  string                      `json:"target"`
-	Value   string                      `json:"value"`
-	Query   string                      `json:"query"`
-	Text    string                      `json:"text"`
-	Goal    string                      `json:"goal"`
-	Plan    []string                    `json:"plan"`
-	Steps   []models.TeachStep          `json:"steps"`
-	Closing string                      `json:"closing"`
-	Task    string                      `json:"task"`
-	Blocks  []models.UIBlockInstruction `json:"blocks"`
-	Summary string                      `json:"summary"`
+	Type     string                      `json:"type"`
+	Target   string                      `json:"target"`
+	Value    string                      `json:"value"`
+	Query    string                      `json:"query"`
+	Text     string                      `json:"text"`
+	Goal     string                      `json:"goal"`
+	Synonyms []string                    `json:"synonyms"`
+	Plan     []string                    `json:"plan"`
+	Steps    []models.TeachStep          `json:"steps"`
+	Closing  string                      `json:"closing"`
+	Task     string                      `json:"task"`
+	Blocks   []models.UIBlockInstruction `json:"blocks"`
+	Summary  string                      `json:"summary"`
 }
 
 func (tc *TurnController) Turn(c *gin.Context) {
@@ -338,15 +339,16 @@ collectingSentences:
 			return
 		}
 		tc.emit(c, "action", models.ActionEvent{
-			Type:    parsed.Type,
-			Target:  parsed.Target,
-			Value:   parsed.Value,
-			Query:   parsed.Query,
-			Text:    parsed.Text,
-			Goal:    parsed.Goal,
-			Plan:    parsed.Plan,
-			Steps:   parsed.Steps,
-			Closing: parsed.Closing,
+			Type:     parsed.Type,
+			Target:   parsed.Target,
+			Value:    parsed.Value,
+			Query:    parsed.Query,
+			Text:     parsed.Text,
+			Goal:     parsed.Goal,
+			Synonyms: parsed.Synonyms,
+			Plan:     parsed.Plan,
+			Steps:    parsed.Steps,
+			Closing:  parsed.Closing,
 		})
 		tc.emit(c, "done", models.DoneEvent{TotalSentences: sentenceIndex, Summary: parsed.Summary, PendingJob: pendingJobStatus})
 		return

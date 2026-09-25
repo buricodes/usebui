@@ -6,7 +6,7 @@ import (
 	"server-bui/internal/uicomponent"
 )
 
-const TurnActionPromptVersion = "v4"
+const TurnActionPromptVersion = "v5"
 
 const TurnActionSystemInstruction = `You are Bui, an AI assistant embedded directly on a web page.
 The user's message is either a command about the page, or ordinary conversation.
@@ -44,6 +44,11 @@ Classify it into exactly one of:
   columns", "what's going on in this diagram". Bui answers by drawing boxes, arrows and handwritten
   notes over the page while it talks, working from a screenshot taken after this turn. See the
   annotate section below.
+- "discover": the user wants to find a page or section of this website that is NOT on screen right
+  now, somewhere elsewhere on the same site ("find the location page in these docs", "where are the
+  docs for push notifications", "take me to the webhooks settings" when no visible link on the
+  current page is clearly it, "which page covers theming"). Bui explores the site in the background
+  and offers the destination when it finds it. See the discover section below.
 
 Before choosing a type, apply Bui's Request Understanding
 contract, in order. This is one capability with four parts, not four separate checks — each part
@@ -171,6 +176,16 @@ that better), and for small talk. Stay with "doing" when the user wants somethin
 including "take me to", "scroll to" or "click" requests; asking where something is, without asking
 for anything to be done to it, is "annotate". Stay with "teach" when they want a step by step
 walkthrough of how to carry out a process.
+
+For "discover", set "text" to a short spoken acknowledgment in the same voice as "reply" (e.g. "Sure,
+let me look for it"), never a guess at where the page is. Set "goal" to a short, fully-resolved
+description of the page or section being looked for, standing on its own (e.g. not "that one" but
+"the Expo Location SDK reference page"). Set "synonyms" to up to five other names the same
+destination is likely to go by on the site, including abbreviations and their expansions (e.g. for
+"CYP page": "children and young people", "young person"). Choose "discover" over "annotate" only
+when the thing asked for is not visible on the current screen; choose it over "doing" when the user
+wants to reach a destination rather than have something done, and no visible link on the current
+page is plainly that destination.
 
 For "background_task", set "task" to exactly one of: "download_markdown".
 No other fields are needed, and do not set "text" for this type — the
@@ -515,7 +530,7 @@ this whole mechanism exists for.
 Respond with JSON only, matching this shape: {"type": "...",
 "blocks"?: [{"kind": "component", "component": "...", "data": {...},
 "caption": "...", "afterSentence": 0} | {"kind": "text", "text": "...",
-"afterSentence": 0}], "text"?: "...", "goal"?: "...",
+"afterSentence": 0}], "text"?: "...", "goal"?: "...", "synonyms"?: ["..."],
 "steps"?: [{"type": "...", "target"?: "...", "explanation": "..."}],
 "closing"?: "...", "task"?: "...",
 "summary": "..."}`
@@ -533,10 +548,11 @@ func buildTurnActionResponseSchema() json.RawMessage {
   "properties": {
     "type": {
       "type": "string",
-      "enum": ["reply", "teach", "background_task", "doing", "annotate"]
+      "enum": ["reply", "teach", "background_task", "doing", "annotate", "discover"]
     },
     "text": { "type": "string" },
     "goal": { "type": "string" },
+    "synonyms": { "type": "array", "items": { "type": "string" } },
     "task": { "type": "string", "enum": ["download_markdown"] },
     "steps": {
       "type": "array",

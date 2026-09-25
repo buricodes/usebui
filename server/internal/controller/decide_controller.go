@@ -33,3 +33,22 @@ func (dc *DecideController) Decide(c *gin.Context) {
 
 	response.OK(c, result)
 }
+
+func (dc *DecideController) DiscoverStep(c *gin.Context) {
+	var req models.DiscoverStepRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Fail(c, http.StatusBadRequest, "invalid discover request: "+err.Error())
+		return
+	}
+
+	result, err := dc.jevService.DiscoverStep(c.Request.Context(), req)
+	if err != nil && c.Request.Context().Err() != nil {
+		return
+	}
+	if err != nil {
+		response.Fail(c, http.StatusInternalServerError, err.Error())
+		return
+	}
+
+	response.OK(c, result)
+}

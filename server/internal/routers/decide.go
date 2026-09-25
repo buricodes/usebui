@@ -9,4 +9,5 @@ import (
 
 func registerDecideRoutes(router *gin.RouterGroup, controllers *controller.Container, middlewares *middlewares.Container) {
 	router.POST("/decide", middlewares.ClerkAuth, controllers.Decide)
+	router.POST("/discover/step", middlewares.ClerkAuth, controllers.DiscoverStep)
 }
