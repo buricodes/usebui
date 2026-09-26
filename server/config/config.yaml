@@ -43,8 +43,12 @@ jev:
   maxConcurrent: 8
 
 annotate:
-  model: claude-opus-5
+  model: claude-sonnet-5
   explainerModel: claude-sonnet-5
+  frameModel: claude-sonnet-5
+  frames: true
+  freehand: true
+  explainerThinking: true
   effort: low
   disableThinking: true
   verifyPlacement: true

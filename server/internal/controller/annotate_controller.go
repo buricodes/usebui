@@ -91,6 +91,7 @@ func (ac *AnnotateController) Annotate(c *gin.Context) {
 	startSSE(c)
 	ctx := c.Request.Context()
 
+	var drawn []models.Annotation
 	assembler, stats, err := annotation.RunPipeline(ctx, ac.annotateService, annotation.PipelineInput{
 		Question:    question,
 		PageContext: pageContext,
@@ -99,6 +100,7 @@ func (ac *AnnotateController) Annotate(c *gin.Context) {
 		Width:       width,
 		Height:      height,
 	}, func(step annotation.Step) {
+		drawn = append(drawn, step.Annotations...)
 		event := annotateStepEvent{Step: step}
 		if step.Text != "" {
 			mime, b64, _, err := synthesizeAudio(ctx, ac.ttsService, "", step.Text)
@@ -132,6 +134,9 @@ func (ac *AnnotateController) Annotate(c *gin.Context) {
 		"imageHeight", height,
 		"hasPageContext", pageContext != "",
 		"steps", assembler.Steps(),
+		"level", annotation.Rung(drawn),
+		"framesRejected", stats.FramesRejected,
+		"framesRepaired", stats.FramesRepaired,
 		"marksReceived", assembler.Report.Received,
 		"dropped", assembler.Report.Dropped,
 	)

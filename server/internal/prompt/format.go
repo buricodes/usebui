@@ -92,6 +92,10 @@ func FormatBrowserContext(ctx models.BrowserContext) string {
 		lines = append(lines, line)
 	}
 
+	if len(ctx.Media) > 0 {
+		lines = append(lines, describeMedia(ctx.Media))
+	}
+
 	lines = append(lines, "Page structure (interactive elements carry a #ref you can use as the action target):")
 	lines = append(lines, renderContextTree(ctx.Tree))
 
@@ -105,6 +109,33 @@ func FormatBrowserContext(ctx models.BrowserContext) string {
 	}
 
 	return strings.Join(lines, "\n")
+}
+
+func clock(seconds int) string {
+	return fmt.Sprintf("%d:%02d", seconds/60, seconds%60)
+}
+
+func describeMedia(media []models.MediaSurface) string {
+	parts := make([]string, 0, len(media))
+	for _, m := range media {
+		part := m.Kind
+		if m.Label != "" {
+			part += fmt.Sprintf(` "%s"`, m.Label)
+		}
+		part += fmt.Sprintf(" covering %d%% of the viewport", m.Share)
+		if m.Paused != nil && m.Time != nil {
+			state := "playing"
+			if *m.Paused {
+				state = "paused"
+			}
+			part += fmt.Sprintf(", %s at %s", state, clock(*m.Time))
+			if m.Duration != nil {
+				part += " of " + clock(*m.Duration)
+			}
+		}
+		parts = append(parts, part)
+	}
+	return "Visual media on screen (its contents are not in this snapshot): " + strings.Join(parts, "; ")
 }
 
 type observation struct {

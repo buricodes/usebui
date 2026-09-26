@@ -16,16 +16,20 @@ import (
 )
 
 type AnnotateService struct {
-	apiKey          string
-	readerModel     string
-	explainerModel  string
-	effort          string
-	disableThinking bool
-	verifyPlacement bool
-	maxTokens       int
-	timeout         time.Duration
-	sem             chan struct{}
-	client          *http.Client
+	apiKey            string
+	readerModel       string
+	explainerModel    string
+	frameModel        string
+	frames            bool
+	freehand          bool
+	explainerThinking bool
+	effort            string
+	disableThinking   bool
+	verifyPlacement   bool
+	maxTokens         int
+	timeout           time.Duration
+	sem               chan struct{}
+	client            *http.Client
 }
 
 type AnnotateImage struct {
@@ -39,20 +43,25 @@ type AnnotateCall struct {
 	System string
 	Text   string
 	Image  *AnnotateImage
+	Think  bool
 }
 
 func NewAnnotateService(apiKey string, cfg setting.AnnotateSettings) *AnnotateService {
 	return &AnnotateService{
-		apiKey:          apiKey,
-		readerModel:     cfg.Model,
-		explainerModel:  cfg.ExplainerModel,
-		effort:          cfg.Effort,
-		disableThinking: cfg.DisableThinking,
-		verifyPlacement: cfg.VerifyPlacement,
-		maxTokens:       cfg.MaxTokens,
-		timeout:         time.Duration(cfg.TimeoutSeconds) * time.Second,
-		sem:             make(chan struct{}, cfg.MaxConcurrent),
-		client:          &http.Client{},
+		apiKey:            apiKey,
+		readerModel:       cfg.Model,
+		explainerModel:    cfg.ExplainerModel,
+		frameModel:        cfg.FrameModel,
+		frames:            cfg.Frames,
+		freehand:          cfg.Freehand,
+		explainerThinking: cfg.ExplainerThinking,
+		effort:            cfg.Effort,
+		disableThinking:   cfg.DisableThinking,
+		verifyPlacement:   cfg.VerifyPlacement,
+		maxTokens:         cfg.MaxTokens,
+		timeout:           time.Duration(cfg.TimeoutSeconds) * time.Second,
+		sem:               make(chan struct{}, cfg.MaxConcurrent),
+		client:            &http.Client{},
 	}
 }
 
@@ -66,6 +75,22 @@ func (s *AnnotateService) ReaderModel() string {
 
 func (s *AnnotateService) ExplainerModel() string {
 	return s.explainerModel
+}
+
+func (s *AnnotateService) FrameModel() string {
+	return s.frameModel
+}
+
+func (s *AnnotateService) ExplainerThinking() bool {
+	return s.explainerThinking
+}
+
+func (s *AnnotateService) FreehandEnabled() bool {
+	return s.freehand
+}
+
+func (s *AnnotateService) FramesEnabled() bool {
+	return s.frames && s.frameModel != ""
 }
 
 func (s *AnnotateService) VerifyPlacement() bool {
@@ -163,7 +188,7 @@ func (s *AnnotateService) Call(ctx context.Context, call AnnotateCall, onDelta f
 	if s.effort != "" {
 		reqBody.OutputConfig = &visionOutputConfig{Effort: s.effort}
 	}
-	if s.disableThinking {
+	if s.disableThinking && !call.Think {
 		reqBody.Thinking = &visionThinking{Type: "disabled"}
 	}
 

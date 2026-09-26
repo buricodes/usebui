@@ -10,6 +10,7 @@ import (
 
 const (
 	MaxAnnotations = 12
+	MaxSketchMarks = 48
 	MaxLabelRunes  = 40
 	ModelSpace     = 1000
 )
@@ -19,13 +20,29 @@ var primitives = map[string]bool{
 	"circle": true, "label": true, "strike": true, "bracket": true,
 }
 
+var geometryPrimitives = map[string]bool{"line": true, "curve": true, "marker": true, "text": true}
+
+const (
+	minGeometryBoxPx   = 4
+	minVisibleStrokePx = 9
+	maxTone            = 5
+)
+
 var emphases = map[string]bool{"primary": true, "secondary": true, "muted": true}
 
 type rawAnnotation struct {
-	Type     string    `json:"type"`
-	Box      []float64 `json:"box"`
-	Text     string    `json:"text"`
-	Emphasis string    `json:"emphasis"`
+	Type       string      `json:"type"`
+	Box        []float64   `json:"box"`
+	Points     [][]float64 `json:"points"`
+	Dashed     bool        `json:"dashed"`
+	Arrow      bool        `json:"arrow"`
+	Space      string      `json:"space"`
+	Confidence string      `json:"confidence"`
+	Role       string      `json:"role"`
+	Fill       bool        `json:"fill"`
+	Tone       int         `json:"tone"`
+	Text       string      `json:"text"`
+	Emphasis   string      `json:"emphasis"`
 }
 
 type Report struct {
@@ -37,12 +54,15 @@ type Step struct {
 	Index       int                 `json:"index"`
 	Text        string              `json:"text"`
 	Annotations []models.Annotation `json:"annotations"`
+	Keep        bool                `json:"keep,omitempty"`
 }
 
 type Assembler struct {
 	width, height int
 	steps         int
 	kept          int
+	sketchKept    int
+	ids           int
 	Report        Report
 }
 
@@ -60,7 +80,8 @@ func (a *Assembler) AddStep(say string, marks []rawAnnotation) Step {
 	step := Step{Index: index, Text: strings.TrimSpace(say), Annotations: []models.Annotation{}}
 	a.Report.Received += len(marks)
 	for i, mark := range marks {
-		if a.kept >= MaxAnnotations {
+		sketch := mark.Space == "sketch"
+		if (!sketch && a.kept >= MaxAnnotations) || (sketch && a.sketchKept >= MaxSketchMarks) {
 			a.Report.Dropped = append(a.Report.Dropped, fmt.Sprintf("s%d #%d %s: over cap", index, i, mark.Type))
 			continue
 		}
@@ -69,8 +90,13 @@ func (a *Assembler) AddStep(say string, marks []rawAnnotation) Step {
 			a.Report.Dropped = append(a.Report.Dropped, fmt.Sprintf("s%d #%d %s: %s", index, i, mark.Type, reason))
 			continue
 		}
-		a.kept++
-		out.ID = fmt.Sprintf("a%d", a.kept)
+		if sketch {
+			a.sketchKept++
+		} else {
+			a.kept++
+		}
+		a.ids++
+		out.ID = fmt.Sprintf("a%d", a.ids)
 		step.Annotations = append(step.Annotations, out)
 	}
 	return step
@@ -80,7 +106,83 @@ func (a *Assembler) Drop(reason string) {
 	a.Report.Dropped = append(a.Report.Dropped, reason)
 }
 
+func repairGeometry(a rawAnnotation, imageWidth, imageHeight, cue int) (models.Annotation, string) {
+	w, h := float64(imageWidth), float64(imageHeight)
+	if len(a.Points) == 0 {
+		return models.Annotation{}, "no points"
+	}
+	points := make([]models.AnnotationPoint, 0, len(a.Points))
+	minX, minY, maxX, maxY := math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)
+	for _, p := range a.Points {
+		if len(p) != 2 || math.IsNaN(p[0]) || math.IsNaN(p[1]) || math.IsInf(p[0], 0) || math.IsInf(p[1], 0) {
+			return models.Annotation{}, "invalid point"
+		}
+		x, y := clamp(p[0], 0, w), clamp(p[1], 0, h)
+		minX, minY, maxX, maxY = math.Min(minX, x), math.Min(minY, y), math.Max(maxX, x), math.Max(maxY, y)
+		points = append(points, models.AnnotationPoint{X: x / w * ModelSpace, Y: y / h * ModelSpace})
+	}
+	if (a.Type == "line" || a.Type == "curve") && math.Hypot(maxX-minX, maxY-minY) < minVisibleStrokePx {
+		if len(a.Points) != 2 {
+			return models.Annotation{}, "too short"
+		}
+		sx, sy := clamp(a.Points[0][0], 0, w), clamp(a.Points[0][1], 0, h)
+		ex, ey := clamp(a.Points[1][0], 0, w), clamp(a.Points[1][1], 0, h)
+		length := math.Hypot(ex-sx, ey-sy)
+		if length == 0 {
+			return models.Annotation{}, "too short"
+		}
+		ex, ey = clamp(sx+(ex-sx)/length*minVisibleStrokePx, 0, w), clamp(sy+(ey-sy)/length*minVisibleStrokePx, 0, h)
+		points[1] = models.AnnotationPoint{X: ex / w * ModelSpace, Y: ey / h * ModelSpace}
+		minX, minY, maxX, maxY = math.Min(sx, ex), math.Min(sy, ey), math.Max(sx, ex), math.Max(sy, ey)
+	}
+	if maxX-minX < minGeometryBoxPx {
+		minX, maxX = minX-minGeometryBoxPx/2, maxX+minGeometryBoxPx/2
+	}
+	if maxY-minY < minGeometryBoxPx {
+		minY, maxY = minY-minGeometryBoxPx/2, maxY+minGeometryBoxPx/2
+	}
+
+	text := strings.TrimSpace(a.Text)
+	if a.Type == "text" && text == "" {
+		return models.Annotation{}, "text without text"
+	}
+	if runes := []rune(text); len(runes) > MaxLabelRunes {
+		text = strings.TrimSpace(string(runes[:MaxLabelRunes]))
+	}
+	if a.Type != "text" {
+		text = ""
+	}
+	emphasis := a.Emphasis
+	if !emphases[emphasis] {
+		emphasis = "secondary"
+	}
+
+	return models.Annotation{
+		Type: a.Type,
+		Target: models.AnnotationTarget{Box: models.AnnotationBox{
+			X: minX / w * ModelSpace,
+			Y: minY / h * ModelSpace,
+			W: (maxX - minX) / w * ModelSpace,
+			H: (maxY - minY) / h * ModelSpace,
+		}},
+		Points:     points,
+		Dashed:     a.Dashed && (a.Type == "line" || a.Type == "curve"),
+		Arrow:      a.Arrow && (a.Type == "line" || a.Type == "curve"),
+		Space:      a.Space,
+		Confidence: a.Confidence,
+		Role:       a.Role,
+		Fill:       a.Fill && (a.Type == "line" || a.Type == "curve"),
+		Tone:       max(0, min(a.Tone, maxTone)),
+		Text:       text,
+		Emphasis:   emphasis,
+		Cue:        cue,
+	}, ""
+}
+
 func repair(a rawAnnotation, imageWidth, imageHeight, cue int) (models.Annotation, string) {
+	if geometryPrimitives[a.Type] {
+		return repairGeometry(a, imageWidth, imageHeight, cue)
+	}
 	if !primitives[a.Type] {
 		return models.Annotation{}, "unknown type"
 	}

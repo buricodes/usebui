@@ -31,8 +31,18 @@ type BrowserContext struct {
 	Selection      string              `json:"selection,omitempty"`
 	PrimaryContent string              `json:"primaryContent,omitempty"`
 	FocusedElement *FocusedElementInfo `json:"focusedElement,omitempty"`
+	Media          []MediaSurface      `json:"media,omitempty"`
 	Tree           ContextNode         `json:"tree"`
 	Timestamp      int64               `json:"timestamp"`
+}
+
+type MediaSurface struct {
+	Kind     string `json:"kind"`
+	Share    int    `json:"share"`
+	Label    string `json:"label,omitempty"`
+	Paused   *bool  `json:"paused,omitempty"`
+	Time     *int   `json:"time,omitempty"`
+	Duration *int   `json:"duration,omitempty"`
 }
 
 type ContextVerification struct {

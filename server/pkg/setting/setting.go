@@ -57,14 +57,18 @@ type JevSettings struct {
 }
 
 type AnnotateSettings struct {
-	Model           string `yaml:"model"`
-	ExplainerModel  string `yaml:"explainerModel"`
-	Effort          string `yaml:"effort"`
-	DisableThinking bool   `yaml:"disableThinking"`
-	VerifyPlacement bool   `yaml:"verifyPlacement"`
-	MaxTokens       int    `yaml:"maxTokens"`
-	TimeoutSeconds  int    `yaml:"timeoutSeconds"`
-	MaxConcurrent   int    `yaml:"maxConcurrent"`
+	Model             string `yaml:"model"`
+	ExplainerModel    string `yaml:"explainerModel"`
+	FrameModel        string `yaml:"frameModel"`
+	Frames            bool   `yaml:"frames"`
+	Freehand          bool   `yaml:"freehand"`
+	ExplainerThinking bool   `yaml:"explainerThinking"`
+	Effort            string `yaml:"effort"`
+	DisableThinking   bool   `yaml:"disableThinking"`
+	VerifyPlacement   bool   `yaml:"verifyPlacement"`
+	MaxTokens         int    `yaml:"maxTokens"`
+	TimeoutSeconds    int    `yaml:"timeoutSeconds"`
+	MaxConcurrent     int    `yaml:"maxConcurrent"`
 }
 
 type LoggingSettings struct {
