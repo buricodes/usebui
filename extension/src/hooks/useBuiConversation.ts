@@ -38,7 +38,12 @@ import type { TurnEventMessage, TurnMessageRequest } from '@/services/turn'
 import type { WorkspaceBlock } from '@/ai/tambo/workspaceBlock'
 import { parseTurnAction } from '@/ai/actionSchema'
 import { getBrowserContext } from '@/browser/context'
-import { AWAITING_SPEECH_TIMEOUT_MS, MAX_VISIBLE_MESSAGES, STT_PROVIDER } from '@/const/voice'
+import {
+  AWAITING_SPEECH_TIMEOUT_MS,
+  MAX_ANNOTATE_MEMORY_CHARS,
+  MAX_VISIBLE_MESSAGES,
+  STT_PROVIDER,
+} from '@/const/voice'
 import {
   startContextChangeWatcher,
   stopContextChangeWatcher,
@@ -237,6 +242,10 @@ export function useBuiConversation({
     beginTurn()
 
     const memory = await loadConversationMemory()
+    let markTurnMemorySaved: () => void = () => {}
+    const turnMemorySaved = new Promise<void>((resolve) => {
+      markTurnMemorySaved = resolve
+    })
     const jobIdToCheck = pendingJobOverride?.jobId ?? activeJobs[0]?.jobId
 
     pendingSpeechRef.current = { unspokenText: '', expectedPage: '', finished: false }
@@ -321,6 +330,18 @@ export function useBuiConversation({
           question: resolved.goal,
           enqueueSpeech,
           onNarrate: (text) => appendMessages(createMessage('ai', text)),
+          onDone: (narration) => {
+            const user = transcriptText
+            const page = turnPageTitle
+            if (!user || narration.length === 0) return
+            void turnMemorySaved.then(async () => {
+              const latest = await loadConversationMemory()
+              const bui = narration.join(' ').slice(0, MAX_ANNOTATE_MEMORY_CHARS)
+              await saveConversationMemory(
+                mergeConversationMemory(latest, undefined, { user, bui, page }),
+              )
+            })
+          },
           onTrace: onTraceCursor,
           signal: controller.signal,
         })
@@ -447,8 +468,11 @@ export function useBuiConversation({
             transcriptText && buiReplyText
               ? { user: transcriptText, bui: buiReplyText, page: turnPageTitle }
               : null
-          const updated = mergeConversationMemory(memory, summary, exchange)
-          saveConversationMemory(updated)
+          void loadConversationMemory()
+            .then((latest) =>
+              saveConversationMemory(mergeConversationMemory(latest ?? memory, summary, exchange)),
+            )
+            .then(markTurnMemorySaved)
 
           if (
             pendingJob &&

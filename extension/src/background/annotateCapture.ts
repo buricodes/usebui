@@ -13,9 +13,32 @@ import type {
   AnnotateMessageRequest,
 } from '@/services/annotate'
 import { iterateSseEvents } from '@/services/turn/sseStream'
-import type { CaptureMetadata } from '@/types/annotation'
+import type { CaptureMetadata, LuminanceGrid } from '@/types/annotation'
 
-type CapturedImage = { blob: Blob; width: number; height: number }
+type CapturedImage = { blob: Blob; width: number; height: number; luminance: LuminanceGrid }
+
+const LUMINANCE_COLS = 48
+
+function channel(c: number): number {
+  const v = c / 255
+  return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4
+}
+
+function luminanceGrid(bitmap: ImageBitmap): LuminanceGrid {
+  const cols = LUMINANCE_COLS
+  const rows = Math.max(1, Math.round((cols * bitmap.height) / bitmap.width))
+  const canvas = new OffscreenCanvas(cols, rows)
+  const context = canvas.getContext('2d', { willReadFrequently: true })!
+  context.drawImage(bitmap, 0, 0, cols, rows)
+  const { data } = context.getImageData(0, 0, cols, rows)
+  const values: number[] = []
+  for (let i = 0; i < data.length; i += 4) {
+    const l =
+      0.2126 * channel(data[i]!) + 0.7152 * channel(data[i + 1]!) + 0.0722 * channel(data[i + 2]!)
+    values.push(Math.round(l * 1000))
+  }
+  return { cols, rows, values }
+}
 
 const activeStreams = new Map<string, AbortController>()
 const lastCaptureByTab = new Map<number, CapturedImage>()
@@ -27,9 +50,10 @@ async function captureViewport(windowId: number): Promise<CapturedImage> {
   })
   const original = await (await fetch(dataUrl)).blob()
   const bitmap = await createImageBitmap(original)
+  const luminance = luminanceGrid(bitmap)
   const scale = Math.min(1, ANNOTATE_IMAGE_MAX_EDGE / Math.max(bitmap.width, bitmap.height))
   if (scale === 1) {
-    const captured = { blob: original, width: bitmap.width, height: bitmap.height }
+    const captured = { blob: original, width: bitmap.width, height: bitmap.height, luminance }
     bitmap.close()
     return captured
   }
@@ -40,7 +64,7 @@ async function captureViewport(windowId: number): Promise<CapturedImage> {
   canvas.getContext('2d')!.drawImage(bitmap, 0, 0, width, height)
   bitmap.close()
   const blob = await canvas.convertToBlob({ type: 'image/jpeg', quality: ANNOTATE_IMAGE_QUALITY })
-  return { blob, width, height }
+  return { blob, width, height, luminance }
 }
 
 async function streamAnnotate(
@@ -60,6 +84,7 @@ async function streamAnnotate(
     imageWidth: image.width,
     imageHeight: image.height,
     reused: Boolean(stored),
+    luminance: image.luminance,
   }
   relay('capture', capture)
 

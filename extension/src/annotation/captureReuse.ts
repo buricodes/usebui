@@ -32,7 +32,15 @@ export function canReuseCapture(now: CaptureSignature): boolean {
     return false
   }
   const change = compareContexts(lastCapture.context, now.context)
-  return !change.urlChanged && !change.contextChanged
+  return (
+    !change.urlChanged && !change.contextChanged && mediaUnchanged(lastCapture.context, now.context)
+  )
+}
+
+function mediaUnchanged(before: BrowserContext, after: BrowserContext): boolean {
+  const media = after.media ?? []
+  if (media.some((m) => m.kind === 'canvas' || m.paused === false)) return false
+  return JSON.stringify(before.media) === JSON.stringify(after.media)
 }
 
 export function rememberCapture(signature: CaptureSignature) {

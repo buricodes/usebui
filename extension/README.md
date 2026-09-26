@@ -78,30 +78,40 @@ no copy-paste, no breaking your flow.
   the page (see below) it becomes the pen: it shows a wiggling pencil badge and
   traces each stroke as the ink appears.
 - **Draws explanations on the page** — ask _"explain this board"_, _"outline the
-  Pro plan"_, _"circle the two tickets in To Do"_ or _"where is the search box"_
-  and Bui answers out loud while sketching on the page itself: hand-drawn
-  outlines, looping circles, marker highlights, underlines, arrows, curly
-  brackets, and short handwritten notes in a bundled handwriting font (Caveat,
-  OFL). Each mark is drawn the moment the sentence that mentions it starts
-  playing, Bui's cursor traces it at hand speed, earlier marks fade as the
-  explanation moves on, and everything fades a few seconds after it finishes
-  (Escape clears it at once). How it works: `/turn` classifies the request as
-  `annotate`, the background worker screenshots the tab (a soft aurora on the
-  screen edges shows when it does; a follow-up on an unchanged page reuses the
-  last screenshot) and streams [`server-bui`](../server-bui)'s
-  `POST /api/v1/annotate`: a fast model starts speaking at once while Claude
-  Opus reads the screenshot, then the explanation continues with marks placed on
-  what Opus found. Each streamed step (sentence, voice clip, marks) is played as
-  it lands. Ink colour follows the page background, and notes pick a spot that
-  stays on screen. Boxes
-  come from the model looking at the screenshot, then get a small correction
-  onto the real element's edges when they're already close
-  ([`src/annotation/resolver.ts`](src/annotation/resolver.ts)). Code:
+  Pro plan"_, _"what's the trend here"_ or _"I'm new to this, explain it"_ and
+  Bui answers out loud while drawing on the page itself: hand-drawn outlines,
+  circles, highlights, underlines, arrows, brackets and handwritten notes in a
+  bundled handwriting font (Caveat, OFL), plus lines the screen doesn't show.
+  On a chart with readable axes it draws in the chart's own units (a trend line
+  computed from the plotted points, an average line, marks on number lines and
+  timelines); on anything else it draws relative to what it found (arrows
+  between things, a line parallel to one in an image, numbered steps, loops
+  around a group, a path around an obstacle); and when a picture would teach
+  it better it sketches from scratch in empty space on the page (a right
+  triangle, a chart of a table, a simple circuit), built from plain lines,
+  shapes, dots and text. The model never gives screen positions: code places
+  every stroke, snaps line ends and dots to the real pixels, and keeps strokes
+  inside the image or video they belong to. Invented strokes use their own
+  accent colour, looser for rougher placements, with distinct colours for
+  groups; helper lines draw first and words last. Each mark is drawn the moment
+  the sentence that mentions it starts playing and Bui's cursor traces it.
+  Pointing marks fade as the explanation moves on; a learning explanation or a
+  sketch stays on screen until the page changes (scroll, navigation, the video
+  playing), and Escape clears everything. How it works: `/turn` classifies the
+  request as `annotate` (also for questions about a video, canvas or large
+  image, which the page snapshot now lists), the background worker screenshots
+  the tab (a follow-up on an unchanged page reuses it, never while a video
+  plays) and streams [`server-bui`](../server-bui)'s `POST /api/v1/annotate`:
+  a fast opener speaks at once while Claude Sonnet reads the screenshot and any
+  chart frames, then the explanation continues with the marks. Ink colour
+  follows the actual pixels under each mark. Annotate turns are remembered in
+  the conversation memory, so a follow-up knows what was just explained. Code:
   [`src/annotation`](src/annotation), drawing engine
   [`src/content/Annotator.ts`](src/content/Annotator.ts), capture and streaming
   [`src/background/annotateCapture.ts`](src/background/annotateCapture.ts).
-  Needs the `<all_urls>` host permission for tab capture. Known gap: the voice
-  starts quickly but the first mark still lands several seconds in.
+  Needs the `<all_urls>` host permission for tab capture. Known gaps: sketches
+  for beginners still lean on symbols more than plain words, and a sketch turn
+  takes 12 to 18 seconds.
 - **"Point to X"** — the actual mechanism, not just UI. Type _"where is the login
   button"_, _"I can't find pricing"_, _"show me the dashboard"_, or a dozen other
   natural phrasings, and Bui searches the real DOM, scrolls to the match if it's

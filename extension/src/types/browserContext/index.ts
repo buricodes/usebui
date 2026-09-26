@@ -30,6 +30,15 @@ export type ContextVerification = {
   targetFound?: boolean
 }
 
+export type MediaSurface = {
+  kind: 'video' | 'canvas' | 'image' | 'embed'
+  share: number
+  label?: string
+  paused?: boolean
+  time?: number
+  duration?: number
+}
+
 export type BrowserContext = {
   url: string
   title: string
@@ -41,6 +50,7 @@ export type BrowserContext = {
   selection?: string
   primaryContent?: string
   focusedElement?: FocusedElementInfo
+  media?: MediaSurface[]
   tree: ContextNode
   timestamp: number
 }

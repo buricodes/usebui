@@ -24,7 +24,7 @@ export interface AnnotatorAnchor {
 
 export type AnnotatorTarget = Element | AnnotatorAnchor
 
-function rectOf(target: AnnotatorTarget): DOMRect | null {
+export function rectOf(target: AnnotatorTarget): DOMRect | null {
   return target instanceof Element ? target.getBoundingClientRect() : target.rect()
 }
 
@@ -115,6 +115,23 @@ export interface NoteOptions {
   avoid?: DOMRect[]
 }
 
+export interface WriteOptions {
+  text?: string
+  delay?: number
+  charsPerSecond?: number
+  colour?: string
+  halo?: string
+  tilt?: number
+}
+
+export interface PolylineOptions extends StrokeOptions {
+  points: PenPoint[]
+  smooth?: boolean
+  dashed?: boolean
+  jitter?: number
+  fill?: boolean
+}
+
 type NotePlacement = { side: 'left' | 'right'; vertical: 'above' | 'below'; tilt: number }
 
 const NOTE_PLACEMENTS: NotePlacement[] = [
@@ -198,6 +215,31 @@ function overlapArea(a: DOMRect, b: DOMRect): number {
   return w > 0 && h > 0 ? w * h : 0
 }
 
+let dashCounter = 0
+const UNDERLAY_EXTRA_PX = 4
+const LABEL_NUDGE_STEPS = [0, 1.05, -1.05, 2.1, -2.1]
+const FILL_OPACITY = 0.18
+const BACKDROP_OPACITY = 0.92
+const BACKDROP_FADE_MS = 350
+const FILL_FADE_MS = 300
+const UNDERLAY_OPACITY = 0.55
+
+function smoothPath(pts: Array<{ x: number; y: number }>): string {
+  let d = `M${f(pts[0]!.x)} ${f(pts[0]!.y)}`
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[Math.max(0, i - 1)]!
+    const p1 = pts[i]!
+    const p2 = pts[i + 1]!
+    const p3 = pts[Math.min(pts.length - 1, i + 2)]!
+    const c1x = p1.x + (p2.x - p0.x) / 6
+    const c1y = p1.y + (p2.y - p0.y) / 6
+    const c2x = p2.x - (p3.x - p1.x) / 6
+    const c2y = p2.y - (p3.y - p1.y) / 6
+    d += ` C${f(c1x)} ${f(c1y)} ${f(c2x)} ${f(c2y)} ${f(p2.x)} ${f(p2.y)}`
+  }
+  return d
+}
+
 function applyTexture(el: SVGElement, texture: AnnotatorTexture) {
   const filter = FILTER_FOR[texture]
   if (filter) el.setAttribute('filter', `url(#${filter})`)
@@ -230,6 +272,7 @@ export class Annotator {
   raf: number | null = null
   onPen: ((stroke: PenStroke) => void) | null = null
   penScale = 1
+  underlay: string | null = null
   private onResize: () => void
 
   constructor({ colour = INK, texture = 'marker', zIndex = 2147483646 }: AnnotatorOptions = {}) {
@@ -284,6 +327,7 @@ export class Annotator {
     build: (g: SVGGElement, rect: DOMRect, first: boolean) => void,
   ): TrackedItem {
     const g = svgEl('g')
+    if (this.underlay) g.setAttribute('data-underlay', this.underlay)
     this.svg.append(g)
     const item: TrackedItem = { target, g, build, w: -1, h: -1, first: true, tips: [] }
     this.items.push(item)
@@ -345,6 +389,21 @@ export class Annotator {
     }
   }
 
+  dim(item: TrackedItem, opacity = 0.4, dur = 450) {
+    if (!this.items.includes(item)) return
+    for (const el of [item.g, ...item.tips]) {
+      el.animate([{ opacity: 1 }, { opacity }], {
+        duration: REDUCED ? 1 : dur,
+        easing: 'ease-out',
+        fill: 'forwards',
+      })
+    }
+  }
+
+  setHidden(hidden: boolean) {
+    this.host.style.visibility = hidden ? 'hidden' : ''
+  }
+
   destroy() {
     this.clear()
     removeEventListener('resize', this.onResize)
@@ -374,6 +433,21 @@ export class Annotator {
             { w: width * 0.44, op: 0.28, dx: -0.7, dy: 0.7, d: 120 },
           ]
         : [{ w: width, op: 1, dx: 0, dy: 0, d: 0 }]
+
+    const underlay = g.getAttribute('data-underlay')
+    if (underlay) {
+      const outline = svgEl('path', {
+        d,
+        fill: 'none',
+        stroke: underlay,
+        'stroke-width': width + UNDERLAY_EXTRA_PX,
+        'stroke-linecap': cap,
+        'stroke-linejoin': 'round',
+      })
+      outline.setAttribute('opacity', String(UNDERLAY_OPACITY * opacity))
+      g.append(outline)
+      if (animate) drawIn(outline, { dur, delay, ease })
+    }
 
     return Promise.all(
       passes.map((p, i) => {
@@ -816,14 +890,11 @@ export class Annotator {
     return { ...best, tilt: best.tilt + rnd(NOTE_TILT_JITTER * 2) }
   }
 
-  note(target: AnnotatorTarget, o: NoteOptions = {}): TrackedItem {
-    const { text = '', delay = 0, charsPerSecond = 9, width = 2.2, colour = this.colour } = o
-    const writeMs = REDUCED ? 1 : (text.length / (charsPerSecond * this.penScale)) * 1000
-
+  private handwriting(text: string, colour: string, halo?: string) {
     const tip = document.createElement('div') as AnnotatorTip
     tip.className = 'anno-note'
     tip.style.color = colour
-    if (o.halo) tip.style.textShadow = `0 0 3px ${o.halo}, 0 0 8px ${o.halo}`
+    if (halo) tip.style.textShadow = `0 0 3px ${halo}, 0 0 8px ${halo}`
     tip._dx = 0
     tip._dy = 0
     const ink = document.createElement('span')
@@ -831,6 +902,50 @@ export class Annotator {
     tip.append(ink)
     this.tipLayer.append(tip)
     const fullWidth = tip.offsetWidth
+    tip.dataset.fullWidth = String(fullWidth)
+    return { tip, fullWidth }
+  }
+
+  private writingMs(text: string, charsPerSecond: number) {
+    return REDUCED ? 1 : (text.length / (charsPerSecond * this.penScale)) * 1000
+  }
+
+  private writingPen(
+    g: SVGGElement,
+    text: string,
+    box: { x: number; y: number; w: number; h: number },
+    tilt: number,
+    pivot: number,
+    dur: number,
+    delay: number,
+  ) {
+    if (!this.onPen || REDUCED) return
+    const baseline = box.y + box.h * 0.62
+    const slope = Math.tan((tilt * Math.PI) / 180)
+    const letters = Math.max(1, text.length)
+    const count = letters * 4
+    const points = Array.from({ length: count + 1 }, (_, k) => {
+      const t = k / count
+      const x = box.x + 6 + t * (box.w - 12)
+      const bob = Math.sin(t * letters * Math.PI * 2) * 5
+      return { x, y: baseline + (x - pivot) * slope - Math.abs(bob) }
+    })
+    this.onPen({ g, points, dur, delay, linear: true })
+  }
+
+  private revealWriting(tip: HTMLElement, fullWidth: number, dur: number, delay: number) {
+    tip.animate([{ width: '0px' }, { width: `${fullWidth}px` }], {
+      duration: dur,
+      delay: REDUCED ? 0 : delay,
+      easing: 'linear',
+      fill: 'both',
+    })
+  }
+
+  note(target: AnnotatorTarget, o: NoteOptions = {}): TrackedItem {
+    const { text = '', delay = 0, charsPerSecond = 9, width = 2.2, colour = this.colour } = o
+    const writeMs = this.writingMs(text, charsPerSecond)
+    const { tip, fullWidth } = this.handwriting(text, colour, o.halo)
     let placement: NotePlacement | null = null
 
     const item = this.track(target, (g, r, first) => {
@@ -844,19 +959,16 @@ export class Annotator {
       const ty = vertical === 'above' ? -h * 0.6 : r.height + 12
       tip._dx = tx
       tip._dy = ty
-      if (first && this.onPen && !REDUCED) {
-        const baseline = ty + h * 0.62
-        const slope = Math.tan((tilt * Math.PI) / 180)
-        const letters = Math.max(1, text.length)
-        const count = letters * 4
-        const pivot = side === 'right' ? tx : tx + w
-        const points = Array.from({ length: count + 1 }, (_, k) => {
-          const t = k / count
-          const x = tx + 6 + t * (w - 12)
-          const bob = Math.sin(t * letters * Math.PI * 2) * 5
-          return { x, y: baseline + (x - pivot) * slope - Math.abs(bob) }
-        })
-        this.onPen({ g, points, dur: writeMs, delay, linear: true })
+      if (first) {
+        this.writingPen(
+          g,
+          text,
+          { x: tx, y: ty, w, h },
+          tilt,
+          side === 'right' ? tx : tx + w,
+          writeMs,
+          delay,
+        )
       }
 
       const sx = side === 'right' ? tx + 2 : tx + w - 2
@@ -878,14 +990,184 @@ export class Annotator {
     })
     item.tips.push(tip)
     this.sync(item)
-
-    tip.animate([{ width: '0px' }, { width: `${fullWidth}px` }], {
-      duration: writeMs,
-      delay: REDUCED ? 0 : delay,
-      easing: 'linear',
-      fill: 'both',
-    })
+    this.revealWriting(tip, fullWidth, writeMs, delay)
     return item
+  }
+
+  private clearOfLabels(self: HTMLElement, x: number, y: number, w: number, h: number): number {
+    const others = [...this.tipLayer.children]
+      .filter((el) => el !== self)
+      .map((el) => {
+        const b = el.getBoundingClientRect()
+        const width = Number((el as HTMLElement).dataset.fullWidth) || b.width
+        return new DOMRect(b.left, b.top, width, b.height)
+      })
+      .filter((b) => b.width > 0 && b.height > 0)
+    const hits = (dy: number) =>
+      others.some((b) => x < b.right && x + w > b.left && y + dy < b.bottom && y + dy + h > b.top)
+    for (const step of LABEL_NUDGE_STEPS) {
+      if (!hits(step * h)) return step * h
+    }
+    return 0
+  }
+
+  write(target: AnnotatorTarget, o: WriteOptions = {}): TrackedItem {
+    const { text = '', delay = 0, charsPerSecond = 9, colour = this.colour, tilt = 0 } = o
+    const writeMs = this.writingMs(text, charsPerSecond)
+    const { tip, fullWidth } = this.handwriting(text, colour, o.halo)
+    tip.style.transformOrigin = 'center'
+    tip.style.transform = `rotate(${tilt}deg)`
+
+    let nudge: number | null = null
+    const item = this.track(target, (g, r, first) => {
+      const w = fullWidth
+      const h = tip.offsetHeight
+      const tx = r.width / 2 - w / 2
+      nudge ??= this.clearOfLabels(tip, r.left + tx, r.top + r.height / 2 - h / 2, w, h)
+      const ty = r.height / 2 - h / 2 + nudge
+      tip._dx = tx
+      tip._dy = ty
+      if (first) this.writingPen(g, text, { x: tx, y: ty, w, h }, tilt, tx + w / 2, writeMs, delay)
+    })
+    item.tips.push(tip)
+    this.sync(item)
+    this.revealWriting(tip, fullWidth, writeMs, delay)
+    return item
+  }
+
+  polyline(target: AnnotatorTarget, o: PolylineOptions): TrackedItem {
+    const { points, smooth = false, dashed = false, jitter = 1.2 } = o
+    return this.track(target, (g, r, first) => {
+      const pts = points.map((p) => ({
+        x: p.x * r.width + rnd(jitter),
+        y: p.y * r.height + rnd(jitter),
+      }))
+      if (pts.length < 2) return
+      const d = smooth ? smoothPath(pts) : `M${pts.map((p) => `${f(p.x)} ${f(p.y)}`).join(' L')}`
+      const dur = this.penTime(d, o.dur)
+      if (o.fill) {
+        const shade = svgEl('path', { d: `${d} Z`, fill: o.colour ?? this.colour, stroke: 'none' })
+        shade.setAttribute('opacity', '0')
+        g.append(shade)
+        shade.animate([{ opacity: 0 }, { opacity: FILL_OPACITY * (o.opacity ?? 1) }], {
+          duration: REDUCED ? 1 : FILL_FADE_MS,
+          delay: REDUCED || !first ? 0 : (o.delay ?? 0) + dur,
+          fill: 'forwards',
+        })
+      }
+      if (!dashed) {
+        this.stroke(g, d, { ...o, width: o.width || 2.6, dur, animate: first, pen: true })
+        return
+      }
+      const id = `anno-dash-${++dashCounter}`
+      const mask = svgEl('mask', {
+        id,
+        maskUnits: 'userSpaceOnUse',
+        x: -1e4,
+        y: -1e4,
+        width: 2e4,
+        height: 2e4,
+      })
+      const reveal = svgEl('path', {
+        d,
+        fill: 'none',
+        stroke: '#fff',
+        'stroke-width': (o.width || 2.6) + 8,
+        'stroke-linecap': 'round',
+      })
+      mask.append(reveal)
+      this.defs.append(mask)
+      const underlay = g.getAttribute('data-underlay')
+      if (underlay) {
+        const outline = svgEl('path', {
+          d,
+          fill: 'none',
+          stroke: underlay,
+          'stroke-width': (o.width || 2.6) + UNDERLAY_EXTRA_PX,
+          'stroke-linecap': 'round',
+          'stroke-dasharray': '9 7',
+          mask: `url(#${id})`,
+        })
+        outline.setAttribute('opacity', String(UNDERLAY_OPACITY * (o.opacity ?? 1)))
+        g.append(outline)
+      }
+      const visible = svgEl('path', {
+        d,
+        fill: 'none',
+        stroke: o.colour ?? this.colour,
+        'stroke-width': o.width || 2.6,
+        'stroke-linecap': 'round',
+        'stroke-dasharray': '9 7',
+        mask: `url(#${id})`,
+      })
+      visible.setAttribute('opacity', String(o.opacity ?? 1))
+      applyTexture(visible, o.texture ?? this.texture)
+      g.append(visible)
+      if (first) {
+        this.emitPen(g, reveal, dur, o.delay ?? 0)
+        drawIn(reveal, { dur, delay: o.delay ?? 0, ease: PEN_EASE_CSS })
+      }
+      if (o.arrow) {
+        const head = this.openHead(
+          g,
+          visible,
+          o.width || 2.6,
+          o.opacity ?? 1,
+          o.texture ?? this.texture,
+          o.colour ?? this.colour,
+        )
+        if (first) {
+          this.emitPen(g, head, PEN_HEAD_MS / this.penScale, (o.delay ?? 0) + dur)
+          drawIn(head, {
+            dur: PEN_HEAD_MS / this.penScale,
+            delay: (o.delay ?? 0) + dur,
+            ease: PEN_EASE_CSS,
+          })
+        }
+      }
+    })
+  }
+
+  backdrop(target: AnnotatorTarget, points: PenPoint[], colour: string): TrackedItem {
+    return this.track(target, (g, r, first) => {
+      const d = `M${points.map((p) => `${f(p.x * r.width)} ${f(p.y * r.height)}`).join(' L')} Z`
+      const shade = svgEl('path', { d, fill: colour, stroke: 'none' })
+      g.append(shade)
+      shade.animate([{ opacity: first ? 0 : BACKDROP_OPACITY }, { opacity: BACKDROP_OPACITY }], {
+        duration: REDUCED || !first ? 1 : BACKDROP_FADE_MS,
+        fill: 'forwards',
+      })
+    })
+  }
+
+  marker(target: AnnotatorTarget, o: StrokeOptions = {}): TrackedItem {
+    const { width = 2.4 } = o
+    return this.track(target, (g, r, first) => {
+      const cx = r.width / 2
+      const cy = r.height / 2
+      const radius = 5
+      const d =
+        `M${f(cx + radius)} ${f(cy)}` +
+        ` A${radius} ${radius} 0 1 1 ${f(cx - radius)} ${f(cy + 0.1)}` +
+        ` A${radius} ${radius} 0 1 1 ${f(cx + radius)} ${f(cy)}`
+      const dot = svgEl('circle', {
+        cx: f(cx),
+        cy: f(cy),
+        r: radius - 1.5,
+        fill: o.colour ?? this.colour,
+      })
+      dot.setAttribute('opacity', String(o.opacity ?? 1))
+      g.append(dot)
+      const dur = this.penTime(d, o.dur)
+      if (first) {
+        dot.animate([{ opacity: 0 }, { opacity: o.opacity ?? 1 }], {
+          duration: REDUCED ? 1 : 180,
+          delay: REDUCED ? 0 : (o.delay ?? 0) + dur,
+          fill: 'backwards',
+        })
+      }
+      this.stroke(g, d, { ...o, width, dur, animate: first, pen: true })
+    })
   }
 
   ghost(target: AnnotatorTarget): TrackedItem {

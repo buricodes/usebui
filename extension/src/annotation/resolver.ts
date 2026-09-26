@@ -10,6 +10,7 @@ export type Resolution = {
   anchor: AnnotatorAnchor
   iou: number
   label: string
+  bounds?: () => DOMRect | null
 }
 
 type Rect = { left: number; top: number; right: number; bottom: number }
@@ -35,6 +36,7 @@ const SEMANTIC_BONUS = 0.05
 const WRAPPER_PENALTY = 0.05
 const IGNORED_TAGS = new Set(['HTML', 'BODY'])
 const HOST_TAGS = new Set(['VIDEO', 'CANVAS', 'IFRAME', 'EMBED', 'OBJECT'])
+const GEOMETRY_HOST_TAGS = new Set([...HOST_TAGS, 'IMG'])
 const SEMANTIC_TAGS = new Set([
   'A',
   'BUTTON',
@@ -270,8 +272,22 @@ function blendAnchor(element: Element, target: Rect, tolerance: Tolerance): Anno
   }
 }
 
+function contentRect(host: Element): DOMRect | null {
+  const r = liveRect(host)
+  if (!r || !(host instanceof HTMLVideoElement) || !host.videoWidth || !host.videoHeight) return r
+  const fit = getComputedStyle(host).objectFit
+  if (fit === 'fill' || fit === 'none') return r
+  const scale =
+    fit === 'cover'
+      ? Math.max(r.width / host.videoWidth, r.height / host.videoHeight)
+      : Math.min(r.width / host.videoWidth, r.height / host.videoHeight)
+  const width = host.videoWidth * scale
+  const height = host.videoHeight * scale
+  return new DOMRect(r.left + (r.width - width) / 2, r.top + (r.height - height) / 2, width, height)
+}
+
 function hostAnchor(host: Element, target: Rect): AnnotatorAnchor {
-  const base = host.getBoundingClientRect()
+  const base = contentRect(host) ?? host.getBoundingClientRect()
   const fraction = {
     left: (target.left - base.left) / base.width,
     top: (target.top - base.top) / base.height,
@@ -280,7 +296,7 @@ function hostAnchor(host: Element, target: Rect): AnnotatorAnchor {
   }
   return {
     rect: () => {
-      const r = liveRect(host)
+      const r = contentRect(host)
       if (!r) return null
       return new DOMRect(
         r.left + fraction.left * r.width,
@@ -299,6 +315,31 @@ function isOnScreen(target: Rect): boolean {
     target.left < window.innerWidth &&
     target.top < window.innerHeight
   )
+}
+
+export function resolveHost(viewportRect: DOMRect, fallback: AnnotatorAnchor): Resolution {
+  const target = toRect(viewportRect)
+  const raw: Resolution = { kind: 'raw', anchor: fallback, iou: 0, label: 'page' }
+  if (!isOnScreen(target)) return { ...raw, label: 'off screen' }
+  const hit = hitAt(
+    viewportRect.left + viewportRect.width / 2,
+    viewportRect.top + viewportRect.height / 2,
+  )
+  let host: Element | null = hit
+  for (let depth = 0; host && depth <= MAX_ANCESTOR_DEPTH; depth++) {
+    if (GEOMETRY_HOST_TAGS.has(host.tagName)) {
+      const element = host
+      return {
+        kind: 'host',
+        anchor: hostAnchor(element, target),
+        iou: 0,
+        label: describe(element),
+        bounds: () => contentRect(element),
+      }
+    }
+    host = parentOf(host)
+  }
+  return raw
 }
 
 export function resolveTarget(

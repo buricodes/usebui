@@ -1,4 +1,4 @@
-import type { BrowserContext, ContextNode } from '@/types/browserContext'
+import type { BrowserContext, ContextNode, MediaSurface } from '@/types/browserContext'
 
 import { findDialogNode } from './domTree'
 
@@ -31,6 +31,22 @@ function renderTree(tree: ContextNode): string {
   return lines.length > 0 ? lines.join('\n') : '(nothing structural found on this page)'
 }
 
+function clock(seconds: number): string {
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+}
+
+function describeMedia(media: MediaSurface[]): string {
+  const parts = media.map((m) => {
+    let part = `${m.kind}${m.label ? ` "${m.label}"` : ''} covering ${m.share}% of the viewport`
+    if (m.paused !== undefined && m.time !== undefined) {
+      part += `, ${m.paused ? 'paused' : 'playing'} at ${clock(m.time)}`
+      if (m.duration !== undefined) part += ` of ${clock(m.duration)}`
+    }
+    return part
+  })
+  return `Visual media on screen (its contents are not in this snapshot): ${parts.join('; ')}`
+}
+
 export function formatBrowserContext(context: BrowserContext): string {
   const dialog = findDialogNode(context.tree)
 
@@ -42,6 +58,7 @@ export function formatBrowserContext(context: BrowserContext): string {
       ? `Currently focused: ${context.focusedElement.label ?? context.focusedElement.type}` +
         (context.focusedElement.value ? ` (current value: "${context.focusedElement.value}")` : '')
       : null,
+    context.media ? describeMedia(context.media) : null,
     'Page structure (interactive elements carry a #ref you can use as the action target):',
     renderTree(context.tree),
   ]
