@@ -1,6 +1,10 @@
 package models
 
-import "encoding/json"
+import (
+	"encoding/json"
+
+	"server-bui/pkg/apperr"
+)
 
 type TranscriptEvent struct {
 	Text string `json:"text"`
@@ -25,22 +29,26 @@ type AcknowledgmentEvent struct {
 }
 
 type ActionEvent struct {
-	Type      string   `json:"type"`
-	Target    string   `json:"target,omitempty"`
-	Value     string   `json:"value,omitempty"`
-	Query     string   `json:"query,omitempty"`
-	Text      string   `json:"text,omitempty"`
-	Goal      string   `json:"goal,omitempty"`
-	Synonyms  []string `json:"synonyms,omitempty"`
-	Plan      []string `json:"plan,omitempty"`
-	AgentName string   `json:"agentName,omitempty"`
-	JobID     int64    `json:"jobId,omitempty"`
-	TaskType  string   `json:"taskType,omitempty"`
+	Type        string            `json:"type"`
+	Target      string            `json:"target,omitempty"`
+	Value       string            `json:"value,omitempty"`
+	Query       string            `json:"query,omitempty"`
+	Text        string            `json:"text,omitempty"`
+	Goal        string            `json:"goal,omitempty"`
+	Synonyms    []string          `json:"synonyms,omitempty"`
+	Values      map[string]string `json:"values,omitempty"`
+	FinalAction string            `json:"finalAction,omitempty"`
+	Mode        string            `json:"mode,omitempty"`
+	Plan        []string          `json:"plan,omitempty"`
+	AgentName   string            `json:"agentName,omitempty"`
+	JobID       int64             `json:"jobId,omitempty"`
+	TaskType    string            `json:"taskType,omitempty"`
 }
 
 type ErrorEvent struct {
 	Stage   string `json:"stage"`
 	Message string `json:"message"`
+	apperr.Info
 }
 
 type UIBlockInstruction struct {

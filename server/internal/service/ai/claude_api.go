@@ -12,6 +12,8 @@ import (
 
 	"server-bui/global"
 	"server-bui/pkg/setting"
+
+	"server-bui/pkg/apperr"
 )
 
 const claudeAPIBaseURL = "https://api.anthropic.com/v1/messages"
@@ -21,6 +23,7 @@ type ClaudeAPIProvider struct {
 	apiKey    string
 	model     string
 	maxTokens int
+	effort    string
 	timeout   time.Duration
 	sem       chan struct{}
 	client    *http.Client
@@ -31,6 +34,7 @@ func NewClaudeAPIProvider(apiKey string, cfg setting.AnthropicSettings) *ClaudeA
 		apiKey:    apiKey,
 		model:     cfg.Model,
 		maxTokens: cfg.MaxTokens,
+		effort:    cfg.Effort,
 		timeout:   time.Duration(cfg.TimeoutSeconds) * time.Second,
 		sem:       make(chan struct{}, cfg.MaxConcurrent),
 		client:    &http.Client{},
@@ -52,12 +56,22 @@ type claudeAPIContentBlock struct {
 	CacheControl *claudeAPICacheControl `json:"cache_control,omitempty"`
 }
 
+type claudeAPIThinking struct {
+	Type string `json:"type"`
+}
+
+type claudeAPIOutputConfig struct {
+	Effort string `json:"effort,omitempty"`
+}
+
 type claudeAPIRequest struct {
-	Model     string                  `json:"model"`
-	MaxTokens int                     `json:"max_tokens"`
-	System    []claudeAPIContentBlock `json:"system,omitempty"`
-	Stream    bool                    `json:"stream"`
-	Messages  []claudeAPIMessage      `json:"messages"`
+	Model        string                  `json:"model"`
+	MaxTokens    int                     `json:"max_tokens"`
+	System       []claudeAPIContentBlock `json:"system,omitempty"`
+	Stream       bool                    `json:"stream"`
+	Messages     []claudeAPIMessage      `json:"messages"`
+	Thinking     *claudeAPIThinking      `json:"thinking,omitempty"`
+	OutputConfig *claudeAPIOutputConfig  `json:"output_config,omitempty"`
 }
 
 type claudeAPIUsage struct {
@@ -92,7 +106,7 @@ func setClaudeAPIHeaders(req *http.Request, apiKey string) {
 func readClaudeAPIError(resp *http.Response) error {
 	body := new(bytes.Buffer)
 	body.ReadFrom(resp.Body)
-	return fmt.Errorf("claude api request failed with %d: %s", resp.StatusCode, body.String())
+	return apperr.Upstream(apperr.ProviderAnthropic, resp.StatusCode, body.String())
 }
 
 func buildMessageContent(message string, cacheablePrefixLen int) []claudeAPIContentBlock {
@@ -132,6 +146,10 @@ func (p *ClaudeAPIProvider) Complete(
 		Stream:   true,
 		Messages: []claudeAPIMessage{{Role: "user", Content: buildMessageContent(message, cacheablePrefixLen)}},
 	}
+	if p.effort != "" {
+		reqBody.Thinking = &claudeAPIThinking{Type: "adaptive"}
+		reqBody.OutputConfig = &claudeAPIOutputConfig{Effort: p.effort}
+	}
 	payload, err := json.Marshal(reqBody)
 	if err != nil {
 		return "", fmt.Errorf("claude api: encoding request: %w", err)
@@ -145,7 +163,7 @@ func (p *ClaudeAPIProvider) Complete(
 
 	resp, err := p.client.Do(httpReq)
 	if err != nil {
-		return "", fmt.Errorf("claude api: %w", err)
+		return "", apperr.Transport(apperr.ProviderAnthropic, err)
 	}
 	defer resp.Body.Close()
 
@@ -170,7 +188,7 @@ func (p *ClaudeAPIProvider) Complete(
 		}
 
 		if event.Type == "error" && event.Error != nil {
-			return "", fmt.Errorf("claude api reported an error: %s: %s", event.Error.Type, event.Error.Message)
+			return "", apperr.Upstream(apperr.ProviderAnthropic, 0, event.Error.Type+": "+event.Error.Message)
 		}
 		if event.Type == "content_block_delta" && event.Delta != nil && event.Delta.Type == "text_delta" {
 			result.WriteString(event.Delta.Text)

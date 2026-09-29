@@ -13,6 +13,8 @@ import (
 
 	"server-bui/global"
 	"server-bui/pkg/setting"
+
+	"server-bui/pkg/apperr"
 )
 
 type AnnotateService struct {
@@ -206,7 +208,7 @@ func (s *AnnotateService) Call(ctx context.Context, call AnnotateCall, onDelta f
 	callStart := time.Now()
 	resp, err := s.client.Do(httpReq)
 	if err != nil {
-		return "", fmt.Errorf("annotate: %w", err)
+		return "", apperr.Transport(apperr.ProviderAnthropic, err)
 	}
 	defer resp.Body.Close()
 

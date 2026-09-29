@@ -11,6 +11,7 @@ import (
 	"server-bui/global"
 	"server-bui/internal/models"
 	"server-bui/internal/service/job"
+	"server-bui/pkg/apperr"
 )
 
 var fillerLines = []string{
@@ -40,10 +41,20 @@ const providerBusyLine = "Ah, I'm a little swamped right now, give me just a sec
 const modelFailureLine = "Ugh, my brain just blanked on that one, mind asking again?"
 const jobSubmissionFailureLine = "Ah, I couldn't get that started, mind trying again in a bit?"
 
+func failureLine(e *apperr.Error, fallback string) string {
+	switch e.Reason {
+	case apperr.ReasonBusy:
+		return providerBusyLine
+	case apperr.ReasonInternal, apperr.ReasonInvalidRequest:
+		return fallback
+	}
+	return e.Message
+}
+
 func (tc *TurnController) handleBackgroundTask(c *gin.Context, ctx context.Context, req turnRequest, userID int64, parsed turnCompletion, sentenceIndex int, start time.Time, pendingJobStatus *models.PendingJobStatus) {
 	if parsed.Task != "download_markdown" {
 		global.Logger.Warn("unsupported background task requested", "task", parsed.Task)
-		tc.emit(c, "error", models.ErrorEvent{Stage: "job", Message: "unsupported background task"})
+		emitError(c, "job", errors.New("unsupported background task"))
 		tc.speakSentence(c, ctx, req.ttsProvider, sentenceIndex, modelFailureLine, start)
 		sentenceIndex++
 		tc.emit(c, "done", models.DoneEvent{TotalSentences: sentenceIndex, Summary: parsed.Summary, PendingJob: pendingJobStatus})
@@ -59,9 +70,8 @@ func (tc *TurnController) handleBackgroundTask(c *gin.Context, ctx context.Conte
 		return
 	}
 	if err != nil {
-		global.Logger.Error("failed to submit background task", "error", err.Error())
-		tc.emit(c, "error", models.ErrorEvent{Stage: "job", Message: err.Error()})
-		tc.speakSentence(c, ctx, req.ttsProvider, sentenceIndex, jobSubmissionFailureLine, start)
+		e := emitError(c, "job", err)
+		tc.speakSentence(c, ctx, req.ttsProvider, sentenceIndex, failureLine(e, jobSubmissionFailureLine), start)
 		sentenceIndex++
 		tc.emit(c, "done", models.DoneEvent{TotalSentences: sentenceIndex, PendingJob: pendingJobStatus})
 		return

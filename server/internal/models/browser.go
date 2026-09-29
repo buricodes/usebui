@@ -5,6 +5,7 @@ type ContextNode struct {
 	Name        string        `json:"name,omitempty"`
 	Ref         string        `json:"ref,omitempty"`
 	Placeholder string        `json:"placeholder,omitempty"`
+	Value       string        `json:"value,omitempty"`
 	Required    bool          `json:"required,omitempty"`
 	Selected    bool          `json:"selected,omitempty"`
 	Current     bool          `json:"current,omitempty"`
@@ -52,14 +53,12 @@ type ContextVerification struct {
 	DialogsChanged        bool  `json:"dialogsChanged"`
 	ContextChanged        bool  `json:"contextChanged"`
 	FieldValueConfirmed   *bool `json:"fieldValueConfirmed,omitempty"`
-	FilledCount           *int  `json:"filledCount,omitempty"`
 	TargetFound           *bool `json:"targetFound,omitempty"`
 }
 
 type ObservationEvent struct {
 	Type  string `json:"type"`
 	Label string `json:"label,omitempty"`
-	Count int    `json:"count,omitempty"`
 }
 
 type BuiActionInput struct {
@@ -76,6 +75,10 @@ type LastInteraction struct {
 	Verification   ContextVerification `json:"verification"`
 	Events         []ObservationEvent  `json:"events"`
 	ContextChanges []string            `json:"contextChanges,omitempty"`
+	Tripwires      []string            `json:"tripwires,omitempty"`
+	Expected       string              `json:"expected,omitempty"`
+	Steps          []string            `json:"steps,omitempty"`
+	Outcome        string              `json:"outcome,omitempty"`
 }
 
 type ConversationTurn struct {

@@ -13,6 +13,8 @@ import (
 
 	"server-bui/internal/repo"
 	"server-bui/internal/service/ai"
+
+	"server-bui/pkg/apperr"
 )
 
 // persistContext is for writes that must land independent of any caller's
@@ -25,7 +27,7 @@ func persistContext() (context.Context, context.CancelFunc) {
 
 var AgentNames = []string{"Wren", "Fig", "Moss", "Ash", "Sable"}
 
-var ErrAllAgentsBusy = errors.New("all agents busy")
+var ErrAllAgentsBusy = fmt.Errorf("all agents busy: %w", apperr.ErrBusy)
 
 const downloadMarkdownSystemInstruction = `Convert the given web page content into clean,
 well-structured Markdown. Preserve the original structure using headings, lists, links, and
@@ -190,11 +192,6 @@ func (s *JobService) GetByID(ctx context.Context, id int64) (repo.Job, error) {
 // no-rows-matched failure this returns otherwise.
 func (s *JobService) MarkDelivered(ctx context.Context, id int64) (repo.Job, error) {
 	return s.queries.MarkJobDelivered(ctx, id)
-}
-
-// Unused today, download_markdown has no mid-flight progress to report.
-func (s *JobService) UpdateProgress(ctx context.Context, id int64, progress json.RawMessage) (repo.Job, error) {
-	return s.queries.UpdateJobProgress(ctx, repo.UpdateJobProgressParams{ID: id, Progress: progress})
 }
 
 // narrationPreviewCap bounds how much raw content gets fed back into the

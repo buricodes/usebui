@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"server-bui/pkg/setting"
+
+	"server-bui/pkg/apperr"
 )
 
 // claudeCLIBlockedEnvVars are stripped from the subprocess's environment before it starts.
@@ -152,7 +154,7 @@ func (p *ClaudeCLIProvider) Complete(
 		return "", fmt.Errorf("claude cli: no result event in output")
 	}
 	if isError {
-		return "", fmt.Errorf("claude cli reported an error: %s", result)
+		return "", apperr.Upstream(apperr.ProviderClaudeCLI, 0, result)
 	}
 
 	return result, nil

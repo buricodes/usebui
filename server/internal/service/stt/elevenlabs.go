@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"server-bui/pkg/setting"
+
+	"server-bui/pkg/apperr"
 )
 
 const elevenLabsSTTBaseURL = "https://api.elevenlabs.io"
@@ -94,14 +96,14 @@ func (p *ElevenLabsSTTProvider) Transcribe(ctx context.Context, audio []byte, co
 
 	resp, err := p.client.Do(httpReq)
 	if err != nil {
-		return "", "", fmt.Errorf("elevenlabs: %w", err)
+		return "", "", apperr.Transport(apperr.ProviderElevenLabs, err)
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
 		errBody := new(bytes.Buffer)
 		errBody.ReadFrom(resp.Body)
-		return "", "", fmt.Errorf("elevenlabs request failed with %d: %s", resp.StatusCode, errBody.String())
+		return "", "", apperr.Upstream(apperr.ProviderElevenLabs, resp.StatusCode, errBody.String())
 	}
 
 	var transcription elevenLabsTranscriptionResponse

@@ -3,11 +3,12 @@ package ai
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
+
+	"server-bui/pkg/apperr"
 )
 
-var ErrUnknownProvider = errors.New("unknown provider")
+var ErrUnknownProvider = fmt.Errorf("unknown provider: %w", apperr.ErrInvalidRequest)
 
 type AIService struct {
 	providers map[string]Provider

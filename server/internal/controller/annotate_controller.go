@@ -92,6 +92,7 @@ func (ac *AnnotateController) Annotate(c *gin.Context) {
 	ctx := c.Request.Context()
 
 	var drawn []models.Annotation
+	ttsFailureReported := false
 	assembler, stats, err := annotation.RunPipeline(ctx, ac.annotateService, annotation.PipelineInput{
 		Question:    question,
 		PageContext: pageContext,
@@ -106,6 +107,10 @@ func (ac *AnnotateController) Annotate(c *gin.Context) {
 			mime, b64, _, err := synthesizeAudio(ctx, ac.ttsService, "", step.Text)
 			if err != nil {
 				global.Logger.Warn("annotate: tts failed for step", "index", step.Index, "error", err.Error())
+				if !ttsFailureReported {
+					emitError(c, "tts", err)
+					ttsFailureReported = true
+				}
 			}
 			event.Mime, event.B64 = mime, b64
 		}
@@ -116,7 +121,7 @@ func (ac *AnnotateController) Annotate(c *gin.Context) {
 	})
 	if err != nil {
 		global.Logger.Error("annotate failed", "elapsedMs", time.Since(start).Milliseconds(), "error", err.Error())
-		emitSSE(c, "error", models.ErrorEvent{Stage: "llm", Message: err.Error()})
+		emitError(c, "llm", err)
 		return
 	}
 

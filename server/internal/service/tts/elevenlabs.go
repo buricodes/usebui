@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"server-bui/pkg/setting"
+
+	"server-bui/pkg/apperr"
 )
 
 const elevenLabsBaseURL = "https://api.elevenlabs.io"
@@ -74,14 +76,14 @@ func (p *ElevenLabsProvider) Synthesize(ctx context.Context, text, voice string)
 
 	resp, err := p.client.Do(httpReq)
 	if err != nil {
-		return nil, "", fmt.Errorf("elevenlabs: %w", err)
+		return nil, "", apperr.Transport(apperr.ProviderElevenLabs, err)
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
 		body := new(bytes.Buffer)
 		body.ReadFrom(resp.Body)
-		return nil, "", fmt.Errorf("elevenlabs request failed with %d: %s", resp.StatusCode, body.String())
+		return nil, "", apperr.Upstream(apperr.ProviderElevenLabs, resp.StatusCode, body.String())
 	}
 
 	audio := new(bytes.Buffer)

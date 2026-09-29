@@ -7,7 +7,9 @@ claude:
   maxConcurrent: 2
 
 anthropic:
-  model: claude-haiku-4-5
+  model: claude-sonnet-5
+  fastModel: claude-haiku-4-5
+  effort: low
   maxTokens: 4096
   timeoutSeconds: 90
   maxConcurrent: 2
@@ -39,6 +41,7 @@ acknowledgment:
 
 jev:
   model: typesafe/jev-1.13
+  trace: true
   timeoutSeconds: 5
   maxConcurrent: 8
 

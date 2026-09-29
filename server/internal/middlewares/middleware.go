@@ -7,15 +7,18 @@ import (
 )
 
 type Container struct {
-	ClerkAuth     gin.HandlerFunc
-	RequestLogger gin.HandlerFunc
-	CORS          gin.HandlerFunc
+	ClerkAuth      gin.HandlerFunc
+	ClerkAuthFresh gin.HandlerFunc
+	RequestLogger  gin.HandlerFunc
+	CORS           gin.HandlerFunc
 }
 
 func NewMiddlewareContainer(services *service.Container) *Container {
+	keys := newJWKCache()
 	return &Container{
-		ClerkAuth:     ClerkAuth(services.UserService),
-		RequestLogger: RequestLogger(),
-		CORS:          CORS(),
+		ClerkAuth:      ClerkAuth(services.UserService, keys, false),
+		ClerkAuthFresh: ClerkAuth(services.UserService, keys, true),
+		RequestLogger:  RequestLogger(),
+		CORS:           CORS(),
 	}
 }

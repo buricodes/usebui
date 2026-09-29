@@ -1,7 +1,6 @@
 package controller
 
 import (
-	"errors"
 	"io"
 	"net/http"
 
@@ -45,14 +44,7 @@ func (tc *TranscriptionController) Transcribe(c *gin.Context) {
 
 	text, languageCode, err := tc.service.Transcribe(c.Request.Context(), provider, audio, contentType)
 	if err != nil {
-		status := http.StatusInternalServerError
-		switch {
-		case errors.Is(err, stt.ErrUnknownProvider):
-			status = http.StatusBadRequest
-		case errors.Is(err, stt.ErrProviderDisabled):
-			status = http.StatusServiceUnavailable
-		}
-		response.Fail(c, status, err.Error())
+		failWith(c, "transcribe", err)
 		return
 	}
 

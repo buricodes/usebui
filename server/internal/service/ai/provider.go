@@ -3,8 +3,10 @@ package ai
 import (
 	"context"
 	"encoding/json"
-	"errors"
+	"fmt"
 	"time"
+
+	"server-bui/pkg/apperr"
 )
 
 const semaphoreWaitTimeout = 5 * time.Second
@@ -13,7 +15,8 @@ type Provider interface {
 	Complete(ctx context.Context, systemInstruction, message string, cacheablePrefixLen int, format json.RawMessage, onDelta func(string)) (string, error)
 	Available(ctx context.Context) bool
 }
-var ErrProviderBusy = errors.New("provider: at capacity, try again shortly")
+
+var ErrProviderBusy = fmt.Errorf("provider: at capacity, try again shortly: %w", apperr.ErrBusy)
 
 func acquireSemaphore(ctx context.Context, sem chan struct{}) (release func(), err error) {
 	waitCtx, cancelWait := context.WithTimeout(ctx, semaphoreWaitTimeout)

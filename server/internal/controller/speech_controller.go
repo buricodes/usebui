@@ -1,7 +1,6 @@
 package controller
 
 import (
-	"errors"
 	"net/http"
 	"sync"
 
@@ -35,11 +34,7 @@ func (sc *SpeechController) Synthesize(c *gin.Context) {
 
 	audio, contentType, err := sc.service.Synthesize(c.Request.Context(), req.Provider, req.Text, req.Voice)
 	if err != nil {
-		status := http.StatusInternalServerError
-		if errors.Is(err, tts.ErrUnknownProvider) {
-			status = http.StatusBadRequest
-		}
-		response.Fail(c, status, err.Error())
+		failWith(c, "speech", err)
 		return
 	}
 

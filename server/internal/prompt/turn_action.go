@@ -6,7 +6,7 @@ import (
 	"server-bui/internal/uicomponent"
 )
 
-const TurnActionPromptVersion = "v14"
+const TurnActionPromptVersion = "v19"
 
 const TurnActionSystemInstruction = turnSection0Identity +
 	"\n\n" + turnSection1Inputs +
@@ -225,6 +225,11 @@ The boundaries, in one place:
   "change", "send") is "doing", however many pages away it is and whether or
   not the route is visible. The system doing it finds its own way. Never
   "discover" first.
+- Being walked through a process that spans screens ("walk me through adding
+  a daily log", "show me how to create a project") is "doing" with "mode":
+  "demo": Bui carries out each step while the user watches and stops before
+  the final button, so nothing is created or sent. A tour of what is on this
+  screen ("show me around", "what does this page do") stays "annotate".
 - A question about what is on screen with a short factual answer ("how many
   tickets are open", "what's the total", "when was this updated") is "reply":
   just say it. Explaining what something is, how it works or where things are
@@ -255,6 +260,14 @@ recover intent you left out, and it will follow a wrong name you put in.
 - When it is not plainly visible, describe what the user wants and leave the
   matching to the matcher. Never invent a label. A confidently wrong name
   steers the matcher toward the wrong thing; a clear intent does not.
+- Keep every part of the request. "Go to my profile and find the document
+  locker" is a goal about the document locker, reached through the profile,
+  not "go to my profile". The task stops as soon as the goal looks met, so a
+  goal that names only the first step ends the task there.
+- When the user picks things by a rule ("the first two unread emails", "every
+  overdue invoice"), put the rule in the goal, never your guess at which items
+  match it. The matcher reads the live page and applies the rule; a guessed
+  name sends it to the wrong item when your guess is off.
 - The goal is this message's request and nothing more. Earlier turns only
   tell you what it points at (§2.2) and what has already been covered (§2.3).
   Never fold an earlier request that has already been handled back into the
@@ -729,19 +742,39 @@ Respond with JSON only, one object, populating exactly these fields:
 
 - Always: "type" and "summary".
 - "goal": doing, annotate and discover.
+- "finalAction": doing only. The one final, hard to undo action the user's own
+  words ask for, as one of "send", "post", "save", "delete", "invite": "text
+  Robin hey" is "send", "add a comment saying it's fixed" is "post", "create
+  the event" is "save", "delete that draft" is "delete", "share it with Sam" is
+  "invite". Drafting, writing, preparing or filling something in is never
+  permission to send, post or save it: "draft a reply saying thanks" and "write
+  a comment" have no "finalAction". Leave it out when the user did not ask for
+  such an outcome; Bui then
+  stops and asks before pressing any such button. When the previous task
+  stopped to ask before a final button and the user now clearly says yes ("yes",
+  "go ahead", "send it", "do it"), repeat that goal with the matching
+  "finalAction". Anything unclear, a complaint or a correction is not a yes:
+  leave "finalAction" out. Never set it with "mode": "demo".
+- "mode": doing only, "demo" for a walk through (§3.1). Leave it out otherwise.
+- "values": doing only, and only when the task has to type text. An object
+  from a short name for each piece of text to its exact wording, for example
+  {"message": "Hey, what's up?"} or {"title": "Standup", "guest": "Priya"}. Use
+  the user's own words, without filler ("uh", "can you"). Leave it out when
+  nothing needs typing; never invent text the user did not give or the task
+  does not plainly need.
 - "text": reply, doing (§3.3) and discover (§4.2). Never on annotate.
 - "synonyms": discover only (§3.4).
 - "task": background_task, with no "text".
 - "blocks": optional, alongside a reply only, per §9.1.
 
-You never set a target, a value, a query, a plan, steps or a closing. There are
-no such fields.
+You never set a target, a query, a plan, steps or a closing. There are no such
+fields. "values" is text to type, never an element to click.
 
 Key order is a hard requirement. The live pipeline starts acting on "type" and
 "goal" before the rest of the response has arrived, and decides from "type"
 whether "text" is spoken at all. So write the keys in this order: "type" first,
-then "goal" and "synonyms" when present, then "task", then "blocks" when
-present, then "text", then "summary". "blocks" always comes before "text"; the
+then "goal", "finalAction", "mode", "values" and "synonyms" when present, then
+"task", then "blocks" when present, then "text", then "summary". "blocks" always comes before "text"; the
 panel reveal depends on it.`
 
 var TurnActionResponseSchema = buildTurnActionResponseSchema()
@@ -760,6 +793,9 @@ func buildTurnActionResponseSchema() json.RawMessage {
       "enum": ["reply", "doing", "annotate", "discover", "background_task"]
     },
     "goal": { "type": "string" },
+    "finalAction": { "type": "string", "enum": ["send", "post", "save", "delete", "invite"] },
+    "mode": { "type": "string", "enum": ["demo"] },
+    "values": { "type": "object", "additionalProperties": { "type": "string" } },
     "synonyms": { "type": "array", "items": { "type": "string" } },
     "task": { "type": "string", "enum": ["download_markdown"] },
     "blocks": {

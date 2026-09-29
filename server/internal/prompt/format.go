@@ -44,6 +44,9 @@ func describeContextNode(node models.ContextNode) string {
 	if node.Placeholder != "" {
 		parts = append(parts, fmt.Sprintf(`(placeholder: "%s")`, node.Placeholder))
 	}
+	if node.Value != "" {
+		parts = append(parts, fmt.Sprintf(`(current value: "%s")`, node.Value))
+	}
 	if node.Ref != "" {
 		parts = append(parts, node.Ref)
 	}
@@ -159,14 +162,6 @@ func observeOutcome(action models.BuiActionInput, verification models.ContextVer
 	if action.Type == "fill" {
 		return observation{succeeded: hasEventType(events, "FieldValueConfirmed"), confidence: "strong"}
 	}
-	if action.Type == "autofill" {
-		for _, e := range events {
-			if e.Type == "FieldsAutofilled" {
-				return observation{succeeded: e.Count > 0, confidence: "strong"}
-			}
-		}
-		return observation{succeeded: false, confidence: "strong"}
-	}
 	if hasEventType(events, "ModalOpened") {
 		return observation{succeeded: true, confidence: "strong"}
 	}
@@ -188,8 +183,6 @@ func formatObservationEvent(event models.ObservationEvent) string {
 		return "the field value was confirmed set"
 	case "FieldValueNotConfirmed":
 		return "the field value was NOT actually set"
-	case "FieldsAutofilled":
-		return fmt.Sprintf("%d field(s) were autofilled", event.Count)
 	default:
 		return ""
 	}
@@ -250,11 +243,25 @@ func describeOutcome(action models.BuiActionInput, verification models.ContextVe
 }
 
 func FormatLastInteraction(last models.LastInteraction) string {
-	actionJSON, _ := json.Marshal(last.Action)
-	lines := []string{
-		fmt.Sprintf(`Previous request: "%s"`, last.UserRequest),
-		fmt.Sprintf("Previous action taken: %s", string(actionJSON)),
-		describeOutcome(last.Action, last.Verification, last.Events),
+	lines := []string{fmt.Sprintf(`Previous request: "%s"`, last.UserRequest)}
+	if len(last.Steps) > 0 {
+		lines = append(lines, "Steps taken for it, in order:")
+		for _, step := range last.Steps {
+			lines = append(lines, "- "+step)
+		}
+	}
+	if last.Outcome != "" {
+		lines = append(lines, "How it ended: "+last.Outcome)
+	}
+	if last.Action.Type != "" {
+		actionJSON, _ := json.Marshal(last.Action)
+		lines = append(lines,
+			fmt.Sprintf("Previous action taken: %s", string(actionJSON)),
+			describeOutcome(last.Action, last.Verification, last.Events),
+		)
+	}
+	if last.Expected != "" {
+		lines = append(lines, "What that action was expected to do: "+strings.ReplaceAll(last.Expected, "_", " "))
 	}
 	if len(last.ContextChanges) > 0 {
 		lines = append(lines, "Exactly what changed on the page since that action, detected independently of the observation above:")
@@ -262,6 +269,12 @@ func FormatLastInteraction(last models.LastInteraction) string {
 			lines = append(lines, "- "+change)
 		}
 		lines = append(lines, "If this already shows the intended result and lists no further change, treat the goal as satisfied rather than repeating that action or a close variant of it.")
+	}
+	if len(last.Tripwires) > 0 {
+		lines = append(lines, "Independent checks on the page after that action:")
+		for _, check := range last.Tripwires {
+			lines = append(lines, "- "+check)
+		}
 	}
 	return strings.Join(lines, "\n")
 }

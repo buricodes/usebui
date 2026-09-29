@@ -2,12 +2,13 @@ package stt
 
 import (
 	"context"
-	"errors"
 	"fmt"
+
+	"server-bui/pkg/apperr"
 )
 
-var ErrUnknownProvider = errors.New("unknown provider")
-var ErrProviderDisabled = errors.New("provider disabled")
+var ErrUnknownProvider = fmt.Errorf("unknown provider: %w", apperr.ErrInvalidRequest)
+var ErrProviderDisabled = fmt.Errorf("provider disabled: %w", apperr.ErrUnavailable)
 
 type STTService struct {
 	providers       map[string]Provider

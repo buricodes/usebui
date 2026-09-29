@@ -2,11 +2,12 @@ package tts
 
 import (
 	"context"
-	"errors"
 	"fmt"
+
+	"server-bui/pkg/apperr"
 )
 
-var ErrUnknownProvider = errors.New("unknown provider")
+var ErrUnknownProvider = fmt.Errorf("unknown provider: %w", apperr.ErrInvalidRequest)
 
 type TTSService struct {
 	providers       map[string]Provider

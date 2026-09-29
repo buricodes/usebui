@@ -12,6 +12,8 @@ type ClaudeSettings struct {
 
 type AnthropicSettings struct {
 	Model          string `yaml:"model"`
+	FastModel      string `yaml:"fastModel"`
+	Effort         string `yaml:"effort"`
 	MaxTokens      int    `yaml:"maxTokens"`
 	TimeoutSeconds int    `yaml:"timeoutSeconds"`
 	MaxConcurrent  int    `yaml:"maxConcurrent"`
@@ -52,6 +54,7 @@ type AcknowledgmentSettings struct {
 
 type JevSettings struct {
 	Model          string `yaml:"model"`
+	Trace          bool   `yaml:"trace"`
 	TimeoutSeconds int    `yaml:"timeoutSeconds"`
 	MaxConcurrent  int    `yaml:"maxConcurrent"`
 }

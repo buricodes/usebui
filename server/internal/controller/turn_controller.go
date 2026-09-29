@@ -18,6 +18,7 @@ import (
 	"server-bui/internal/service/job"
 	"server-bui/internal/service/stt"
 	"server-bui/internal/service/tts"
+	"server-bui/pkg/apperr"
 	"server-bui/pkg/jsonutil"
 	"server-bui/pkg/response"
 )
@@ -40,17 +41,20 @@ func NewTurnController(aiService *ai.AIService, ackService *ai.AcknowledgmentSer
 }
 
 type turnCompletion struct {
-	Type     string                      `json:"type"`
-	Target   string                      `json:"target"`
-	Value    string                      `json:"value"`
-	Query    string                      `json:"query"`
-	Text     string                      `json:"text"`
-	Goal     string                      `json:"goal"`
-	Synonyms []string                    `json:"synonyms"`
-	Plan     []string                    `json:"plan"`
-	Task     string                      `json:"task"`
-	Blocks   []models.UIBlockInstruction `json:"blocks"`
-	Summary  string                      `json:"summary"`
+	Type        string                      `json:"type"`
+	Target      string                      `json:"target"`
+	Value       string                      `json:"value"`
+	Query       string                      `json:"query"`
+	Text        string                      `json:"text"`
+	Goal        string                      `json:"goal"`
+	Synonyms    []string                    `json:"synonyms"`
+	Values      map[string]string           `json:"values"`
+	FinalAction string                      `json:"finalAction"`
+	Mode        string                      `json:"mode"`
+	Plan        []string                    `json:"plan"`
+	Task        string                      `json:"task"`
+	Blocks      []models.UIBlockInstruction `json:"blocks"`
+	Summary     string                      `json:"summary"`
 }
 
 func (tc *TurnController) Turn(c *gin.Context) {
@@ -79,10 +83,10 @@ func (tc *TurnController) Turn(c *gin.Context) {
 		var err error
 		transcript, _, err = tc.sttService.Transcribe(ctx, req.sttProvider, req.audio, req.audioContentType)
 		if err != nil {
-			tc.emit(c, "error", models.ErrorEvent{Stage: "stt", Message: err.Error()})
+			emitError(c, "stt", err)
 			return
 		}
-		global.Logger.Info("stt done", "elapsedMs", time.Since(start).Milliseconds(), "audioBytes", len(req.audio))
+		global.Logger.Info("stt done", "elapsedMs", time.Since(start).Milliseconds(), "audioBytes", len(req.audio), "transcript", transcript)
 		tc.emit(c, "transcript.final", models.TranscriptEvent{Text: transcript})
 	}
 
@@ -296,19 +300,12 @@ collectingSentences:
 	)
 
 	if completionErr != nil {
-		busy := errors.Is(completionErr, ai.ErrProviderBusy)
-		if busy {
-			global.Logger.Warn("provider at capacity", "elapsedMs", time.Since(start).Milliseconds(), "aiProvider", req.aiProvider)
-		} else {
-			global.Logger.Error("turn failed at llm stage", "elapsedMs", time.Since(start).Milliseconds(), "error", completionErr.Error())
+		e := emitError(c, "llm", completionErr)
+		if e.Reason == apperr.ReasonCancelled {
+			return
 		}
-		tc.emit(c, "error", models.ErrorEvent{Stage: "llm", Message: completionErr.Error()})
 		if !realSentenceSpoken {
-			line := modelFailureLine
-			if busy {
-				line = providerBusyLine
-			}
-			tc.speakSentence(c, ctx, req.ttsProvider, sentenceIndex, line, start)
+			tc.speakSentence(c, ctx, req.ttsProvider, sentenceIndex, failureLine(e, modelFailureLine), start)
 			sentenceIndex++
 		}
 		tc.emit(c, "done", models.DoneEvent{TotalSentences: sentenceIndex, PendingJob: pendingJobStatus})
@@ -336,7 +333,7 @@ collectingSentences:
 	}
 	if parseFailed {
 		global.Logger.Warn("model returned malformed JSON", "elapsedMs", time.Since(start).Milliseconds(), "contentPreview", previewString(content, 500))
-		tc.emit(c, "error", models.ErrorEvent{Stage: "llm", Message: "model returned malformed JSON"})
+		emitError(c, "llm", errors.New("model returned malformed JSON"))
 		if !realSentenceSpoken {
 			tc.speakSentence(c, ctx, req.ttsProvider, sentenceIndex, modelFailureLine, start)
 			sentenceIndex++
@@ -346,7 +343,7 @@ collectingSentences:
 	}
 
 	if problems := validateTurnCompletion(parsed, firstTopLevelKey(content)); len(problems) > 0 {
-		global.Logger.Warn("turn response failed validation", "promptVersion", prompt.TurnActionPromptVersion, "type", parsed.Type, "problems", strings.Join(problems, "; "))
+		global.Logger.Warn("turn response failed validation", "promptVersion", prompt.TurnActionPromptVersion, "type", parsed.Type, "problems", strings.Join(problems, "; "), "contentPreview", previewString(content, 300))
 	}
 
 	if parsed.Type == "background_task" {
@@ -358,20 +355,23 @@ collectingSentences:
 		if realSentenceSpoken && parsed.Type == "annotate" {
 			global.Logger.Warn("annotate turn spoke its own text; the type key probably came after text", "sentencesSpoken", sentenceIndex)
 		}
-		global.Logger.Info("turn done (action)", "elapsedMs", time.Since(start).Milliseconds(), "type", parsed.Type, "goal", parsed.Goal, "ackSpoken", ackSpoken, "turnSentencesDropped", droppedSentences)
+		global.Logger.Info("turn done (action)", "elapsedMs", time.Since(start).Milliseconds(), "type", parsed.Type, "goal", parsed.Goal, "finalAction", parsed.FinalAction, "mode", parsed.Mode, "values", len(parsed.Values), "ackSpoken", ackSpoken, "turnSentencesDropped", droppedSentences)
 		if earlyActionEmitted && parsed.Type == "annotate" {
 			tc.emit(c, "done", models.DoneEvent{TotalSentences: sentenceIndex, Summary: parsed.Summary, PendingJob: pendingJobStatus})
 			return
 		}
 		tc.emit(c, "action", models.ActionEvent{
-			Type:     parsed.Type,
-			Target:   parsed.Target,
-			Value:    parsed.Value,
-			Query:    parsed.Query,
-			Text:     parsed.Text,
-			Goal:     parsed.Goal,
-			Synonyms: parsed.Synonyms,
-			Plan:     parsed.Plan,
+			Type:        parsed.Type,
+			Target:      parsed.Target,
+			Value:       parsed.Value,
+			Query:       parsed.Query,
+			Text:        parsed.Text,
+			Goal:        parsed.Goal,
+			Synonyms:    parsed.Synonyms,
+			Values:      parsed.Values,
+			FinalAction: parsed.FinalAction,
+			Mode:        parsed.Mode,
+			Plan:        parsed.Plan,
 		})
 		tc.emit(c, "done", models.DoneEvent{TotalSentences: sentenceIndex, Summary: parsed.Summary, PendingJob: pendingJobStatus})
 		return
@@ -416,12 +416,11 @@ func (tc *TurnController) speakSentence(c *gin.Context, ctx context.Context, tts
 			"elapsedMs", time.Since(turnStart).Milliseconds(),
 		)
 	}
+	tc.emit(c, "reply.sentence", models.ReplySentenceEvent{Index: index, Text: text})
 	if err != nil {
-		tc.emit(c, "error", models.ErrorEvent{Stage: "tts", Message: err.Error()})
+		emitError(c, "tts", err)
 		return ttsMs
 	}
-
-	tc.emit(c, "reply.sentence", models.ReplySentenceEvent{Index: index, Text: text})
 	tc.emit(c, "audio.chunk", models.AudioChunkEvent{
 		SentenceIndex: index,
 		Seq:           0,
@@ -438,7 +437,7 @@ func (tc *TurnController) speakAcknowledgment(c *gin.Context, ctx context.Contex
 		"elapsedMs", time.Since(turnStart).Milliseconds(),
 	)
 	if err != nil {
-		tc.emit(c, "error", models.ErrorEvent{Stage: "tts", Message: err.Error()})
+		emitError(c, "tts", err)
 		return ttsMs
 	}
 
