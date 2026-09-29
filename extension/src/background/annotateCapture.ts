@@ -1,7 +1,11 @@
-import { getAuthHeaders } from '@/background/clerkAuth'
 import { ANNOTATE_IMAGE_MAX_EDGE, ANNOTATE_IMAGE_QUALITY } from '@/const/ai'
+import {
+  describeException,
+  isNonFatalStageError,
+  makeBackendError,
+  parseBackendError,
+} from '@/lib/backendError'
 import { pushDebugLogs } from '@/lib/debugLog'
-import { BUI_BACKEND_URL } from '@/lib/env'
 import {
   BUI_ANNOTATE_ABORT_MESSAGE,
   BUI_ANNOTATE_EVENT_MESSAGE,
@@ -13,6 +17,8 @@ import type {
   AnnotateMessageRequest,
 } from '@/services/annotate'
 import { iterateSseEvents } from '@/services/turn/sseStream'
+
+import { backendResponse } from './backendFetch'
 import type { CaptureMetadata, LuminanceGrid } from '@/types/annotation'
 
 type CapturedImage = { blob: Blob; width: number; height: number; luminance: LuminanceGrid }
@@ -43,7 +49,7 @@ function luminanceGrid(bitmap: ImageBitmap): LuminanceGrid {
 const activeStreams = new Map<string, AbortController>()
 const lastCaptureByTab = new Map<number, CapturedImage>()
 
-async function captureViewport(windowId: number): Promise<CapturedImage> {
+export async function captureViewport(windowId: number): Promise<CapturedImage> {
   const dataUrl = await chrome.tabs.captureVisibleTab(windowId, {
     format: 'jpeg',
     quality: Math.round(ANNOTATE_IMAGE_QUALITY * 100),
@@ -95,15 +101,14 @@ async function streamAnnotate(
   form.append('imageHeight', String(image.height))
   form.append('image', image.blob, 'viewport.jpg')
 
-  const response = await fetch(`${BUI_BACKEND_URL}/api/v1/annotate`, {
-    method: 'POST',
-    headers: await getAuthHeaders(),
-    body: form,
-    signal,
-  })
-  if (!response.ok || !response.body) {
-    pushDebugLogs([`[annotate] request failed: HTTP ${response.status}`])
-    relay('error', { message: `HTTP ${response.status}` })
+  const result = await backendResponse('annotate', '/api/v1/annotate', { form, signal })
+  if (!result.ok) {
+    if (result.error.reason !== 'cancelled') relay('error', result.error)
+    return
+  }
+  const response = result.data
+  if (!response.body) {
+    relay('error', makeBackendError('internal', { detail: 'empty annotate stream' }))
     return
   }
 
@@ -113,10 +118,14 @@ async function streamAnnotate(
     if (event === 'step' && firstStepMs === null) {
       firstStepMs = Math.round(performance.now() - started)
     }
-    if (event === 'step' || event === 'done' || event === 'error') relay(event, data)
-    if (event === 'done' || event === 'error') finished = true
+    if (event === 'step' || event === 'done') relay(event, data)
+    if (event === 'error') relay(event, parseBackendError(data))
+    if (event === 'done' || (event === 'error' && !isNonFatalStageError(data))) finished = true
+    if (event === '__malformed__') pushDebugLogs([`[annotate] malformed event: ${String(data)}`])
   }
-  if (!finished) relay('error', { message: 'stream ended early' })
+  if (!finished && !signal.aborted) {
+    relay('error', makeBackendError('network', { detail: 'annotate stream ended early' }))
+  }
 
   pushDebugLogs([
     `[annotate] ${image.width}x${image.height} ${Math.round(image.blob.size / 1024)}KB, ${stored ? 'reused capture' : `capture ${captureMs}ms`}, first step ${firstStepMs ?? '-'}ms, total ${Math.round(performance.now() - started)}ms`,
@@ -160,10 +169,8 @@ export function registerAnnotateHandler() {
       streamAnnotate(message, tabId, windowId, relay, controller.signal)
         .catch((error) => {
           if (controller.signal.aborted) return
-          pushDebugLogs([
-            `[annotate] failed: ${error instanceof Error ? error.message : String(error)}`,
-          ])
-          relay('error', { message: error instanceof Error ? error.message : String(error) })
+          pushDebugLogs([`[annotate] failed: ${describeException(error)}`])
+          relay('error', makeBackendError('internal', { detail: describeException(error) }))
         })
         .finally(() => activeStreams.delete(message.annotateId))
       sendResponse(true)

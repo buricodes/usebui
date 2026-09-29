@@ -36,14 +36,6 @@ export function observeOutcome(
     }
   }
 
-  if (action.type === 'autofill') {
-    const autofilled = events.find((event) => event.type === 'FieldsAutofilled')
-    return {
-      succeeded: autofilled?.type === 'FieldsAutofilled' && autofilled.count > 0,
-      confidence: 'strong',
-    }
-  }
-
   if (events.some((event) => event.type === 'ModalOpened')) {
     return { succeeded: true, confidence: 'strong' }
   }

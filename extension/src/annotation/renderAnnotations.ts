@@ -1,5 +1,10 @@
-import { Annotator, rectOf } from '@/content/Annotator'
-import type { AnnotatorAnchor, AnnotatorCorner, PenPoint, TrackedItem } from '@/content/Annotator'
+import { Annotator, rectOf } from '@/annotation/Annotator'
+import type {
+  AnnotatorAnchor,
+  AnnotatorCorner,
+  PenPoint,
+  TrackedItem,
+} from '@/annotation/Annotator'
 import { pushDebugLogs } from '@/lib/debugLog'
 import type { Annotation, AnnotationEmphasis, CaptureMetadata } from '@/types/annotation'
 
@@ -74,7 +79,7 @@ const keptSketchItems = new Set<TrackedItem>()
 let stopKeptWatch: (() => void) | null = null
 let hiddenForCapture = 0
 
-export function clearAnnotations() {
+function clearAnnotations() {
   penBusyUntil = 0
   keptItems.clear()
   keptSketchItems.clear()

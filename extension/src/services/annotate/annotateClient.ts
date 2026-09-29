@@ -1,3 +1,5 @@
+import { describeException, isNonFatalStageError, makeBackendError } from '@/lib/backendError'
+
 import {
   BUI_ANNOTATE_ABORT_MESSAGE,
   BUI_ANNOTATE_EVENT_MESSAGE,
@@ -16,7 +18,8 @@ export function streamAnnotation(
   function listener(message: AnnotateEventMessage) {
     if (message?.type !== BUI_ANNOTATE_EVENT_MESSAGE || message.annotateId !== annotateId) return
     onEvent(message.event, message.data)
-    if (message.event === 'done' || message.event === 'error') stop()
+    if (message.event === 'done') stop()
+    if (message.event === 'error' && !isNonFatalStageError(message.data)) stop()
   }
 
   function stop() {
@@ -48,8 +51,8 @@ export function streamAnnotation(
       devicePixelRatio: window.devicePixelRatio,
     },
   }
-  chrome.runtime.sendMessage(request).catch(() => {
+  chrome.runtime.sendMessage(request).catch((error) => {
     stop()
-    onEvent('error', { message: 'background unreachable' })
+    onEvent('error', makeBackendError('extension', { detail: describeException(error) }))
   })
 }

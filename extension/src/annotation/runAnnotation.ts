@@ -1,7 +1,10 @@
+import { isNonFatalStageError, isVoiceOutage, parseBackendError } from '@/lib/backendError'
+import type { BackendError } from '@/lib/backendError'
+import { showErrorNotice } from '@/lib/errorNotice'
 import { streamAnnotation } from '@/services/annotate'
 import type { SpeechItem } from '@/services/tts'
 import type { AnnotateStep, CaptureMetadata } from '@/types/annotation'
-import { base64ToArrayBuffer } from '@/utils/audioEncoding'
+import { base64ToArrayBuffer } from '@/lib/audioEncoding'
 
 import { getBrowserContext } from '@/browser/context'
 
@@ -17,7 +20,6 @@ const ANNOTATE_FAILED_LINE =
 type RunAnnotationOptions = {
   question: string
   enqueueSpeech: (item: SpeechItem) => void
-  onNarrate: (text: string) => void
   onDone?: (narration: string[]) => void
   onTrace?: PenTrace
   signal: AbortSignal
@@ -26,7 +28,6 @@ type RunAnnotationOptions = {
 export function runAnnotation({
   question,
   enqueueSpeech,
-  onNarrate,
   onDone,
   onTrace,
   signal,
@@ -54,20 +55,18 @@ export function runAnnotation({
     if (totalSteps !== null && stepsFinished >= totalSteps) set?.finish()
   }
 
-  function fail() {
+  function fail(error: BackendError) {
     set?.dismiss()
-    onNarrate(ANNOTATE_FAILED_LINE)
-    enqueueSpeech({ id: crypto.randomUUID(), text: ANNOTATE_FAILED_LINE })
+    const line = error.reason === 'internal' ? ANNOTATE_FAILED_LINE : error.message
+    showErrorNotice(error)
+    if (!isVoiceOutage(error)) enqueueSpeech({ id: crypto.randomUUID(), text: line })
   }
 
   function playStep(step: AnnotateStep) {
     if (!set || signal.aborted) return
     if (step.keep) set.keep()
     set.add(step.annotations)
-    if (step.text) {
-      narration.push(step.text)
-      onNarrate(step.text)
-    }
+    if (step.text) narration.push(step.text)
     const draw = () => set?.drawCue(step.index)
     enqueueSpeech({
       id: crypto.randomUUID(),
@@ -118,10 +117,14 @@ export function runAnnotation({
             totalSteps = stepsReceived
             if (stepsFinished >= totalSteps) set?.finish()
             report()
+          } else if (event === 'error' && isNonFatalStageError(data)) {
+            showErrorNotice(parseBackendError(data), narration.join(' '))
           } else if (event === 'error') {
             restoreKept()
-            if (stepsReceived === 0) fail()
+            const error = parseBackendError(data)
+            if (stepsReceived === 0) fail(error)
             else {
+              showErrorNotice(error)
               totalSteps = stepsReceived
               if (stepsFinished >= totalSteps) set?.finish()
             }

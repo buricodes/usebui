@@ -1,21 +1,27 @@
 import { lazy, Suspense, useState } from 'react'
 import { AnimatePresence } from 'motion/react'
 
+import {
+  ClickRipple,
+  Cursor,
+  CursorTrail,
+  useCursorTarget,
+  useCursorTrail,
+  useMousePosition,
+} from '@/cursor'
+import type { CursorMode } from '@/cursor'
 import { useBuiConversation } from '@/hooks/useBuiConversation'
-import { useCursorTarget } from '@/hooks/useCursorTarget'
-import { useCursorTrail } from '@/hooks/useCursorTrail'
 import { useGestureCapture } from '@/hooks/useGestureCapture'
 import type { GestureCandidatePayload } from '@/hooks/useGestureCapture'
-import { useGestureShortcut } from '@/hooks/useGestureShortcut'
+import { useGestureShortcut, useHoldSpace } from '@/hooks/shortcuts'
 import { useElementActions } from '@/browser/actions/useElementActions'
-import { useMousePosition } from '@/hooks/useMousePosition'
+import { useErrorNotice } from '@/lib/errorNotice'
+import { useJevLive } from '@/execution/jevLive'
 import type { VoiceState } from '@/services/voice'
 
-import { ClickRipple } from './ClickRipple'
-import { Cursor } from './Cursor'
-import type { CursorMode } from './Cursor'
-import { CursorTrail } from './CursorTrail'
-import { DiscoveryPanel } from './DiscoveryPanel'
+import { DiscoveryPanel } from './panels/DiscoveryPanel'
+import { JevPanel } from './panels/JevPanel'
+import { ErrorNote } from './panels/ErrorNote'
 
 const TamboRevealPanel = lazy(() =>
   import('@/ai/tambo/TamboRevealPanel').then((module) => ({ default: module.TamboRevealPanel })),
@@ -29,12 +35,11 @@ export function App() {
   const [hasAudioError, setHasAudioError] = useState(false)
   const [gestureCandidates, setGestureCandidates] = useState<GestureCandidatePayload[]>([])
   const { x, y, isVisible: isMouseVisible } = useMousePosition()
-  const { targetX, targetY, isGliding, isDrawing, moveTo, trace } = useCursorTarget(
-    x,
-    y,
-    isThinking,
-  )
+  const { targetX, targetY, isGliding, isDrawing, moveTo, trace } = useCursorTarget(x, y)
   const cursorColor = 'var(--bui-primary)'
+  const errorNotice = useErrorNotice()
+  const jevState = useJevLive()
+  const isSpaceHeld = useHoldSpace()
   const {
     ripple,
     cursorPressed,
@@ -43,7 +48,6 @@ export function App() {
     scrollToElement,
     clickElement,
     fillElement,
-    autofillFields,
     readRelatedStatus,
   } = useElementActions(moveTo)
   const isGestureHeld = useGestureShortcut()
@@ -57,7 +61,6 @@ export function App() {
       onScrollToElement: scrollToElement,
       onClickElement: clickElement,
       onFillElement: fillElement,
-      onAutofillFields: autofillFields,
       onReadRelatedStatus: readRelatedStatus,
       onTraceCursor: trace,
       onThinkingChange: setIsThinking,
@@ -88,7 +91,7 @@ export function App() {
         color={cursorColor}
         x={targetX}
         y={targetY}
-        visible={isMouseVisible || isGliding || cursorMode !== 'pointer'}
+        visible={isMouseVisible || isGliding || isThinking || cursorMode !== 'pointer'}
         pressed={cursorPressed}
         anticipating={isAnticipating}
         mode={cursorMode}
@@ -101,6 +104,12 @@ export function App() {
           <DiscoveryPanel key={discovery.jobId} update={discovery} x={targetX} y={targetY} />
         )}
       </AnimatePresence>
+      <AnimatePresence>
+        {isSpaceHeld && <JevPanel key="jev-panel" state={jevState} x={targetX} y={targetY} />}
+      </AnimatePresence>
+      {errorNotice && (
+        <ErrorNote key={errorNotice.id} notice={errorNotice} x={targetX} y={targetY} />
+      )}
       {isWorkspaceOpen && (
         <Suspense fallback={null}>
           <TamboRevealPanel blocks={workspaceBlocks} onDismiss={dismissWorkspace} />

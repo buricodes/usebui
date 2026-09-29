@@ -1,3 +1,4 @@
+import type { BackendError } from '@/lib/backendError'
 import type { AgentJob } from '@/session/agentJob'
 
 export const BUI_ADD_AGENT_JOB_MESSAGE = 'bui/add-agent-job'
@@ -24,4 +25,4 @@ export type FetchJobResultResponse =
   | { kind: 'not-ready'; stage?: string }
   | { kind: 'failed'; error: string; deliveredAt: string | null }
   | { kind: 'unauthorized' }
-  | { kind: 'error' }
+  | { kind: 'error'; error: BackendError }

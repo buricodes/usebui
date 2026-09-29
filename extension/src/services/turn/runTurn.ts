@@ -1,67 +1,56 @@
+import { backendResponse } from '@/background/backendFetch'
+import { errorFromException, makeBackendError, parseBackendError } from '@/lib/backendError'
+import type { BackendError } from '@/lib/backendError'
 import { pushDebugLogs } from '@/lib/debugLog'
-import { getAuthHeaders } from '@/background/clerkAuth'
 
 import { iterateSseEvents } from './sseStream'
 
 export type TurnOutcome =
-  | { kind: 'done'; totalSentences: number }
-  | { kind: 'stage-error'; stage: 'stt' | 'llm'; message: string }
-  | { kind: 'network-error' }
-  | { kind: 'unauthorized' }
-  | { kind: 'malformed-request' }
-  | { kind: 'server-error' }
+  { kind: 'done'; totalSentences: number } | { kind: 'failed'; error: BackendError }
+
+const DROPPED_MESSAGE = 'The connection dropped before I could finish. Mind trying again?'
 
 export async function runTurn(
   formData: FormData,
-  backendUrl: string,
   onEvent: (event: string, data: unknown) => void,
   signal: AbortSignal,
 ): Promise<TurnOutcome> {
-  const headers = await getAuthHeaders()
-
-  let response: Response
-  try {
-    response = await fetch(`${backendUrl}/api/v1/turn`, {
-      method: 'POST',
-      body: formData,
-      headers,
-      signal,
-    })
-  } catch (error) {
-    pushDebugLogs([
-      `[turn] fetch failed: ${error instanceof Error ? error.message : String(error)}`,
-    ])
-    return { kind: 'network-error' }
-  }
-  if (!response.ok || !response.body) {
-    pushDebugLogs([`[turn] bad response: HTTP ${response.status}`])
-    if (response.status === 401) return { kind: 'unauthorized' }
-    if (response.status === 400) return { kind: 'malformed-request' }
-    return { kind: 'server-error' }
+  const result = await backendResponse('turn', '/api/v1/turn', { form: formData, signal })
+  if (!result.ok) return { kind: 'failed', error: result.error }
+  if (!result.data.body) {
+    return { kind: 'failed', error: makeBackendError('internal', { detail: 'empty turn stream' }) }
   }
 
-  let outcome: TurnOutcome = { kind: 'network-error' }
+  let fatal: BackendError | null = null
 
   try {
-    for await (const { event, data } of iterateSseEvents(response.body)) {
+    for await (const { event, data } of iterateSseEvents(result.data.body)) {
       onEvent(event, data)
 
       if (event === 'done') {
         const { totalSentences } = data as { totalSentences: number }
-        outcome = { kind: 'done', totalSentences }
-      } else if (event === 'error') {
-        const errorData = data as { stage: 'stt' | 'llm' | 'tts'; message: string }
-        if (errorData.stage === 'stt' || errorData.stage === 'llm') {
-          outcome = { kind: 'stage-error', stage: errorData.stage, message: errorData.message }
-        }
+        return { kind: 'done', totalSentences }
+      }
+      if (event === 'error') {
+        const error = parseBackendError(data)
+        if (error.stage === 'stt') fatal = error
       }
     }
   } catch (error) {
-    pushDebugLogs([
-      `[turn] stream read failed: ${error instanceof Error ? error.message : String(error)}`,
-    ])
-    return { kind: 'network-error' }
+    const failure = errorFromException(error, signal)
+    if (failure.reason !== 'cancelled')
+      pushDebugLogs([`[turn] stream read failed: ${failure.detail}`])
+    return { kind: 'failed', error: { ...failure, message: DROPPED_MESSAGE } }
   }
 
-  return outcome
+  if (signal.aborted) return { kind: 'failed', error: makeBackendError('cancelled') }
+  return {
+    kind: 'failed',
+    error:
+      fatal ??
+      makeBackendError('network', {
+        message: DROPPED_MESSAGE,
+        detail: 'stream ended without done',
+      }),
+  }
 }

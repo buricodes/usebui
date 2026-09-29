@@ -9,11 +9,5 @@ export type BuiAction =
   | { type: 'scroll'; target: string }
   | { type: 'click'; target: string }
   | { type: 'fill'; target: string; value: string }
-  | { type: 'autofill' }
   | { type: 'search'; query: string }
   | CommonBuiAction
-
-export type ResolvedAction = {
-  action: BuiAction
-  plan?: string[]
-}

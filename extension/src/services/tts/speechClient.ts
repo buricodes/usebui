@@ -1,22 +1,22 @@
+import { backendResponse } from '@/background/backendFetch'
+import { makeBackendError } from '@/lib/backendError'
+import type { BackendResult } from '@/lib/backendError'
 import { BUI_BACKEND_URL } from '@/lib/env'
 
 export type SynthesizedSpeech = { buffer: ArrayBuffer; contentType: string }
 
-export async function synthesizeSpeech(text: string): Promise<SynthesizedSpeech | null> {
-  if (!BUI_BACKEND_URL) return null
-
-  try {
-    const response = await fetch(`${BUI_BACKEND_URL}/api/v1/speech`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text }),
-    })
-    if (!response.ok) return null
-
-    const buffer = await response.arrayBuffer()
-    const contentType = response.headers.get('content-type') ?? 'audio/mpeg'
-    return { buffer, contentType }
-  } catch {
-    return null
+export async function synthesizeSpeech(text: string): Promise<BackendResult<SynthesizedSpeech>> {
+  if (!BUI_BACKEND_URL) {
+    return {
+      ok: false,
+      error: makeBackendError('internal', { detail: 'no backend url configured' }),
+    }
   }
+
+  const result = await backendResponse('speech', '/api/v1/speech', { json: { text } })
+  if (!result.ok) return result
+
+  const buffer = await result.data.arrayBuffer()
+  const contentType = result.data.headers.get('content-type') ?? 'audio/mpeg'
+  return { ok: true, data: { buffer, contentType } }
 }

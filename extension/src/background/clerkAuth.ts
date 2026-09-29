@@ -66,7 +66,7 @@ export async function hasClerkSession(): Promise<boolean> {
   }
 }
 
-export async function getClerkSessionToken(): Promise<string | null> {
+async function getClerkSessionToken(): Promise<string | null> {
   if (!CLERK_PUBLISHABLE_KEY) return null
 
   try {

@@ -1,5 +1,3 @@
-import { readElementValue } from './elementFiller'
-
 export type ElementMatch = {
   element: HTMLElement
   rect: DOMRect
@@ -136,7 +134,8 @@ export function getElementState(element: HTMLElement): {
     state.checked = true
   }
 
-  const nativeDisabled = 'disabled' in element && (element as unknown as { disabled: boolean }).disabled
+  const nativeDisabled =
+    'disabled' in element && (element as unknown as { disabled: boolean }).disabled
   if (nativeDisabled || element.getAttribute('aria-disabled') === 'true') state.disabled = true
 
   return state
@@ -157,7 +156,7 @@ function scoreMatch(candidateText: string, query: string, tagName: string): numb
   return textScore + (TAG_SCORE_BONUS[tagName] ?? 0)
 }
 
-export function findByText(query: string): ElementMatch | null {
+function findByText(query: string): ElementMatch | null {
   const normalizedQuery = normalizeQuery(query)
   if (!normalizedQuery) return null
 
@@ -213,10 +212,33 @@ export function getFieldLabel(element: HTMLElement): string {
     return collapseWhitespace(wrappingLabel.parentElement.innerText)
   }
 
-  return element.getAttribute('placeholder') || element.getAttribute('name') || ''
+  return (
+    element.getAttribute('placeholder') ||
+    (element.matches(FILLABLE_SELECTOR) ? precedingLabelText(element) : '') ||
+    element.getAttribute('name') ||
+    ''
+  )
 }
 
-export function findFillableField(query: string): ElementMatch | null {
+const MAX_NEARBY_LABEL_CHARS = 60
+const MAX_NEARBY_LABEL_DEPTH = 4
+
+function precedingLabelText(element: HTMLElement): string {
+  let node: HTMLElement = element
+  for (let depth = 0; depth < MAX_NEARBY_LABEL_DEPTH; depth++) {
+    const sibling = node.previousElementSibling
+    if (sibling instanceof HTMLElement && !sibling.querySelector(FILLABLE_SELECTOR)) {
+      const text = collapseWhitespace(sibling.innerText ?? '')
+      if (text && text.length <= MAX_NEARBY_LABEL_CHARS) return text
+    }
+    const parent = node.parentElement
+    if (!parent || parent.querySelectorAll(FILLABLE_SELECTOR).length > 1) break
+    node = parent
+  }
+  return ''
+}
+
+function findFillableField(query: string): ElementMatch | null {
   const normalizedQuery = normalizeQuery(query)
   if (!normalizedQuery) return null
 
@@ -240,13 +262,11 @@ export function resolveFillableField(query: string): HTMLElement | null {
   return findFillableField(query)?.element ?? null
 }
 
-function isEmptyField(element: HTMLElement): boolean {
-  return readElementValue(element).trim() === ''
-}
+const SECRET_AUTOCOMPLETE = /\b(current-password|new-password|one-time-code|cc-[a-z-]+)\b/i
+const SECRET_LABEL = /\b(password|passcode|card number|cvv|cvc|security code|expiry|iban)\b/i
 
-export function findEmptyFillableFields(): HTMLElement[] {
-  const candidates = Array.from(document.querySelectorAll<HTMLElement>(FILLABLE_SELECTOR))
-  return candidates
-    .filter((element) => isVisible(element) && isEmptyField(element))
-    .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)
+export function isSecretField(element: HTMLElement): boolean {
+  if (element instanceof HTMLInputElement && element.type === 'password') return true
+  if (SECRET_AUTOCOMPLETE.test(element.getAttribute('autocomplete') ?? '')) return true
+  return SECRET_LABEL.test(getFieldLabel(element) || element.getAttribute('placeholder') || '')
 }

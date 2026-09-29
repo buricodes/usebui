@@ -1,3 +1,5 @@
+import type { BackendError } from '@/lib/backendError'
+
 export type DiscoveryLandmark = 'sidebar' | 'top nav' | 'body' | 'footer'
 
 export type PageLink = {
@@ -63,4 +65,5 @@ export type DiscoveryUpdate = {
   result?: DiscoveryCandidate
   alternatives: DiscoveryCandidate[]
   elapsedMs: number
+  error?: BackendError
 }

@@ -1,3 +1,4 @@
+import { describeException, makeBackendError } from '@/lib/backendError'
 import { pushDebugLogs } from '@/lib/debugLog'
 import type { AgentJob } from '@/session/agentJob'
 
@@ -43,11 +44,17 @@ export async function fetchJobResult(jobId: number): Promise<FetchJobResultRespo
       type: BUI_FETCH_JOB_RESULT_MESSAGE,
       jobId,
     })
-    return (response as FetchJobResultResponse | null) ?? { kind: 'error' }
+    return (
+      (response as FetchJobResultResponse | null) ?? {
+        kind: 'error',
+        error: makeBackendError('extension', { detail: 'no response from background' }),
+      }
+    )
   } catch (error) {
-    pushDebugLogs([
-      `[agentJobs] fetch result failed: ${error instanceof Error ? error.message : String(error)}`,
-    ])
-    return { kind: 'error' }
+    pushDebugLogs([`[agentJobs] fetch result failed: ${describeException(error)}`])
+    return {
+      kind: 'error',
+      error: makeBackendError('extension', { detail: describeException(error) }),
+    }
   }
 }

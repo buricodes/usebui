@@ -1,6 +1,3 @@
 export { BUI_TURN_MESSAGE, BUI_TURN_EVENT_MESSAGE } from './protocol'
 export type { TurnMessageRequest, TurnEventMessage } from './protocol'
 export { runTurn } from './runTurn'
-export type { TurnOutcome } from './runTurn'
-export { iterateSseEvents } from './sseStream'
-export type { SseEvent } from './sseStream'

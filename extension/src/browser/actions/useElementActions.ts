@@ -1,14 +1,13 @@
 import { useRef, useState } from 'react'
 
 import { CURSOR_ANTICIPATE_DURATION_MS, CURSOR_GLIDE_DURATION_MS, wait } from '@/lib/timing'
-import { fillElementValue, readElementValue } from '@/browser/actions/elementFiller'
 import {
-  findEmptyFillableFields,
-  resolveElementByText,
-  resolveFillableField,
-} from '@/browser/actions/elementFinder'
+  dispatchPointerClick,
+  fillElementValue,
+  readElementValue,
+} from '@/browser/actions/elementFiller'
+import { resolveElementByText, resolveFillableField } from '@/browser/actions/elementFinder'
 import { resolveByRef } from '@/browser/context'
-import { generateRandomFieldValue } from '@/browser/actions/randomFieldValue'
 import { readRelatedStatusText } from '@/verification/readRelatedStatusText'
 
 const SCROLL_SETTLE_DELAY = 450
@@ -167,7 +166,8 @@ export function useElementActions(moveTo: (x: number, y: number) => void) {
     await anticipate()
     if (latestRequest.current !== located.requestId) return true
 
-    located.element.click()
+    const rect = located.element.getBoundingClientRect()
+    dispatchPointerClick(located.element, rect.left + rect.width / 2, rect.top + rect.height / 2)
     triggerRipple({
       x: located.rect.left + located.rect.width / 2,
       y: located.rect.top + located.rect.height / 2,
@@ -205,34 +205,6 @@ export function useElementActions(moveTo: (x: number, y: number) => void) {
     return { found: true, valueConfirmed }
   }
 
-  async function autofillFields(): Promise<number> {
-    const requestId = ++latestRequest.current
-    const fields = findEmptyFillableFields()
-    let filledCount = 0
-
-    for (const element of fields) {
-      if (latestRequest.current !== requestId) break
-
-      const settled = await settleOnElement(element, requestId)
-      if (settled.status === 'stale') break
-      if (settled.status === 'not-found') continue
-
-      moveTo(settled.rect.left + settled.rect.width / 2, settled.rect.top + settled.rect.height / 2)
-      await wait(CURSOR_GLIDE_DURATION_MS)
-      if (latestRequest.current !== requestId) break
-
-      element.focus()
-      fillElementValue(element, generateRandomFieldValue(element))
-      triggerRipple({
-        x: settled.rect.left + settled.rect.width / 2,
-        y: settled.rect.top + settled.rect.height / 2,
-      })
-      filledCount += 1
-    }
-
-    return filledCount
-  }
-
   return {
     ripple,
     cursorPressed,
@@ -241,7 +213,6 @@ export function useElementActions(moveTo: (x: number, y: number) => void) {
     scrollToElement,
     clickElement,
     fillElement,
-    autofillFields,
     readRelatedStatus,
   }
 }

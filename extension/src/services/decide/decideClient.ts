@@ -1,3 +1,5 @@
+import { requestFromBackground } from '@/lib/backgroundRequest'
+import type { BackendResult } from '@/lib/backendError'
 import type { BrowserContext } from '@/types/browserContext'
 import type { LastInteraction } from '@/session/lastInteraction'
 
@@ -9,14 +11,21 @@ export async function requestNextAction(
   userRequest: string,
   plan?: string[],
   lastInteraction?: LastInteraction,
-): Promise<DecideResult | null> {
+  focusRefs?: string[],
+  userWords?: string,
+  selectedRefs?: string[],
+  taskId?: string,
+): Promise<BackendResult<DecideResult>> {
   const request: DecideMessageRequest = {
     type: BUI_DECIDE_MESSAGE,
     context,
     userRequest,
+    userWords: userWords || undefined,
     plan,
     lastInteraction,
+    focusRefs: focusRefs && focusRefs.length > 0 ? focusRefs : undefined,
+    selectedRefs: selectedRefs && selectedRefs.length > 0 ? selectedRefs : undefined,
+    taskId,
   }
-  const result = await chrome.runtime.sendMessage(request)
-  return (result as DecideResult | null) ?? null
+  return requestFromBackground<DecideResult>(request)
 }

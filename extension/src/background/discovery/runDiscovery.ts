@@ -9,6 +9,8 @@ import type {
   PageSnapshot,
 } from '@/types/discovery'
 
+import type { BackendError } from '@/lib/backendError'
+
 import { requestVerdict } from './requestVerdict'
 
 const FOUND_THRESHOLD = 0.85
@@ -116,6 +118,7 @@ export async function runDiscovery({
   const templateOwners = new Map<string, string>()
   const exploredTemplates = new Set<string>()
   const foundController = new AbortController()
+  let fatalError: BackendError | null = null
   const deadline = AbortSignal.timeout(limits.wallClockMs)
   const workSignal = AbortSignal.any([signal, foundController.signal, deadline])
 
@@ -194,8 +197,16 @@ export async function runDiscovery({
     trail: string[],
     inheritedRecordAt?: number,
   ) {
-    const verdict = await requestVerdict(goal, synonyms, page, workSignal)
-    if (!verdict || signal.aborted) return
+    const verdictResult = await requestVerdict(goal, synonyms, page, workSignal)
+    if (signal.aborted) return
+    if (!verdictResult.ok) {
+      if (!verdictResult.error.retryable && !fatalError) {
+        fatalError = verdictResult.error
+        foundController.abort()
+      }
+      return
+    }
+    const verdict = verdictResult.data
 
     step += 1
     totalCostUsd += verdict.costUsd
@@ -300,6 +311,10 @@ export async function runDiscovery({
   function finish() {
     if (signal.aborted) {
       publish({ status: 'cancelled' })
+      return
+    }
+    if (fatalError) {
+      publish({ status: 'failed', alternatives: [], pagesVisited: attempted, error: fatalError })
       return
     }
     const ranked = bestPerDestination(visits)

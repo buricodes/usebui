@@ -2,9 +2,10 @@ import { BUI_OPEN_URL_MESSAGE } from '@/services/tabs/protocol'
 import { normalizeSearchInput } from '@/services/tabs/searchQuery'
 import { withVerification } from '@/verification/withVerification'
 import { enrichVerification } from '@/verification/enrichVerification'
+import type { SettleResult } from '@/verification/waitForSettle'
 import { deriveObservationEvents } from '@/observation'
 import type { ObservationEvent } from '@/observation'
-import type { BuiAction } from '@/ai/resolveBuiAction'
+import type { BuiAction } from '@/ai/buiAction'
 import type { FillResult } from '@/browser/actions/useElementActions'
 import type { TaskState } from '@/session/taskState'
 import type { ContextVerification } from '@/types/browserContext'
@@ -15,7 +16,6 @@ export type ActionHandlers = {
   onScrollToElement: (target: string) => Promise<boolean>
   onClickElement: (target: string) => Promise<boolean>
   onFillElement: (target: string, value: string) => Promise<FillResult>
-  onAutofillFields: () => Promise<number>
 }
 
 type ExecutableAction = Exclude<BuiAction, { type: 'reply' }>
@@ -43,8 +43,6 @@ async function performAction(
       return handlers.onClickElement(action.target)
     case 'fill':
       return handlers.onFillElement(action.target, action.value)
-    case 'autofill':
-      return handlers.onAutofillFields()
     case 'search':
       return openSearch(action.query, task)
   }
@@ -54,14 +52,19 @@ export function createStepExecutor(handlers: ActionHandlers): StepExecutor {
   return async function executeStep(
     action: ExecutableAction,
     task: TaskState,
-  ): Promise<{ verification: ContextVerification; events: ObservationEvent[] }> {
-    const { result, before, after, verification } = await withVerification(() =>
+  ): Promise<{
+    verification: ContextVerification
+    events: ObservationEvent[]
+    settle: SettleResult
+  }> {
+    const { result, before, after, verification, settle } = await withVerification(() =>
       performAction(action, handlers, task),
     )
     const enrichedVerification = enrichVerification(action, result, verification)
     return {
       verification: enrichedVerification,
       events: deriveObservationEvents(before, after, action, enrichedVerification),
+      settle,
     }
   }
 }

@@ -8,7 +8,6 @@ export type ObservationEvent =
   | { type: 'TargetNotFound' }
   | { type: 'FieldValueConfirmed' }
   | { type: 'FieldValueNotConfirmed' }
-  | { type: 'FieldsAutofilled'; count: number }
 
 export function deriveObservationEvents(
   before: BrowserContext,
@@ -32,10 +31,6 @@ export function deriveObservationEvents(
   if (action.type === 'fill') {
     if (verification.fieldValueConfirmed === true) events.push({ type: 'FieldValueConfirmed' })
     if (verification.fieldValueConfirmed === false) events.push({ type: 'FieldValueNotConfirmed' })
-  }
-
-  if (action.type === 'autofill' && typeof verification.filledCount === 'number') {
-    events.push({ type: 'FieldsAutofilled', count: verification.filledCount })
   }
 
   return events

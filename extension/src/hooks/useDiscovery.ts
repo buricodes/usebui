@@ -9,6 +9,7 @@ import {
   startDiscovery,
 } from '@/services/discovery'
 import type { DiscoveryEventMessage, DiscoveryParseRequest } from '@/services/discovery'
+import { showErrorNotice } from '@/lib/errorNotice'
 import type { DiscoveryCandidate, DiscoveryUpdate } from '@/types/discovery'
 
 type UseDiscoveryOptions = {
@@ -68,7 +69,7 @@ function describeOutcome(update: DiscoveryUpdate): string | null {
       return closest ? `${searched} The closest was ${spokenTitle(closest)}.` : searched
     }
     case 'failed':
-      return 'Something went wrong while I was searching the site.'
+      return update.error?.message ?? 'Something went wrong while I was searching the site.'
     default:
       return null
   }
@@ -85,6 +86,7 @@ export function useDiscovery({ announce }: UseDiscoveryOptions) {
   const latestRef = useRef<DiscoveryUpdate | null>(null)
   const [activeJobId, setActiveJobId] = useState<string | null>(null)
   const announceRef = useRef(announce)
+  const onSettledRef = useRef<((update: DiscoveryUpdate) => void) | null>(null)
 
   useEffect(() => {
     announceRef.current = announce
@@ -96,8 +98,14 @@ export function useDiscovery({ announce }: UseDiscoveryOptions) {
       if (message.update.jobId !== jobIdRef.current) return
       setDiscovery(message.update)
       latestRef.current = message.update
+      if (message.update.error) showErrorNotice(message.update.error)
       const line = describeOutcome(message.update)
       if (line) announceRef.current(line)
+      if (message.update.status !== 'exploring' && onSettledRef.current) {
+        const onSettled = onSettledRef.current
+        onSettledRef.current = null
+        onSettled(message.update)
+      }
     }
     chrome.runtime.onMessage.addListener(handleMessage)
     return () => chrome.runtime.onMessage.removeListener(handleMessage)
@@ -119,8 +127,9 @@ export function useDiscovery({ announce }: UseDiscoveryOptions) {
     return () => chrome.runtime.onMessage.removeListener(handleParse)
   }, [])
 
-  function start(goal: string, synonyms: string[]) {
+  function start(goal: string, synonyms: string[], onSettled?: (update: DiscoveryUpdate) => void) {
     if (jobIdRef.current) cancelDiscovery(jobIdRef.current)
+    onSettledRef.current = onSettled ?? null
     const jobId = crypto.randomUUID()
     jobIdRef.current = jobId
     latestRef.current = null

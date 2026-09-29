@@ -1,5 +1,3 @@
-import { BUI_CHAT_MESSAGE, resolveAiAction } from '@/ai'
-import type { ChatMessageRequest } from '@/ai'
 import { BUI_HAS_SESSION_MESSAGE } from '@/services/auth/protocol'
 import type { HasSessionRequest, HasSessionResponse } from '@/services/auth/protocol'
 import { BUI_OPEN_URL_MESSAGE } from '@/services/tabs/protocol'
@@ -43,21 +41,26 @@ import type {
   LoadAgentJobsRequest,
   RemoveAgentJobRequest,
 } from '@/services/agentJobs/protocol'
-import { BUI_BACKEND_URL } from '@/lib/env'
-import { getAuthHeaders, hasClerkSession, warmClerkClient } from '@/background/clerkAuth'
+import { hasClerkSession, warmClerkClient } from '@/background/clerkAuth'
+import { describeException } from '@/lib/backendError'
+import type { BackendResult } from '@/lib/backendError'
 import { pushDebugLogs } from '@/lib/debugLog'
-import { base64ToArrayBuffer } from '@/utils/audioEncoding'
-import { addAgentJob, loadAgentJobs, removeAgentJob } from './agentJobStore'
+import { base64ToArrayBuffer } from '@/lib/audioEncoding'
+import { addAgentJob, loadAgentJobs, removeAgentJob } from './stores/agentJobStore'
 import { registerAnnotateHandler } from './annotateCapture'
+import { backendJson } from './backendFetch'
 import { registerDiscoveryHandlers } from './discovery'
-import { loadMemory, registerMemoryTabCleanup, saveMemory } from './conversationMemoryStore'
+import { registerLocateHandler } from './locate'
+import { BUI_TRACE_MESSAGE } from '@/services/trace/protocol'
+import type { TraceMessageRequest } from '@/services/trace/protocol'
+import { loadMemory, registerMemoryTabCleanup, saveMemory } from './stores/conversationMemoryStore'
 import {
   clearPendingReplyForTab,
   loadPendingReplyForTab,
   registerPendingReplyTabCleanup,
   savePendingReplyForTab,
-} from './pendingReplyStore'
-import { clearTask, loadTask, registerTabCleanup, saveTask } from './taskStore'
+} from './stores/pendingReplyStore'
+import { clearTask, loadTask, registerTabCleanup, saveTask } from './stores/taskStore'
 
 chrome.runtime.onInstalled.addListener(() => {
   console.log('Bui background service worker started.')
@@ -70,80 +73,55 @@ registerMemoryTabCleanup()
 registerPendingReplyTabCleanup()
 registerAnnotateHandler()
 registerDiscoveryHandlers()
-
-chrome.runtime.onMessage.addListener((message: ChatMessageRequest, _sender, sendResponse) => {
-  if (message?.type !== BUI_CHAT_MESSAGE) return undefined
-  resolveAiAction(message.text, message.context, message.lastInteraction, message.plan).then(
-    sendResponse,
-  )
-  return true
-})
+registerLocateHandler()
 
 chrome.runtime.onMessage.addListener((message: DecideMessageRequest, _sender, sendResponse) => {
   if (message?.type !== BUI_DECIDE_MESSAGE) return undefined
-  ;(async () => {
-    try {
-      const headers: Record<string, string> = {
-        'Content-Type': 'application/json',
-        ...(await getAuthHeaders()),
-      }
-      const response = await fetch(`${BUI_BACKEND_URL}/api/v1/decide`, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          context: message.context,
-          userRequest: message.userRequest,
-          plan: message.plan,
-          lastInteraction: message.lastInteraction,
-        }),
-      })
-      if (!response.ok) {
-        pushDebugLogs([`[decide] request failed: HTTP ${response.status}`])
-        sendResponse(null)
-        return
-      }
-      const envelope = await response.json()
-      sendResponse((envelope?.data as DecideResult | undefined) ?? null)
-    } catch (error) {
-      pushDebugLogs([
-        `[decide] request failed: ${error instanceof Error ? error.message : String(error)}`,
-      ])
-      sendResponse(null)
-    }
-  })()
+  backendJson<DecideResult>('decide', '/api/v1/decide', {
+    json: {
+      context: message.context,
+      userRequest: message.userRequest,
+      userWords: message.userWords,
+      plan: message.plan,
+      lastInteraction: message.lastInteraction,
+      focusRefs: message.focusRefs,
+      selectedRefs: message.selectedRefs,
+      taskId: message.taskId,
+    },
+  }).then(sendResponse)
   return true
+})
+
+chrome.runtime.onMessage.addListener((message: TraceMessageRequest) => {
+  if (message?.type !== BUI_TRACE_MESSAGE) return undefined
+  void backendJson('trace', '/api/v1/trace', {
+    json: { taskId: message.taskId, event: message.event, text: message.text },
+  })
+  return undefined
 })
 
 chrome.runtime.onMessage.addListener(
   (message: GenerateContentMessageRequest, _sender, sendResponse) => {
     if (message?.type !== BUI_GENERATE_CONTENT_MESSAGE) return undefined
-    ;(async () => {
-      try {
-        const headers: Record<string, string> = {
-          'Content-Type': 'application/json',
-          ...(await getAuthHeaders()),
-        }
-        const prompt = `Given this goal: "${message.goal}", what value should go in a form field labeled "${message.fieldLabel}"? Respond with just the value itself, nothing else — no quotes, no explanation.`
-        const response = await fetch(`${BUI_BACKEND_URL}/api/v1/complete`, {
-          method: 'POST',
-          headers,
-          body: JSON.stringify({ provider: 'claude-api', message: prompt }),
-        })
-        if (!response.ok) {
-          pushDebugLogs([`[generateContent] request failed: HTTP ${response.status}`])
-          sendResponse('')
-          return
-        }
-        const envelope = await response.json()
-        const content = envelope?.data?.content
-        sendResponse(typeof content === 'string' ? content.trim() : '')
-      } catch (error) {
-        pushDebugLogs([
-          `[generateContent] request failed: ${error instanceof Error ? error.message : String(error)}`,
-        ])
-        sendResponse('')
-      }
-    })()
+    backendJson<{ value?: unknown }>('field-value', '/api/v1/field-value', {
+      json: {
+        goal: message.goal,
+        userWords: message.userWords,
+        fieldLabel: message.fieldLabel,
+        placeholder: message.placeholder,
+        fieldKind: message.fieldKind,
+        values: message.values,
+      },
+    }).then((result) =>
+      sendResponse(
+        result.ok
+          ? {
+              ok: true,
+              data: typeof result.data?.value === 'string' ? result.data.value.trim() : '',
+            }
+          : result,
+      ),
+    )
     return true
   },
 )
@@ -156,11 +134,17 @@ chrome.runtime.onMessage.addListener((message: HasSessionRequest, _sender, sendR
 
 chrome.runtime.onMessage.addListener((message: SpeakMessageRequest, _sender, sendResponse) => {
   if (message?.type !== BUI_SPEAK_MESSAGE) return undefined
-  synthesizeSpeech(message.text).then((speech) => {
+  synthesizeSpeech(message.text).then((result) => {
     sendResponse(
-      speech
-        ? { audio: arrayBufferToBase64(speech.buffer), contentType: speech.contentType }
-        : null,
+      result.ok
+        ? {
+            ok: true,
+            data: {
+              audio: arrayBufferToBase64(result.data.buffer),
+              contentType: result.data.contentType,
+            },
+          }
+        : result,
     )
   })
   return true
@@ -186,53 +170,36 @@ chrome.runtime.onMessage.addListener((message: RemoveAgentJobRequest) => {
 
 chrome.runtime.onMessage.addListener((message: FetchJobResultRequest, _sender, sendResponse) => {
   if (message?.type !== BUI_FETCH_JOB_RESULT_MESSAGE) return undefined
-  ;(async () => {
-    try {
-      const headers = await getAuthHeaders()
-      const response = await fetch(`${BUI_BACKEND_URL}/api/v1/jobs/${message.jobId}`, { headers })
-      if (response.status === 401) {
-        sendResponse({ kind: 'unauthorized' } satisfies FetchJobResultResponse)
-        return
-      }
-      if (!response.ok) {
-        pushDebugLogs([`[agentJobs] fetch result failed: HTTP ${response.status}`])
-        sendResponse({ kind: 'error' } satisfies FetchJobResultResponse)
-        return
-      }
-
-      const envelope = await response.json()
-      const data = envelope?.data
-      const deliveredAt: string | null = data?.deliveredAt ?? null
-
-      if (data?.status === 'succeeded') {
-        sendResponse({
-          kind: 'succeeded',
-          jobType: data.type,
-          result: data.result,
-          deliveredAt,
-        } satisfies FetchJobResultResponse)
-      } else if (data?.status === 'failed') {
-        sendResponse({
-          kind: 'failed',
-          error: data.error,
-          deliveredAt,
-        } satisfies FetchJobResultResponse)
-      } else {
-        const stage = data?.progress?.stage
-        sendResponse({
-          kind: 'not-ready',
-          stage: typeof stage === 'string' ? stage : undefined,
-        } satisfies FetchJobResultResponse)
-      }
-    } catch (error) {
-      pushDebugLogs([
-        `[agentJobs] fetch result failed: ${error instanceof Error ? error.message : String(error)}`,
-      ])
-      sendResponse({ kind: 'error' } satisfies FetchJobResultResponse)
-    }
-  })()
+  backendJson<JobPayload>('agentJobs', `/api/v1/jobs/${message.jobId}`).then((result) =>
+    sendResponse(toJobResultResponse(result)),
+  )
   return true
 })
+
+type JobPayload = {
+  status?: string
+  type?: string
+  result?: Record<string, unknown>
+  error?: string
+  deliveredAt?: string | null
+  progress?: { stage?: unknown }
+}
+
+function toJobResultResponse(result: BackendResult<JobPayload>): FetchJobResultResponse {
+  if (!result.ok) {
+    return result.error.reason === 'unauthorized'
+      ? { kind: 'unauthorized' }
+      : { kind: 'error', error: result.error }
+  }
+  const data = result.data
+  const deliveredAt = data?.deliveredAt ?? null
+  if (data?.status === 'succeeded') {
+    return { kind: 'succeeded', jobType: data.type ?? '', result: data.result ?? {}, deliveredAt }
+  }
+  if (data?.status === 'failed') return { kind: 'failed', error: data.error ?? '', deliveredAt }
+  const stage = data?.progress?.stage
+  return { kind: 'not-ready', stage: typeof stage === 'string' ? stage : undefined }
+}
 
 let activeTurnController: AbortController | null = null
 
@@ -246,12 +213,9 @@ chrome.runtime.onMessage.addListener((message: TurnMessageRequest, sender) => {
   activeTurnController = controller
 
   const relay = (event: string, data: unknown) => {
-    chrome.tabs.sendMessage(tabId, {
-      type: BUI_TURN_EVENT_MESSAGE,
-      turnId: message.turnId,
-      event,
-      data,
-    })
+    chrome.tabs
+      .sendMessage(tabId, { type: BUI_TURN_EVENT_MESSAGE, turnId: message.turnId, event, data })
+      .catch((error) => pushDebugLogs([`[turn] relay to tab failed: ${describeException(error)}`]))
   }
 
   const formData = new FormData()
@@ -272,11 +236,10 @@ chrome.runtime.onMessage.addListener((message: TurnMessageRequest, sender) => {
   if (message.proactive) formData.set('proactive', message.proactive)
   if (message.pendingJobId) formData.set('pendingJobId', message.pendingJobId)
 
-  runTurn(formData, BUI_BACKEND_URL, relay, controller.signal).then((outcome) => {
-    if (outcome.kind === 'network-error') relay('turn.network-error', {})
-    else if (outcome.kind === 'unauthorized') relay('turn.unauthorized', {})
-    else if (outcome.kind === 'malformed-request') relay('turn.malformed-request', {})
-    else if (outcome.kind === 'server-error') relay('turn.server-error', {})
+  runTurn(formData, relay, controller.signal).then((outcome) => {
+    if (outcome.kind === 'failed' && outcome.error.reason !== 'cancelled') {
+      relay('turn.failed', outcome.error)
+    }
   })
 
   return undefined

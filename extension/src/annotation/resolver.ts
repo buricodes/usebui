@@ -1,6 +1,6 @@
 import { isVisible } from '@/browser/actions/elementFinder'
 import { DOCK_HOST_ID } from '@/const/dom'
-import type { AnnotatorAnchor } from '@/content/Annotator'
+import type { AnnotatorAnchor } from '@/annotation/Annotator'
 import type { AnnotationPrimitive } from '@/types/annotation'
 
 export type SnapKind = 'element' | 'group' | 'blend' | 'host' | 'raw'

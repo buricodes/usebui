@@ -1,7 +1,13 @@
 import { SPEECH_QUEUE_DEFAULT_PRIORITY } from '@/const/voice'
+import { describeBackendError, describeException, isBackendError } from '@/lib/backendError'
 import { pushDebugLogs } from '@/lib/debugLog'
 
-import { decodeAudioBuffer, getMasterGain, getSharedAudioContext, safeStopSource } from './playAudio'
+import {
+  decodeAudioBuffer,
+  getMasterGain,
+  getSharedAudioContext,
+  safeStopSource,
+} from './playAudio'
 import { requestSpeechAudio } from './requestSpeech'
 
 export type SpeechItem = {
@@ -31,7 +37,9 @@ export function createSpeechQueue(): SpeechQueue {
 
   function sortedInsert(item: SpeechItem) {
     const priority = item.priority ?? SPEECH_QUEUE_DEFAULT_PRIORITY
-    const index = queue.findIndex((queued) => (queued.priority ?? SPEECH_QUEUE_DEFAULT_PRIORITY) > priority)
+    const index = queue.findIndex(
+      (queued) => (queued.priority ?? SPEECH_QUEUE_DEFAULT_PRIORITY) > priority,
+    )
     if (index === -1) queue.push(item)
     else queue.splice(index, 0, item)
   }
@@ -41,7 +49,8 @@ export function createSpeechQueue(): SpeechQueue {
     const trimmed = item.text.trim()
     if (!trimmed) return null
     const speech = await requestSpeechAudio(trimmed)
-    return speech?.buffer ?? null
+    if (!speech.ok) throw speech.error
+    return speech.data.buffer
   }
 
   function finishAndAdvance() {
@@ -60,7 +69,7 @@ export function createSpeechQueue(): SpeechQueue {
       buffer = await resolveAudio(item)
     } catch (error) {
       pushDebugLogs([
-        `[speechQueue] "${item.id}" synthesis failed: ${error instanceof Error ? error.message : String(error)}`,
+        `[speechQueue] "${item.id}" synthesis failed: ${isBackendError(error) ? describeBackendError(error) : describeException(error)}`,
       ])
       if (token.cancelled) return
       item.onError?.(error)

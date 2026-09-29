@@ -10,6 +10,7 @@ import type {
   DiscoveryParseRequest,
   DiscoveryStartRequest,
 } from '@/services/discovery/protocol'
+import { describeException, makeBackendError } from '@/lib/backendError'
 import { pushDebugLogs } from '@/lib/debugLog'
 import type { PageSnapshot } from '@/types/discovery'
 
@@ -93,9 +94,25 @@ async function startJob(tabId: number, request: DiscoveryStartRequest) {
 
   run()
     .catch((error) => {
-      pushDebugLogs([
-        `[discovery] job failed: ${error instanceof Error ? error.message : String(error)}`,
-      ])
+      pushDebugLogs([`[discovery] job failed: ${describeException(error)}`])
+      emit({
+        jobId: request.jobId,
+        goal: request.goal,
+        status: 'failed',
+        step: 0,
+        pagesVisited: 0,
+        linksDetected: 0,
+        currentTitle: request.start.title,
+        trail: [],
+        lastLatencyMs: 0,
+        totalCostUsd: 0,
+        isTarget: 0,
+        noneProbability: 0,
+        choices: [],
+        alternatives: [],
+        elapsedMs: 0,
+        error: makeBackendError('internal', { detail: describeException(error) }),
+      })
     })
     .finally(() => {
       if (activeJobs.get(tabId) === job) activeJobs.delete(tabId)

@@ -5,6 +5,7 @@ import {
   getElementState,
   getFieldLabel,
   isRenderable,
+  isSecretField,
   isVisible,
 } from '@/browser/actions/elementFinder'
 import type { ContextNode } from '@/types/browserContext'
@@ -27,6 +28,19 @@ const RADIO_SELECTOR = 'input[type="radio"], [role="radio"], [role="menuitemradi
 const OPTION_SELECTOR = '[role="option"]'
 const MENUITEM_SELECTOR = '[role="menuitem"]'
 const TAB_SELECTOR = '[role="tab"]'
+const ROW_SELECTOR = '[role="grid"] [role="row"], [role="treegrid"] [role="row"]'
+const INTERACTIVE_SELECTOR = [
+  BUTTON_SELECTOR,
+  LINK_SELECTOR,
+  CHECKABLE_SELECTOR,
+  OPTION_SELECTOR,
+  MENUITEM_SELECTOR,
+  TAB_SELECTOR,
+  FILLABLE_SELECTOR,
+  'select',
+].join(', ')
+const MAX_POINTER_CONTROL_TEXT = 40
+const MAX_FIELD_VALUE_CHARS = 80
 const NON_RENDERING_TAGS = new Set(['script', 'style', 'template', 'noscript', 'svg'])
 // Jev's "target" choice question caps at 255 options, one per ref — keep well under that.
 const MAX_LEAF_NODES = 250
@@ -47,8 +61,30 @@ function detectRole(element: HTMLElement): string | null {
   if (element.matches(OPTION_SELECTOR)) return 'option'
   if (element.matches(MENUITEM_SELECTOR)) return 'menuitem'
   if (element.matches(TAB_SELECTOR)) return 'tab'
+  if (element.matches(ROW_SELECTOR) && !element.querySelector('[role="columnheader"]')) return 'row'
   if (element.matches(FILLABLE_SELECTOR)) return describeInputType(element)
+  if (isPointerControl(element)) return 'button'
   return null
+}
+
+function fieldValue(element: HTMLElement): string | undefined {
+  if (isSecretField(element)) return undefined
+  const raw =
+    element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement
+      ? element.value
+      : element.innerText
+  const value = collapseWhitespace(raw ?? '')
+  if (!value) return undefined
+  return value.length > MAX_FIELD_VALUE_CHARS ? `${value.slice(0, MAX_FIELD_VALUE_CHARS)}…` : value
+}
+
+function isPointerControl(element: HTMLElement): boolean {
+  if (getComputedStyle(element).cursor !== 'pointer') return false
+  const parent = element.parentElement
+  if (parent && getComputedStyle(parent).cursor === 'pointer') return false
+  if (element.querySelector(INTERACTIVE_SELECTOR)) return false
+  const text = getAccessibleText(element)
+  return text.length > 0 && text.length <= MAX_POINTER_CONTROL_TEXT
 }
 
 function shouldSkipSubtree(element: HTMLElement): boolean {
@@ -70,6 +106,13 @@ function describeNode(element: HTMLElement, role: string): ContextNode {
   if (role === 'checkbox' || role === 'radio') {
     return { role, name: getFieldLabel(element) || 'unlabeled', ...getElementState(element) }
   }
+  if (role === 'row') {
+    return {
+      role,
+      name: labelledByText(element) || getAccessibleText(element),
+      ...getElementState(element),
+    }
+  }
   if (role === 'dialog') {
     const label = element.getAttribute('aria-label')
     const heading = element.querySelector(HEADING_SELECTOR)
@@ -83,25 +126,30 @@ function describeNode(element: HTMLElement, role: string): ContextNode {
     role,
     name: getFieldLabel(element) || 'unlabeled field',
     placeholder: element.getAttribute('placeholder') ?? undefined,
+    value: fieldValue(element),
     required:
       (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement) &&
       element.required,
   }
 }
 
+function labelledByText(element: HTMLElement): string | undefined {
+  const labelledBy = element.getAttribute('aria-labelledby')
+  if (!labelledBy) return undefined
+  const text = labelledBy
+    .split(/\s+/)
+    .map((refId) => document.getElementById(refId)?.innerText?.trim())
+    .filter(Boolean)
+    .join(' ')
+  return text ? collapseWhitespace(text) : undefined
+}
+
 function deriveGroupName(element: HTMLElement, children: ContextNode[]): string | undefined {
   const ariaLabel = element.getAttribute('aria-label')
   if (ariaLabel) return ariaLabel.trim()
 
-  const labelledBy = element.getAttribute('aria-labelledby')
-  if (labelledBy) {
-    const text = labelledBy
-      .split(/\s+/)
-      .map((refId) => document.getElementById(refId)?.innerText?.trim())
-      .filter(Boolean)
-      .join(' ')
-    if (text) return collapseWhitespace(text)
-  }
+  const labelled = labelledByText(element)
+  if (labelled) return labelled
 
   const heading = children.find((child) => child.role === 'heading')
   return heading?.name || undefined
@@ -121,6 +169,22 @@ function getOrAssignRef(element: HTMLElement): string {
   return ref
 }
 
+export type FieldDescription = { label: string; placeholder?: string; kind: string }
+
+export function describeFieldForValue(ref: string): FieldDescription {
+  const element = resolveByRef(ref)
+  if (!element) return { label: ref, kind: 'text' }
+  return {
+    label: getFieldLabel(element) || getAccessibleText(element) || ref,
+    placeholder: element.getAttribute('placeholder') ?? undefined,
+    kind: element.matches(FILLABLE_SELECTOR) ? describeInputType(element) : 'text',
+  }
+}
+
+export function refForElement(element: HTMLElement): string {
+  return getOrAssignRef(element)
+}
+
 export function describeRefTarget(ref: string): string {
   const element = resolveByRef(ref)
   if (!element) return ref
@@ -129,6 +193,28 @@ export function describeRefTarget(ref: string): string {
 
 export function resolveByRef(ref: string): HTMLElement | null {
   return refToElement.get(ref) ?? null
+}
+
+export function refOf(element: Element | null): string | undefined {
+  return element instanceof HTMLElement ? elementRefs.get(element) : undefined
+}
+
+const FINGERPRINT_CONTAINER_SELECTOR =
+  '[role="dialog"], [role="alertdialog"], dialog, nav, [role="navigation"], header, footer, aside, main, form, [role="menu"], [role="listbox"]'
+
+function fingerprintOf(element: HTMLElement): string {
+  const role = detectRole(element) ?? element.tagName.toLowerCase()
+  const name = collapseWhitespace(getFieldLabel(element) || getAccessibleText(element) || '')
+  const container = element.parentElement?.closest(FINGERPRINT_CONTAINER_SELECTOR)
+  const containerName = container
+    ? `${container.getAttribute('role') ?? container.tagName.toLowerCase()} ${container.getAttribute('aria-label') ?? ''}`.trim()
+    : 'page'
+  return `${role}|${name}|${containerName}`
+}
+
+export function fingerprintOfRef(ref: string): string | undefined {
+  const element = resolveByRef(ref)
+  return element ? fingerprintOf(element) : undefined
 }
 
 export type ContextSnapshot = {
@@ -140,7 +226,9 @@ export function buildContextTree(): ContextNode {
   return buildContextSnapshot().tree
 }
 
-export function buildContextSnapshot(): ContextSnapshot {
+export type SnapshotOptions = { capLeaves?: boolean }
+
+export function buildContextSnapshot({ capLeaves = true }: SnapshotOptions = {}): ContextSnapshot {
   const dialogLeafElements = new Map<ContextNode, HTMLElement>()
   const backgroundLeafElements = new Map<ContextNode, HTMLElement>()
   const nodeElements = new Map<ContextNode, HTMLElement>()
@@ -161,7 +249,7 @@ export function buildContextSnapshot(): ContextSnapshot {
           node.ref = getOrAssignRef(child)
           ;(insideDialog ? dialogLeafElements : backgroundLeafElements).set(node, child)
         }
-        if (role === 'dialog' || role === 'heading') {
+        if (role === 'dialog' || role === 'heading' || role === 'row') {
           const innerChildren = walkChildren(child, insideDialog || role === 'dialog')
           if (innerChildren.length > 0) node.children = innerChildren
         }
@@ -192,7 +280,7 @@ export function buildContextSnapshot(): ContextSnapshot {
   nodeElements.set(tree, document.body)
 
   const totalLeaves = dialogLeafElements.size + backgroundLeafElements.size
-  if (totalLeaves > MAX_LEAF_NODES) {
+  if (capLeaves && totalLeaves > MAX_LEAF_NODES) {
     let keep: Set<ContextNode>
 
     if (dialogLeafElements.size >= MAX_LEAF_NODES) {

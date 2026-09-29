@@ -107,7 +107,12 @@ function describeChanged(before: ContextNode, after: ContextNode): string | null
   if (!before.disabled && after.disabled) fragments.push('disabled')
   if (before.disabled && !after.disabled) fragments.push('enabled')
   if (before.placeholder !== after.placeholder) {
-    fragments.push(after.placeholder ? `placeholder now "${after.placeholder}"` : 'placeholder cleared')
+    fragments.push(
+      after.placeholder ? `placeholder now "${after.placeholder}"` : 'placeholder cleared',
+    )
+  }
+  if (before.value !== after.value) {
+    fragments.push(after.value ? `value now "${after.value}"` : 'value cleared')
   }
   if (before.name !== after.name) fragments.push(`now shows "${after.name}"`)
 
@@ -124,7 +129,8 @@ function fieldsEqual(before: ContextNode, after: ContextNode): boolean {
     !!before.checked === !!after.checked &&
     !!before.required === !!after.required &&
     !!before.disabled === !!after.disabled &&
-    before.placeholder === after.placeholder
+    before.placeholder === after.placeholder &&
+    before.value === after.value
   )
 }
 
@@ -142,7 +148,14 @@ function collectAdditionsOrChanges(
     if (!fieldsEqual(beforeNode, node)) {
       const description = describeChanged(beforeNode, node)
       if (description) {
-        changes.push({ kind: 'changed', anchor: toAnchor(anchor), node, previous: beforeNode, descendantCount: 0, description })
+        changes.push({
+          kind: 'changed',
+          anchor: toAnchor(anchor),
+          node,
+          previous: beforeNode,
+          descendantCount: 0,
+          description,
+        })
       }
     }
     for (const child of node.children ?? []) {
@@ -188,7 +201,10 @@ function collectRemovals(
   })
 }
 
-export function diffContextSnapshots(before: ContextSnapshot, after: ContextSnapshot): ContextChange[] {
+export function diffContextSnapshots(
+  before: ContextSnapshot,
+  after: ContextSnapshot,
+): ContextChange[] {
   const elementToBeforeNode = invertElements(before.elements)
   const elementToAfterNode = invertElements(after.elements)
 
@@ -196,4 +212,70 @@ export function diffContextSnapshots(before: ContextSnapshot, after: ContextSnap
   collectAdditionsOrChanges(after.tree, null, after.elements, elementToBeforeNode, changes)
   collectRemovals(before.tree, null, before.elements, elementToAfterNode, changes)
   return changes
+}
+
+const MODEL_PREVIEW_LIMIT = 15
+const MODEL_MAX_LINES = 20
+const MODEL_MAX_LINE_CHARS = 300
+const POPUP_LEAF_ROLES = new Set(['option', 'menuitem'])
+
+function withRef(node: ContextNode): string {
+  const label = describeNodeLabel(node)
+  return node.ref ? `${label} (${node.ref})` : label
+}
+
+function describeContainerForModel(node: ContextNode): string {
+  if (node.role !== 'group' && node.role !== 'dialog' && node.role !== 'root') return withRef(node)
+  const names = collectNamedDescendants(node, MODEL_PREVIEW_LIMIT + 1).filter(
+    (name) => name !== node.name,
+  )
+  const shown = names.slice(0, MODEL_PREVIEW_LIMIT)
+  const remaining = countMeaningfulDescendants(node) - shown.length
+  const list =
+    shown.length > 0 ? `: ${shown.join(', ')}${remaining > 0 ? `, +${remaining} more` : ''}` : ''
+  return `${describeNodeLabel(node)}${list}`
+}
+
+function describeAnchorForModel(anchor: ContextChangeAnchor | null): string {
+  return anchor ? ` under ${describeNodeLabel(anchor)}` : ''
+}
+
+function describeChangeForModel(change: ContextChange): string {
+  const line =
+    change.kind === 'changed'
+      ? `changed: ${change.description}${change.node.ref ? ` (${change.node.ref})` : ''}`
+      : `${change.kind}${describeAnchorForModel(change.anchor)}: ${describeContainerForModel(change.node)}`
+  return line.length > MODEL_MAX_LINE_CHARS ? `${line.slice(0, MODEL_MAX_LINE_CHARS - 1)}…` : line
+}
+
+const KIND_ORDER: Record<ContextChangeKind, number> = { changed: 0, added: 1, removed: 2 }
+
+export function formatChangesForModel(changes: ContextChange[]): string[] {
+  const ordered = [...changes].sort((a, b) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind])
+  const lines = ordered.slice(0, MODEL_MAX_LINES).map(describeChangeForModel)
+  const extra = ordered.length - lines.length
+  if (extra > 0) lines.push(`+${extra} other changes elsewhere on the page`)
+  return lines
+}
+
+function collectRefs(node: ContextNode, refs: string[] = []): string[] {
+  if (node.ref) refs.push(node.ref)
+  for (const child of node.children ?? []) collectRefs(child, refs)
+  return refs
+}
+
+function countPopupLeaves(node: ContextNode): number {
+  let count = POPUP_LEAF_ROLES.has(node.role) ? 1 : 0
+  for (const child of node.children ?? []) count += countPopupLeaves(child)
+  return count
+}
+
+export function findFocusRefs(changes: ContextChange[]): string[] {
+  const refs: string[] = []
+  for (const change of changes) {
+    if (change.kind !== 'added') continue
+    const isPopup = change.node.role === 'dialog' || countPopupLeaves(change.node) >= 2
+    if (isPopup) refs.push(...collectRefs(change.node))
+  }
+  return refs.length >= 2 ? Array.from(new Set(refs)) : []
 }

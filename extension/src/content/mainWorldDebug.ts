@@ -2,7 +2,10 @@ import { getBrowserContext } from '@/browser/context'
 import { buildContextSnapshot } from '@/browser/context/domTree'
 import type { ContextSnapshot } from '@/browser/context/domTree'
 import { diffContextSnapshots } from '@/browser/context/diffContext'
-import { startContextChangeWatcher, stopContextChangeWatcher } from '@/observation/contextChangeWatcher'
+import {
+  startContextChangeWatcher,
+  stopContextChangeWatcher,
+} from '@/observation/contextChangeWatcher'
 
 window.__buiGetBrowserContext = getBrowserContext
 

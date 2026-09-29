@@ -1,25 +1,20 @@
 import { pushDebugLogs } from '@/lib/debugLog'
+import { requestFromBackground } from '@/lib/backgroundRequest'
+import type { BackendResult } from '@/lib/backendError'
 
-import { base64ToArrayBuffer } from '@/utils/audioEncoding'
+import { base64ToArrayBuffer } from '@/lib/audioEncoding'
 import { BUI_SPEAK_MESSAGE } from './protocol'
 
 export type SpeechAudio = { buffer: ArrayBuffer; contentType: string }
 
-export async function requestSpeechAudio(text: string): Promise<SpeechAudio | null> {
-  try {
-    const response = await chrome.runtime.sendMessage({ type: BUI_SPEAK_MESSAGE, text })
+export async function requestSpeechAudio(text: string): Promise<BackendResult<SpeechAudio>> {
+  const result = await requestFromBackground<{ audio: string; contentType: string }>({
+    type: BUI_SPEAK_MESSAGE,
+    text,
+  })
+  if (!result.ok) return result
 
-    if (!response) {
-      pushDebugLogs(['[speech] no audio returned (synthesis failed)'])
-      return null
-    }
-
-    const { audio, contentType } = response as { audio: string; contentType: string }
-    const buffer = base64ToArrayBuffer(audio)
-    pushDebugLogs([`[speech] received ${buffer.byteLength} bytes of ${contentType}`])
-    return { buffer, contentType }
-  } catch (error) {
-    pushDebugLogs([`[speech] ${error instanceof Error ? error.message : String(error)}`])
-    return null
-  }
+  const buffer = base64ToArrayBuffer(result.data.audio)
+  pushDebugLogs([`[speech] received ${buffer.byteLength} bytes of ${result.data.contentType}`])
+  return { ok: true, data: { buffer, contentType: result.data.contentType } }
 }

@@ -1,4 +1,4 @@
-import { HAND_FONT_FAMILY } from '@/content/Annotator'
+import { HAND_FONT_FAMILY } from '@/annotation/Annotator'
 import { pushDebugLogs } from '@/lib/debugLog'
 
 const HAND_FONT_FILE = 'fonts/caveat-600.woff2'
