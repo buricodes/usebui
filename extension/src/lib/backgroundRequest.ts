@@ -1,4 +1,4 @@
-import { describeException, makeBackendError } from '@/lib/backendError'
+import { errorFromCaught, makeBackendError } from '@/lib/backendError'
 import type { BackendResult } from '@/lib/backendError'
 
 function isBackendResult<T>(value: unknown): value is BackendResult<T> {
@@ -18,6 +18,6 @@ export async function requestFromBackground<T>(message: unknown): Promise<Backen
       error: makeBackendError('extension', { detail: 'no response from background' }),
     }
   } catch (error) {
-    return { ok: false, error: makeBackendError('extension', { detail: describeException(error) }) }
+    return { ok: false, error: errorFromCaught('extension', error) }
   }
 }

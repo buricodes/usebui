@@ -1,9 +1,12 @@
 import {
   collapseWhitespace,
   getAccessibleText,
+  isDisabled,
+  isNativeCheckable,
   isRenderable,
 } from '@/browser/actions/elementFinder'
 import { refOf } from '@/browser/context/domTree'
+import { truncate } from '@/lib/text'
 
 const POPUP_SELECTOR =
   '[role="dialog"], [role="alertdialog"], dialog[open], [role="menu"], [role="listbox"], [aria-modal="true"]'
@@ -32,18 +35,11 @@ export type TripwireState = {
 }
 
 function clip(text: string): string {
-  const collapsed = collapseWhitespace(text)
-  return collapsed.length > MAX_TEXT_CHARS ? `${collapsed.slice(0, MAX_TEXT_CHARS)}…` : collapsed
+  return truncate(collapseWhitespace(text), MAX_TEXT_CHARS)
 }
 
 function readChecked(element: HTMLElement): string | null {
-  if (
-    element instanceof HTMLInputElement &&
-    (element.type === 'checkbox' || element.type === 'radio')
-  ) {
-    return String(element.checked)
-  }
-  return element.getAttribute('aria-checked')
+  return isNativeCheckable(element) ? String(element.checked) : element.getAttribute('aria-checked')
 }
 
 function readValue(element: HTMLElement): string | null {
@@ -64,9 +60,7 @@ function readActed(element: HTMLElement | null): ActedElementState | null {
     checked: readChecked(element),
     pressed: element.getAttribute('aria-pressed'),
     selected: element.getAttribute('aria-selected'),
-    disabled:
-      ('disabled' in element && Boolean((element as HTMLButtonElement).disabled)) ||
-      element.getAttribute('aria-disabled') === 'true',
+    disabled: isDisabled(element),
     value: readValue(element),
   }
 }
@@ -93,9 +87,25 @@ export function readTripwires(acted: HTMLElement | null): TripwireState {
   }
 }
 
+const ACTED_PREFIX = 'acted element'
+
 function describeFlip(label: string, before: string | null, after: string | null): string | null {
   if (before === after) return null
-  return `acted element ${label}: ${before ?? 'unset'} → ${after ?? 'unset'}`
+  return `${ACTED_PREFIX} ${label}: ${before ?? 'unset'} → ${after ?? 'unset'}`
+}
+
+function flippedTo(lines: string[], label: string): string | undefined {
+  const prefix = `${ACTED_PREFIX} ${label}: `
+  return lines.find((line) => line.startsWith(prefix))?.split(' → ')[1]
+}
+
+export function expandedByAction(lines: string[]): boolean {
+  return flippedTo(lines, 'expanded') === 'true'
+}
+
+export function checkedByAction(lines: string[]): boolean | undefined {
+  const flip = flippedTo(lines, 'checked')
+  return flip === undefined ? undefined : flip === 'true'
 }
 
 export function diffTripwires(before: TripwireState, after: TripwireState): string[] {

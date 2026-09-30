@@ -5,11 +5,11 @@ import { enrichVerification } from '@/verification/enrichVerification'
 import type { SettleResult } from '@/verification/waitForSettle'
 import { deriveObservationEvents } from '@/observation'
 import type { ObservationEvent } from '@/observation'
-import type { BuiAction } from '@/ai/buiAction'
+import type { ExecutableAction } from '@/ai/buiAction'
 import type { FillResult } from '@/browser/actions/useElementActions'
 import type { TaskState } from '@/session/taskState'
 import type { ContextVerification } from '@/types/browserContext'
-import type { StepExecutor } from '@/execution/executionLoop'
+import type { StepExecutor } from '@/execution/stepTypes'
 
 export type ActionHandlers = {
   onPointToElement: (target: string) => Promise<boolean>
@@ -17,8 +17,6 @@ export type ActionHandlers = {
   onClickElement: (target: string) => Promise<boolean>
   onFillElement: (target: string, value: string) => Promise<FillResult>
 }
-
-type ExecutableAction = Exclude<BuiAction, { type: 'reply' }>
 
 function openSearch(query: string, task: TaskState): Promise<boolean> {
   chrome.runtime.sendMessage({

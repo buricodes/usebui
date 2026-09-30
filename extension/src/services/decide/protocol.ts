@@ -9,7 +9,6 @@ export type DecideMessageRequest = {
   context: BrowserContext
   userRequest: string
   userWords?: string
-  plan?: string[]
   lastInteraction?: LastInteraction
   focusRefs?: string[]
   selectedRefs?: string[]

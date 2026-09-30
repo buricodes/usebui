@@ -1,5 +1,8 @@
 import type { ContextNode } from '@/types/browserContext'
 
+import { truncate } from '@/lib/text'
+
+import { flattenTree } from './domTree'
 import type { ContextSnapshot } from './domTree'
 
 export type ContextChangeKind = 'added' | 'removed' | 'changed'
@@ -52,17 +55,20 @@ function collectNamedDescendants(node: ContextNode, limit: number, names: string
   return names
 }
 
-function describePreview(node: ContextNode): string {
-  if (node.role !== 'group' && node.role !== 'dialog') return ''
+function previewNames(node: ContextNode, limit: number): { shown: string[]; remaining: number } {
   const names: string[] = []
   for (const child of node.children ?? []) {
-    if (names.length >= PREVIEW_LIMIT + 1) break
-    collectNamedDescendants(child, PREVIEW_LIMIT + 1, names)
+    if (names.length >= limit + 1) break
+    collectNamedDescendants(child, limit + 1, names)
   }
-  const filtered = node.name ? names.filter((name) => name !== node.name) : names
-  if (filtered.length === 0) return ''
-  const shown = filtered.slice(0, PREVIEW_LIMIT)
-  const remaining = countMeaningfulDescendants(node) - shown.length
+  const shown = names.filter((name) => name !== node.name).slice(0, limit)
+  return { shown, remaining: countMeaningfulDescendants(node) - shown.length }
+}
+
+function describePreview(node: ContextNode): string {
+  if (node.role !== 'group' && node.role !== 'dialog') return ''
+  const { shown, remaining } = previewNames(node, PREVIEW_LIMIT)
+  if (shown.length === 0) return ''
   return remaining > 0 ? ` (${shown.join(', ')}, +${remaining} more)` : ` (${shown.join(', ')})`
 }
 
@@ -104,6 +110,8 @@ function describeChanged(before: ContextNode, after: ContextNode): string | null
   if (before.current && !after.current) fragments.push('no longer marked as current')
   if (!before.required && after.required) fragments.push('became required')
   if (before.required && !after.required) fragments.push('no longer required')
+  if (!before.pressed && after.pressed) fragments.push('pressed')
+  if (before.pressed && !after.pressed) fragments.push('no longer pressed')
   if (!before.disabled && after.disabled) fragments.push('disabled')
   if (before.disabled && !after.disabled) fragments.push('enabled')
   if (before.placeholder !== after.placeholder) {
@@ -127,6 +135,7 @@ function fieldsEqual(before: ContextNode, after: ContextNode): boolean {
     !!before.current === !!after.current &&
     !!before.expanded === !!after.expanded &&
     !!before.checked === !!after.checked &&
+    !!before.pressed === !!after.pressed &&
     !!before.required === !!after.required &&
     !!before.disabled === !!after.disabled &&
     before.placeholder === after.placeholder &&
@@ -226,11 +235,7 @@ function withRef(node: ContextNode): string {
 
 function describeContainerForModel(node: ContextNode): string {
   if (node.role !== 'group' && node.role !== 'dialog' && node.role !== 'root') return withRef(node)
-  const names = collectNamedDescendants(node, MODEL_PREVIEW_LIMIT + 1).filter(
-    (name) => name !== node.name,
-  )
-  const shown = names.slice(0, MODEL_PREVIEW_LIMIT)
-  const remaining = countMeaningfulDescendants(node) - shown.length
+  const { shown, remaining } = previewNames(node, MODEL_PREVIEW_LIMIT)
   const list =
     shown.length > 0 ? `: ${shown.join(', ')}${remaining > 0 ? `, +${remaining} more` : ''}` : ''
   return `${describeNodeLabel(node)}${list}`
@@ -245,7 +250,7 @@ function describeChangeForModel(change: ContextChange): string {
     change.kind === 'changed'
       ? `changed: ${change.description}${change.node.ref ? ` (${change.node.ref})` : ''}`
       : `${change.kind}${describeAnchorForModel(change.anchor)}: ${describeContainerForModel(change.node)}`
-  return line.length > MODEL_MAX_LINE_CHARS ? `${line.slice(0, MODEL_MAX_LINE_CHARS - 1)}…` : line
+  return line.length > MODEL_MAX_LINE_CHARS ? truncate(line, MODEL_MAX_LINE_CHARS - 1) : line
 }
 
 const KIND_ORDER: Record<ContextChangeKind, number> = { changed: 0, added: 1, removed: 2 }
@@ -258,10 +263,8 @@ export function formatChangesForModel(changes: ContextChange[]): string[] {
   return lines
 }
 
-function collectRefs(node: ContextNode, refs: string[] = []): string[] {
-  if (node.ref) refs.push(node.ref)
-  for (const child of node.children ?? []) collectRefs(child, refs)
-  return refs
+function collectRefs(node: ContextNode): string[] {
+  return flattenTree(node).flatMap((child) => (child.ref ? [child.ref] : []))
 }
 
 function countPopupLeaves(node: ContextNode): number {
@@ -270,12 +273,16 @@ function countPopupLeaves(node: ContextNode): number {
   return count
 }
 
-export function findFocusRefs(changes: ContextChange[]): string[] {
+export function findFocusRefs(changes: ContextChange[], openedByAction = false): string[] {
   const refs: string[] = []
   for (const change of changes) {
     if (change.kind !== 'added') continue
-    const isPopup = change.node.role === 'dialog' || countPopupLeaves(change.node) >= 2
-    if (isPopup) refs.push(...collectRefs(change.node))
+    const added = collectRefs(change.node)
+    const isPopup =
+      change.node.role === 'dialog' ||
+      countPopupLeaves(change.node) >= 2 ||
+      (openedByAction && added.length >= 2)
+    if (isPopup) refs.push(...added)
   }
   return refs.length >= 2 ? Array.from(new Set(refs)) : []
 }

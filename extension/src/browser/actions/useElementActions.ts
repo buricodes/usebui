@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 
-import { CURSOR_ANTICIPATE_DURATION_MS, CURSOR_GLIDE_DURATION_MS, wait } from '@/lib/timing'
+import { CURSOR_ANTICIPATE_DURATION_MS, wait } from '@/lib/timing'
 import {
   dispatchPointerClick,
   fillElementValue,
@@ -8,22 +8,20 @@ import {
 } from '@/browser/actions/elementFiller'
 import { resolveElementByText, resolveFillableField } from '@/browser/actions/elementFinder'
 import { resolveByRef } from '@/browser/context'
+import { toRef } from '@/browser/context/domTree'
 import { readRelatedStatusText } from '@/verification/readRelatedStatusText'
 
-const SCROLL_SETTLE_DELAY = 450
-const CLICK_PRESS_DURATION = 150
+const MAX_SCROLL_SETTLE_MS = 450
+const SCROLL_POLL_MS = 50
+const CLICK_PRESS_DURATION = 80
 const RIPPLE_DURATION = 500
-const FILL_CONFIRM_DELAY_MS = 150
+const FILL_CONFIRM_DELAY_MS = 100
 const PRONOUN_TARGETS = ['it', 'that', 'this']
 // Accepts a bare numeric target too — the backend sometimes drops the leading "#".
 const REF_TARGET_PATTERN = /^#?\d+$/
 
 function isPronounTarget(target: string): boolean {
   return PRONOUN_TARGETS.includes(target.trim().toLowerCase())
-}
-
-function toRefString(target: string): string {
-  return target.startsWith('#') ? target : `#${target}`
 }
 
 export type FillResult = { found: boolean; valueConfirmed: boolean }
@@ -35,7 +33,26 @@ type LocateResult =
 
 type Point = { x: number; y: number }
 
-export function useElementActions(moveTo: (x: number, y: number) => void) {
+function isFullyInView(rect: DOMRect): boolean {
+  return (
+    rect.top >= 0 &&
+    rect.left >= 0 &&
+    rect.bottom <= window.innerHeight &&
+    rect.right <= window.innerWidth
+  )
+}
+
+async function waitForScrollToStop(element: HTMLElement) {
+  let last = element.getBoundingClientRect().top
+  for (let waited = 0; waited < MAX_SCROLL_SETTLE_MS; waited += SCROLL_POLL_MS) {
+    await wait(SCROLL_POLL_MS)
+    const top = element.getBoundingClientRect().top
+    if (Math.abs(top - last) < 1) return
+    last = top
+  }
+}
+
+export function useElementActions(moveTo: (x: number, y: number) => number) {
   const [ripple, setRipple] = useState<Point | null>(null)
   const [cursorPressed, setCursorPressed] = useState(false)
   const [isAnticipating, setIsAnticipating] = useState(false)
@@ -53,8 +70,7 @@ export function useElementActions(moveTo: (x: number, y: number) => void) {
     findByQuery: (query: string) => HTMLElement | null,
   ): HTMLElement | null {
     const trimmed = target.trim()
-    if (REF_TARGET_PATTERN.test(trimmed))
-      return resolveByRef(toRefString(trimmed)) ?? findByQuery(target)
+    if (REF_TARGET_PATTERN.test(trimmed)) return resolveByRef(toRef(trimmed)) ?? findByQuery(target)
 
     const normalized = trimmed.toLowerCase()
     if (isPronounTarget(normalized)) return lastElement.current
@@ -84,8 +100,10 @@ export function useElementActions(moveTo: (x: number, y: number) => void) {
     element: HTMLElement,
     requestId: number,
   ): Promise<{ status: 'settled'; rect: DOMRect } | { status: 'stale' } | { status: 'not-found' }> {
-    element.scrollIntoView({ behavior: 'smooth', block: 'center' })
-    await wait(SCROLL_SETTLE_DELAY)
+    if (!isFullyInView(element.getBoundingClientRect())) {
+      element.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      await waitForScrollToStop(element)
+    }
 
     if (latestRequest.current !== requestId) return { status: 'stale' }
 
@@ -111,11 +129,16 @@ export function useElementActions(moveTo: (x: number, y: number) => void) {
     return { status: 'found', requestId, element, rect: settled.rect }
   }
 
-  async function moveCursorTo(located: Extract<LocateResult, { status: 'found' }>) {
+  async function moveCursorTo(
+    located: Extract<LocateResult, { status: 'found' }>,
+  ): Promise<number> {
     await anticipate()
-    if (latestRequest.current !== located.requestId) return
+    if (latestRequest.current !== located.requestId) return 0
 
-    moveTo(located.rect.left + located.rect.width / 2, located.rect.top + located.rect.height / 2)
+    return moveTo(
+      located.rect.left + located.rect.width / 2,
+      located.rect.top + located.rect.height / 2,
+    )
   }
 
   async function revealResult(located: LocateResult): Promise<boolean> {
@@ -154,16 +177,12 @@ export function useElementActions(moveTo: (x: number, y: number) => void) {
     if (located.status === 'not-found') return false
     if (located.status === 'stale') return true
 
-    await moveCursorTo(located)
-    await wait(CURSOR_GLIDE_DURATION_MS)
+    await wait(await moveCursorTo(located))
     if (latestRequest.current !== located.requestId) return true
 
     setCursorPressed(true)
     await wait(CLICK_PRESS_DURATION)
     setCursorPressed(false)
-    if (latestRequest.current !== located.requestId) return true
-
-    await anticipate()
     if (latestRequest.current !== located.requestId) return true
 
     const rect = located.element.getBoundingClientRect()
@@ -184,8 +203,7 @@ export function useElementActions(moveTo: (x: number, y: number) => void) {
     if (located.status === 'not-found') return { found: false, valueConfirmed: false }
     if (located.status === 'stale') return { found: true, valueConfirmed: false }
 
-    await moveCursorTo(located)
-    await wait(CURSOR_GLIDE_DURATION_MS)
+    await wait(await moveCursorTo(located))
     if (latestRequest.current !== located.requestId) return { found: true, valueConfirmed: false }
 
     setCursorPressed(true)

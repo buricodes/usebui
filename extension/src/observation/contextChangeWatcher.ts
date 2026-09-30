@@ -25,7 +25,7 @@ function runDiff() {
   }
 
   if (!baseline) return
-  const after = buildContextSnapshot()
+  const after = buildContextSnapshot({ capLeaves: false })
   const changes = diffContextSnapshots(baseline, after)
   baseline = after
   if (changes.length === 0) return
@@ -46,7 +46,7 @@ function scheduleDiff() {
 export function startContextChangeWatcher(): void {
   if (observer) stopContextChangeWatcher()
 
-  baseline = buildContextSnapshot()
+  baseline = buildContextSnapshot({ capLeaves: false })
   changeLog = []
 
   observer = new MutationObserver(scheduleDiff)
@@ -64,6 +64,7 @@ export function stopContextChangeWatcher(): ContextChange[] {
   observer?.disconnect()
   observer = null
 
+  if (debounceTimer || maxWaitTimer) runDiff()
   if (debounceTimer) {
     clearTimeout(debounceTimer)
     debounceTimer = null

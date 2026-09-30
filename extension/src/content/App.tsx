@@ -13,7 +13,7 @@ import type { CursorMode } from '@/cursor'
 import { useBuiConversation } from '@/hooks/useBuiConversation'
 import { useGestureCapture } from '@/hooks/useGestureCapture'
 import type { GestureCandidatePayload } from '@/hooks/useGestureCapture'
-import { useGestureShortcut, useHoldSpace } from '@/hooks/shortcuts'
+import { useGestureShortcut, useHoldSpace, usePageMapShortcut } from '@/hooks/shortcuts'
 import { useElementActions } from '@/browser/actions/useElementActions'
 import { useErrorNotice } from '@/lib/errorNotice'
 import { useJevLive } from '@/execution/jevLive'
@@ -40,6 +40,7 @@ export function App() {
   const errorNotice = useErrorNotice()
   const jevState = useJevLive()
   const isSpaceHeld = useHoldSpace()
+  usePageMapShortcut()
   const {
     ripple,
     cursorPressed,

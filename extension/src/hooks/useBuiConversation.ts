@@ -6,11 +6,11 @@ import { useVoiceShortcut } from '@/hooks/shortcuts'
 import { createStepExecutor } from '@/execution/executeStep'
 import type { ActionHandlers } from '@/execution/executeStep'
 import { runJevContinuationLoop } from '@/execution/jevContinuationLoop'
-import type { JevLoopEnding } from '@/execution/jevContinuationLoop'
-import { MAX_ITERATIONS } from '@/execution/executionLoop'
-import type { FinalVerb } from '@/execution/safetyGate'
+import type { JevLoopEnding, JevLoopParams } from '@/execution/jevTypes'
+import { MAX_ITERATIONS } from '@/execution/stepTypes'
+import { pageLoadedInteraction } from '@/session/lastInteraction'
 import type { LastInteraction } from '@/session/lastInteraction'
-import type { TaskState } from '@/session/taskState'
+import { buildCheckpoint } from '@/session/taskState'
 import { clearTaskState, loadTaskState, saveTaskState } from '@/services/tasks/taskClient'
 import { waitForSettle } from '@/verification/waitForSettle'
 import { traceJev } from '@/services/trace/traceClient'
@@ -32,7 +32,7 @@ import {
 import type { AgentJob, AgentName, PendingJobStatus } from '@/session/agentJob'
 import type { VoiceErrorReason, VoiceState } from '@/services/voice'
 import { useDiscovery } from '@/hooks/useDiscovery'
-import { narrateJevEnding, narrateJevStep } from '@/narration'
+import { narrateJevCrash, narrateJevEnding, narrateJevRescue, narrateJevStep } from '@/narration'
 import type { NarratedMessage } from '@/narration'
 import { createSpeechQueue, fadeOutAudio, unlockAudioContext } from '@/services/tts'
 import type { SpeechItem, SpeechQueue } from '@/services/tts'
@@ -51,11 +51,13 @@ import {
   startContextChangeWatcher,
   stopContextChangeWatcher,
 } from '@/observation/contextChangeWatcher'
+import { formatChangesForModel } from '@/browser/context/diffContext'
 import { arrayBufferToBase64, base64ToArrayBuffer } from '@/lib/audioEncoding'
 import { pushDebugLogs } from '@/lib/debugLog'
 import {
   describeBackendError,
   describeException,
+  errorFromCaught,
   isBackendError,
   isVoiceOutage,
   makeBackendError,
@@ -65,22 +67,16 @@ import type { BackendError } from '@/lib/backendError'
 import { setUnspokenText, showErrorNotice } from '@/lib/errorNotice'
 import { wait } from '@/lib/timing'
 
-type DoingRun = {
-  taskId: string
+type DoingRun = Pick<
+  JevLoopParams,
+  'taskId' | 'values' | 'finalAction' | 'mode' | 'lastInteraction' | 'startIteration' | 'rescued'
+> & {
   goal: string
   userWords: string
-  values?: Record<string, string>
-  finalAction?: FinalVerb
-  mode?: 'demo'
-  lastInteraction?: LastInteraction
-  startIteration?: number
-  rescued?: boolean
   memoryReady?: Promise<void>
 }
 
 const RESUME_WINDOW_MS = 20_000
-
-const DOING_LOOP_CRASH_LINE = 'Something went wrong while I was working on that. Try again?'
 
 const RESCUE_ENDINGS = new Set<JevLoopEnding>(['stuck', 'repeated-stuck', 'capped', 'no-action'])
 
@@ -232,22 +228,15 @@ export function useBuiConversation({
     } catch (error) {
       pushDebugLogs([`[jev] doing loop crashed: ${describeException(error)}`])
       onThinkingChange?.(false)
-      applyNarration({ speech: DOING_LOOP_CRASH_LINE })
+      applyNarration(narrateJevCrash())
     }
   }
 
   async function runDoingLoopUnsafe(run: DoingRun, signal: AbortSignal) {
+    const { goal, memoryReady, ...loopFields } = run
     const outcome = await runJevContinuationLoop({
-      taskId: run.taskId,
-      userRequest: run.goal,
-      userWords: run.userWords,
-      values: run.values,
-      finalAction: run.finalAction,
-      mode: run.mode,
-      plan: [],
-      lastInteraction: run.lastInteraction,
-      startIteration: run.startIteration,
-      rescued: run.rescued,
+      ...loopFields,
+      userRequest: goal,
       executeStep,
       onStep: (step) => applyNarration(narrateJevStep(step)),
       onCheckpoint: (task) => void saveTaskState(task),
@@ -259,17 +248,13 @@ export function useBuiConversation({
 
     const rescue =
       !signal.aborted && !run.rescued && run.mode !== 'demo' && RESCUE_ENDINGS.has(outcome.ending)
-    const ending = rescue
-      ? {
-          speech: "I couldn't find the way from here, so I'll look around the site for it.",
-        }
-      : narrateJevEnding(outcome)
+    const ending = rescue ? narrateJevRescue() : narrateJevEnding(outcome)
     applyNarration(ending)
     traceJev(run.taskId, 'bui said', ending?.speech ?? '(nothing)')
     jevLive.spoken(run.taskId, ending?.speech ?? '')
 
     const task = toTaskOutcome(outcome, ending?.speech ?? '')
-    if (run.memoryReady) await Promise.race([run.memoryReady, wait(TASK_MEMORY_WAIT_MS)])
+    if (memoryReady) await Promise.race([memoryReady, wait(TASK_MEMORY_WAIT_MS)])
     const latest = await loadConversationMemory()
     await saveConversationMemory(
       recordTaskOutcome(
@@ -303,21 +288,18 @@ export function useBuiConversation({
         void runDoingLoop(next, signal)
         return
       }
-      const checkpoint: TaskState = {
+      const checkpoint = buildCheckpoint({
         taskId: run.taskId,
         userRequest: run.goal,
-        plan: [],
         lastInteraction,
         iterationCount: 0,
-        updatedAt: Date.now(),
-        status: 'active',
         hostname: new URL(found.url, location.href).hostname,
         userWords: run.userWords,
         values: run.values,
         finalAction: run.finalAction,
         mode: run.mode,
         rescued: true,
-      }
+      })
       void saveTaskState(checkpoint).then(() => location.assign(found.url))
     })
   }
@@ -604,6 +586,11 @@ export function useBuiConversation({
 
     const browserContext = getBrowserContext()
     turnPageTitle = browserContext.title
+    let pageChanges: string[] = []
+    if (source.kind === 'voice' && !contextWatcherStoppedRef.current) {
+      contextWatcherStoppedRef.current = true
+      pageChanges = formatChangesForModel(stopContextChangeWatcher())
+    }
 
     const baseRequest = {
       type: BUI_TURN_MESSAGE as typeof BUI_TURN_MESSAGE,
@@ -618,6 +605,7 @@ export function useBuiConversation({
           ? JSON.stringify(memory.recentTurns)
           : undefined,
       pendingReply: pendingReplyToSend ? JSON.stringify(pendingReplyToSend) : undefined,
+      pageChanges: pageChanges.length > 0 ? JSON.stringify(pageChanges) : undefined,
       pendingJobId: jobIdToCheck !== undefined ? String(jobIdToCheck) : undefined,
     }
 
@@ -633,13 +621,9 @@ export function useBuiConversation({
 
     chrome.runtime.sendMessage(request).catch((error) => {
       if (activeTurnIdRef.current !== turnId) return
-      failTurn(makeBackendError('extension', { detail: describeException(error) }))
+      failTurn(errorFromCaught('extension', error))
       finish()
     })
-    if (source.kind === 'voice' && !contextWatcherStoppedRef.current) {
-      contextWatcherStoppedRef.current = true
-      stopContextChangeWatcher()
-    }
     if (gestureCandidates.length > 0) onGestureCandidatesUsed()
   }
 
@@ -683,20 +667,8 @@ export function useBuiConversation({
       const stepsLeft = task.iterationCount + 1 < MAX_ITERATIONS
       if ((!sameSite && !task.resumeAnyHost) || !stepsLeft) return
 
-      const lastInteraction: LastInteraction | undefined = task.pendingAction
-        ? {
-            userRequest: task.userRequest,
-            action: task.pendingAction,
-            verification: {
-              urlChanged: true,
-              titleChanged: true,
-              focusedElementChanged: false,
-              dialogsChanged: false,
-              contextChanged: true,
-            },
-            events: [],
-            contextChanges: ['a new page loaded after this action'],
-          }
+      const lastInteraction = task.pendingAction
+        ? pageLoadedInteraction(task.userRequest, task.pendingAction)
         : task.lastInteraction
 
       traceJev(

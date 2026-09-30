@@ -1,5 +1,5 @@
 import type { BuiAction } from '@/ai/buiAction'
-import type { FinalVerb } from '@/execution/safetyGate'
+import type { FinalVerb } from '@/ai/turnAction'
 import type { LastInteraction } from '@/session/lastInteraction'
 
 export type TaskStatus = 'active' | 'completed' | 'error' | 'stuck' | 'cancelled'
@@ -7,7 +7,6 @@ export type TaskStatus = 'active' | 'completed' | 'error' | 'stuck' | 'cancelled
 export type TaskState = {
   taskId: string
   userRequest: string
-  plan: string[]
   lastInteraction: LastInteraction | undefined
   iterationCount: number
   updatedAt: number
@@ -20,6 +19,19 @@ export type TaskState = {
   pendingAction?: BuiAction
   resumeAnyHost?: boolean
   rescued?: boolean
+}
+
+type CheckpointFields = Omit<TaskState, 'updatedAt' | 'status' | 'hostname'> & {
+  hostname?: string
+}
+
+export function buildCheckpoint(fields: CheckpointFields): TaskState {
+  return {
+    ...fields,
+    hostname: fields.hostname ?? window.location.hostname,
+    updatedAt: Date.now(),
+    status: 'active',
+  }
 }
 
 const TASK_IDLE_EXPIRY_MS = 75000

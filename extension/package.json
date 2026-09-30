@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "page-audit": "node scripts/page-audit/run.mjs",
     "preview": "vite preview",
     "lint": "eslint .",
     "format": "prettier --write .",
@@ -38,6 +39,7 @@
     "globals": "17.7.0",
     "prettier": "3.9.5",
     "prettier-plugin-tailwindcss": "0.8.0",
+    "puppeteer-core": "^25.12.0",
     "tailwindcss": "4.3.2",
     "typescript": "6.0.3",
     "typescript-eslint": "8.63.0",

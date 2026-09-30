@@ -10,14 +10,14 @@ import type {
   DiscoveryParseRequest,
   DiscoveryStartRequest,
 } from '@/services/discovery/protocol'
-import { describeException, makeBackendError } from '@/lib/backendError'
+import { describeException, errorFromCaught } from '@/lib/backendError'
 import { pushDebugLogs } from '@/lib/debugLog'
 import type { PageSnapshot } from '@/types/discovery'
 
 import { chooseMode, rememberedMode, rememberMode } from './acquisitionMode'
 import type { AcquisitionMode } from './acquisitionMode'
 import { fetchPage } from './fetchPage'
-import { runDiscovery } from './runDiscovery'
+import { initialUpdate, runDiscovery } from './runDiscovery'
 import type { DiscoveryLimits } from './runDiscovery'
 import { closeWorkerWindow, loadInWorkerTab, registerWorkerTabHandlers } from './workerTabs'
 
@@ -96,22 +96,9 @@ async function startJob(tabId: number, request: DiscoveryStartRequest) {
     .catch((error) => {
       pushDebugLogs([`[discovery] job failed: ${describeException(error)}`])
       emit({
-        jobId: request.jobId,
-        goal: request.goal,
+        ...initialUpdate(request.jobId, request.goal, request.start.title, 0),
         status: 'failed',
-        step: 0,
-        pagesVisited: 0,
-        linksDetected: 0,
-        currentTitle: request.start.title,
-        trail: [],
-        lastLatencyMs: 0,
-        totalCostUsd: 0,
-        isTarget: 0,
-        noneProbability: 0,
-        choices: [],
-        alternatives: [],
-        elapsedMs: 0,
-        error: makeBackendError('internal', { detail: describeException(error) }),
+        error: errorFromCaught('internal', error),
       })
     })
     .finally(() => {

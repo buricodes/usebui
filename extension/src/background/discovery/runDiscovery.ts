@@ -92,6 +92,31 @@ function bestPerDestination(candidates: DiscoveryCandidate[]): DiscoveryCandidat
   return Array.from(best.values()).sort((a, b) => b.confidence - a.confidence)
 }
 
+export function initialUpdate(
+  jobId: string,
+  goal: string,
+  currentTitle: string,
+  linksDetected: number,
+): DiscoveryUpdate {
+  return {
+    jobId,
+    goal,
+    status: 'exploring',
+    step: 0,
+    pagesVisited: 0,
+    linksDetected,
+    currentTitle,
+    trail: [],
+    lastLatencyMs: 0,
+    totalCostUsd: 0,
+    isTarget: 0,
+    noneProbability: 0,
+    choices: [],
+    alternatives: [],
+    elapsedMs: 0,
+  }
+}
+
 export async function runDiscovery({
   jobId,
   goal,
@@ -126,23 +151,7 @@ export async function runDiscovery({
   if (startUrl) visited.add(startUrl)
   seenContent.add(contentKey(start))
 
-  let live: DiscoveryUpdate = {
-    jobId,
-    goal,
-    status: 'exploring',
-    step: 0,
-    pagesVisited: 0,
-    linksDetected: start.links.length,
-    currentTitle: start.title,
-    trail: [],
-    lastLatencyMs: 0,
-    totalCostUsd: 0,
-    isTarget: 0,
-    noneProbability: 0,
-    choices: [],
-    alternatives: [],
-    elapsedMs: 0,
-  }
+  let live = initialUpdate(jobId, goal, start.title, start.links.length)
 
   function publish(patch: Partial<DiscoveryUpdate>) {
     live = { ...live, ...patch, elapsedMs: Date.now() - startedAt }

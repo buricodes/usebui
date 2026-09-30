@@ -33,9 +33,9 @@ function ownTextLength(element: HTMLElement): number {
 }
 
 function describeTable(table: HTMLTableElement): string {
-  const headers = Array.from(table.querySelectorAll<HTMLElement>('thead th, tr:first-child th')).map(
-    (cell) => collapseWhitespace(cell.textContent ?? ''),
-  )
+  const headers = Array.from(
+    table.querySelectorAll<HTMLElement>('thead th, tr:first-child th'),
+  ).map((cell) => collapseWhitespace(cell.textContent ?? ''))
   const bodyRows = Array.from(table.querySelectorAll<HTMLTableRowElement>('tr')).filter(
     (row) => row.querySelector('td') !== null,
   )
@@ -67,9 +67,9 @@ function findFallbackText(root: ParentNode): string {
       !isInsideTable(element) &&
       ownTextLength(element) > MIN_BLOCK_TEXT_LENGTH,
   )
-  const tableCandidates = Array.from(root.querySelectorAll<HTMLTableElement>(TABLE_SELECTOR)).filter(
-    (table) => isVisible(table) && !isChrome(table),
-  )
+  const tableCandidates = Array.from(
+    root.querySelectorAll<HTMLTableElement>(TABLE_SELECTOR),
+  ).filter((table) => isVisible(table) && !isChrome(table))
 
   const prioritized = prioritizeByViewport([...textCandidates, ...tableCandidates])
   const texts = prioritized.map((element) =>

@@ -1,4 +1,4 @@
-import { describeException, isNonFatalStageError, makeBackendError } from '@/lib/backendError'
+import { errorFromCaught, isNonFatalStageError } from '@/lib/backendError'
 
 import {
   BUI_ANNOTATE_ABORT_MESSAGE,
@@ -53,6 +53,6 @@ export function streamAnnotation(
   }
   chrome.runtime.sendMessage(request).catch((error) => {
     stop()
-    onEvent('error', makeBackendError('extension', { detail: describeException(error) }))
+    onEvent('error', errorFromCaught('extension', error))
   })
 }

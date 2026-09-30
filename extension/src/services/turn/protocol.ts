@@ -14,6 +14,7 @@ export type TurnMessageRequest = {
   historySummary?: string
   recentTurns?: string
   pendingReply?: string
+  pageChanges?: string
   proactive?: 'true'
   pendingJobId?: string
 }

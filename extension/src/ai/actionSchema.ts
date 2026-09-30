@@ -1,16 +1,9 @@
+import { FINAL_VERBS } from '@/ai/turnAction'
 import type { TurnAction } from '@/ai/turnAction'
-import type { FinalVerb } from '@/execution/safetyGate'
 import { AGENT_NAMES } from '@/session/agentJob'
-import type { AgentName } from '@/session/agentJob'
 
-function isAgentName(value: unknown): value is AgentName {
-  return typeof value === 'string' && (AGENT_NAMES as readonly string[]).includes(value)
-}
-
-const FINAL_VERBS: readonly FinalVerb[] = ['send', 'post', 'save', 'delete', 'invite']
-
-function isFinalVerb(value: unknown): value is FinalVerb {
-  return typeof value === 'string' && (FINAL_VERBS as readonly string[]).includes(value)
+function isOneOf<T extends string>(list: readonly T[], value: unknown): value is T {
+  return typeof value === 'string' && (list as readonly string[]).includes(value)
 }
 
 function parseValues(values: unknown): Record<string, string> {
@@ -31,7 +24,7 @@ export function parseTurnAction(parsed: unknown): TurnAction | null {
   }
   if (
     type === 'background_task' &&
-    isAgentName(agentName) &&
+    isOneOf(AGENT_NAMES, agentName) &&
     typeof jobId === 'number' &&
     typeof taskType === 'string'
   ) {
@@ -43,7 +36,7 @@ export function parseTurnAction(parsed: unknown): TurnAction | null {
       text,
       goal,
       values: parseValues(values),
-      finalAction: isFinalVerb(finalAction) ? finalAction : undefined,
+      finalAction: isOneOf(FINAL_VERBS, finalAction) ? finalAction : undefined,
       mode: mode === 'demo' ? 'demo' : undefined,
     }
   }

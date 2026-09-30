@@ -1,22 +1,20 @@
 import type { ObservationEvent } from '@/observation'
-import type { BuiAction } from '@/ai/buiAction'
+import type { BuiAction, ExecutableAction } from '@/ai/buiAction'
 import type { TaskState } from '@/session/taskState'
 import type { ContextVerification } from '@/types/browserContext'
 import type { SettleResult } from '@/verification/waitForSettle'
 
 export const MAX_ITERATIONS = 8
 
-export type StepExecutor = (
-  action: Exclude<BuiAction, { type: 'reply' } | { type: 'background_task' }>,
-  task: TaskState,
-) => Promise<{
+export type StepResult = {
   verification: ContextVerification
   events: ObservationEvent[]
-  settle?: SettleResult
-}>
+  settle: SettleResult
+}
+
+export type StepExecutor = (action: ExecutableAction, task: TaskState) => Promise<StepResult>
 
 export type ExecutionStep = {
-  kind: 'action'
   action: BuiAction
   verification: ContextVerification
   events: ObservationEvent[]

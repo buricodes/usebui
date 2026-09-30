@@ -1,6 +1,7 @@
 import { ANNOTATE_IMAGE_MAX_EDGE, ANNOTATE_IMAGE_QUALITY } from '@/const/ai'
 import {
   describeException,
+  errorFromCaught,
   isNonFatalStageError,
   makeBackendError,
   parseBackendError,
@@ -170,7 +171,7 @@ export function registerAnnotateHandler() {
         .catch((error) => {
           if (controller.signal.aborted) return
           pushDebugLogs([`[annotate] failed: ${describeException(error)}`])
-          relay('error', makeBackendError('internal', { detail: describeException(error) }))
+          relay('error', errorFromCaught('internal', error))
         })
         .finally(() => activeStreams.delete(message.annotateId))
       sendResponse(true)

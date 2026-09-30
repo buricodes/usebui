@@ -1,13 +1,30 @@
-import type { ExecutionStep } from '@/execution/executionLoop'
-import type { JevLoopOutcome, JevStepRecord } from '@/execution/jevContinuationLoop'
+import type { JevLoopOutcome, JevStepRecord } from '@/execution/jevTypes'
+import type { ExecutionStep } from '@/execution/stepTypes'
+import type { ObservationEvent } from '@/observation'
 
-import { describeStuck } from './narrateStep'
-import type { NarratedMessage } from './narrateStep'
+export type NarratedMessage = {
+  speech?: string
+}
 
 const MAX_SPOKEN_LABEL_CHARS = 40
 
-function both(text: string): NarratedMessage {
+function speak(text: string): NarratedMessage {
   return { speech: text }
+}
+
+function describeStuck(events: ObservationEvent[]): string {
+  if (events.some((event) => event.type === 'TargetNotFound')) {
+    return "I couldn't find that on the page at all — could you point me at it more specifically?"
+  }
+  return 'I tried that and nothing happened — could you point me at the exact button or field?'
+}
+
+export function narrateJevCrash(): NarratedMessage {
+  return speak('Something went wrong while I was working on that. Try again?')
+}
+
+export function narrateJevRescue(): NarratedMessage {
+  return speak("I couldn't find the way from here, so I'll look around the site for it.")
 }
 
 function spokenLabel(step: JevStepRecord): string {
@@ -50,9 +67,9 @@ function describeObservedStuck(step: JevStepRecord | undefined, fallback: string
 
 export function narrateJevStep(step: ExecutionStep): NarratedMessage | null {
   const { action, verification } = step
-  if (verification.targetFound === false) return both("I couldn't find that on the page.")
+  if (verification.targetFound === false) return speak("I couldn't find that on the page.")
   if (action.type === 'fill' && verification.fieldValueConfirmed === false) {
-    return both("I tried typing that in, but it didn't take.")
+    return speak("I tried typing that in, but it didn't take.")
   }
   return null
 }
@@ -64,51 +81,51 @@ export function narrateJevEnding(outcome: JevLoopOutcome): NarratedMessage | nul
   switch (outcome.ending) {
     case 'done':
     case 'goal-reached':
-      return both(acted ? "That's done." : "Looks like that's already done.")
+      return speak(acted ? "That's done." : "Looks like that's already done.")
     case 'repeated-done':
-      return both("Looks like that's already done.")
+      return speak("Looks like that's already done.")
     case 'not-actionable':
-      return both(
+      return speak(
         acted
           ? "That's as far as I can take it on this page."
           : "I couldn't see anything to do for that here.",
       )
     case 'stuck':
     case 'repeated-stuck':
-      return both(
+      return speak(
         acted
           ? describeObservedStuck(outcome.steps.at(-1), describeStuck(events))
           : "I couldn't see a way to do that from here.",
       )
     case 'no-action':
-      return both(
+      return speak(
         outcome.finalDecision?.action === 'fill' || outcome.finalDecision?.action === 'search'
           ? "I couldn't work out what to type there. Can you tell me?"
           : "I couldn't work out the next step. Can you point me at it?",
       )
     case 'request-failed':
-      return both(
+      return speak(
         outcome.detail?.error?.message ??
           'Something went wrong working out the next step. Try again?',
       )
     case 'error':
-      return both('Something went wrong trying to do that.')
+      return speak('Something went wrong trying to do that.')
     case 'capped':
-      return both("I've taken a few steps already. Let me know if you'd like me to keep going.")
+      return speak("I've taken a few steps already. Let me know if you'd like me to keep going.")
     case 'blocked':
-      return both(
+      return speak(
         BLOCKER_LINES[outcome.detail?.blocker ?? ''] ??
           'Something on the page is in the way, so I stopped.',
       )
     case 'no-target':
-      return both(
+      return speak(
         acted
           ? "I couldn't find the next thing I needed on this page."
           : "I couldn't find that on this page.",
       )
     case 'ambiguous': {
       const [first, second] = outcome.detail?.options ?? []
-      return both(
+      return speak(
         first && second
           ? `I'm not sure which one you mean: ${shortOption(first)}, or ${shortOption(second)}?`
           : "I'm not sure which one you mean. Can you point me at it?",
@@ -117,28 +134,28 @@ export function narrateJevEnding(outcome: JevLoopOutcome): NarratedMessage | nul
     case 'refused': {
       const label = outcome.detail?.label ?? 'that'
       if (outcome.detail?.reason === 'secret-field') {
-        return both("I don't type into password or card fields, so that one's over to you.")
+        return speak("I don't type into password or card fields, so that one's over to you.")
       }
-      return both(
+      return speak(
         outcome.detail?.reason === 'payment'
           ? `That's a payment step, so I'll leave "${label}" to you.`
           : `That changes your account settings, so I'll leave "${label}" to you.`,
       )
     }
     case 'demo-stopped':
-      return both(
+      return speak(
         `That's the whole process up to "${outcome.detail?.label ?? 'the last button'}". I've stopped before pressing it, so nothing's been saved.`,
       )
     case 'needs-consent':
-      return both(
+      return speak(
         `Before I press "${outcome.detail?.label ?? 'that'}", do you want me to go ahead?`,
       )
     case 'no-field':
-      return both("I can't see a field to type into yet. Is the form open on your screen?")
+      return speak("I can't see a field to type into yet. Is the form open on your screen?")
     case 'partly-done':
-      return both("I've done part of it, but I'm not sure it's all finished. Can you check?")
+      return speak("I've done part of it, but I'm not sure it's all finished. Can you check?")
     case 'unverified':
-      return both("I did that, but I can't see anything on the page that confirms it worked.")
+      return speak("I did that, but I can't see anything on the page that confirms it worked.")
     case 'aborted':
       return null
   }

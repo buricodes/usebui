@@ -74,7 +74,7 @@ no copy-paste, no breaking your flow.
   in the same spot depending on what Bui's doing — a pulsing 4-bar waveform while
   it's listening to you, a spinning gradient loader while it's waiting on a
   response — cross-fading between all three
-  ([`src/content/Cursor.tsx`](src/content/Cursor.tsx)). While Bui is drawing on
+  ([`src/cursor/Cursor.tsx`](src/cursor/Cursor.tsx)). While Bui is drawing on
   the page (see below) it becomes the pen: it shows a wiggling pencil badge and
   traces each stroke as the ink appears.
 - **Draws explanations on the page** — ask _"explain this board"_, _"outline the
@@ -107,155 +107,99 @@ no copy-paste, no breaking your flow.
   follows the actual pixels under each mark. Annotate turns are remembered in
   the conversation memory, so a follow-up knows what was just explained. Code:
   [`src/annotation`](src/annotation), drawing engine
-  [`src/content/Annotator.ts`](src/content/Annotator.ts), capture and streaming
+  [`src/annotation/Annotator.ts`](src/annotation/Annotator.ts), capture and streaming
   [`src/background/annotateCapture.ts`](src/background/annotateCapture.ts).
   Needs the `<all_urls>` host permission for tab capture. Known gaps: sketches
   for beginners still lean on symbols more than plain words, and a sketch turn
   takes 12 to 18 seconds.
-- **"Point to X"** — the actual mechanism, not just UI. Type _"where is the login
-  button"_, _"I can't find pricing"_, _"show me the dashboard"_, or a dozen other
-  natural phrasings, and Bui searches the real DOM, scrolls to the match if it's
-  off-screen, and glides its cursor there.
-- **"Scroll to X"** — the same search, minus the cursor theater. Also understands
-  "scroll to top/bottom" and landmarks like "scroll to footer". Say "it"/"that"
-  instead of naming something again and Bui resolves it to whatever it last found —
-  _"point to Submit"_ then just _"scroll to it"_ works.
-- **"Click X"** — the first action with a real side effect, so it doesn't fire
-  instantly: Bui glides the cursor there, waits until it has actually arrived,
-  plays a little press animation, and only then clicks for real — with a small
-  ripple confirming the moment it lands. Works with "it"/"that" too:
-  _"point to Save changes"_ then _"click it"_.
-- **"Fill X with Y"** — types into a form field on command (_"fill email with
-  test@example.com"_, _"type hello into the search box"_, _"set username to
-  jane"_). Finds the field by its label/placeholder rather than visible text
-  (form fields don't have any), and sets the value the way real typing would —
-  through the native input setter plus a dispatched `input` event — so
-  React/Vue/etc.-controlled fields on the host page actually notice the change,
-  not just the DOM.
-- **"Autofill"** — _"fill all fields with random data"_ or _"autofill this
-  form"_ fills every empty field on the page at once, not just one. Skips
-  anything already filled in, and picks a plausible value per field — a real
-  email shape for an `email` input, a phone-shaped string for `tel`, and for
-  generic text fields, a value inferred from the field's own label ("name" →
-  a name, "message" → a sentence) rather than the same filler everywhere.
+- **Doing tasks on the page, step by step** ("create a daily log for the first
+  of September with the category Health", "mark the first two unread emails as
+  read", "draft a reply saying thanks"). `/api/v1/turn` hands a `doing` request
+  over with a resolved goal and any exact text the user gave (`values`); from
+  then on Jev picks every step through `/api/v1/decide`: the action (click,
+  fill, point, scroll, search, done) and the element. The loop
+  ([`src/execution/jevContinuationLoop.ts`](src/execution/jevContinuationLoop.ts))
+  acts, waits for the page to settle, diffs the page before and after, and
+  tells Jev exactly what changed next time. Text for a field comes from the
+  turn's `values` when one clearly matches the field, otherwise from
+  `/api/v1/field-value`. A safety gate
+  ([`src/execution/safetyGate.ts`](src/execution/safetyGate.ts)) never pays,
+  never changes account settings, never types into password or card fields,
+  and asks before any final step (send, save, delete, post) the user did not
+  ask for; drafting is never permission to send. Clicks use a real pointer
+  and mouse sequence, glide the cursor by distance (about 0.3 to 0.5 s for a
+  click on screen) and scroll only when needed. Every ending is spoken and
+  remembered for the next turn. A task survives a page load for 20 s
+  (checkpoint and resume), gets stuck recovery (wait, scroll, then a
+  screenshot fallback through `/api/v1/locate`, at most twice), and can be
+  rescued by Deep Discovery. Plan and history:
+  [`docs/execution/prd-action-loop.md`](docs/execution/prd-action-loop.md),
+  [`docs/execution/progress.md`](docs/execution/progress.md); where it stands
+  and how to test it: [`docs/execution/jev-doing-status.md`](docs/execution/jev-doing-status.md).
+- **The page map Jev reads** ([`src/browser/context/domTree.ts`](src/browser/context/domTree.ts)):
+  every button, link, field, checkbox, radio, switch, option, menu item, tab
+  and row with a stable `#ref`, the controls sites style as clickable
+  (pointer cursor) or name only by a tooltip, each field's current value
+  (never secret fields), checked, pressed, expanded and disabled state, and
+  the visible text in place so label and value pairs read together. Elements
+  hidden behind an open form or popup are left out, and at most 250
+  choices are sent. Change detection
+  ([`src/browser/context/diffContext.ts`](src/browser/context/diffContext.ts))
+  and quick tripwires ([`src/observation/tripwires.ts`](src/observation/tripwires.ts))
+  describe each step's effect; changes made while the user is speaking reach
+  `/turn` too.
+- **Jev live panel**: hold **Space** anywhere (not in a text field) and a panel
+  by the cursor shows the running task: Jev's current step with its top
+  choices, the scores, what changed, earlier steps and the spoken ending
+  ([`src/content/panels/JevPanel.tsx`](src/content/panels/JevPanel.tsx)). Every
+  task is also written to a trace file on the server
+  (`server-bui/logs/jev-traces/latest.log`).
+- **Page map dev tools** (development builds only): press **Ctrl+Shift** to
+  draw the page map over any page, with a box and label per element (red
+  unnamed, dashed grey not sent, light blue dotted page text). The panel's
+  **Audit** button marks clickable things missing from the map in orange and
+  elements behind something in pink with five scores; **Save page** captures
+  the page (after a 3 s countdown, for hover states) to
+  `~/Downloads/bui-corpus/<name>/`, and `pnpm page-audit` reruns the map and
+  audit headless on every saved page against its `expect.json` list
+  ([`src/devtools`](src/devtools), [`scripts/page-audit`](scripts/page-audit)).
 - **Voice input** — hold **Cmd** then press **Ctrl** to start recording;
-  there's no mic button, that's the only way in. Stops itself — Bui watches
-  mic volume and cuts the recording after about a second of silence, so
-  there's no second key press needed (pressing the combo again while it's
-  listening still stops it early, if you want to cut it short). The combo
-  lives in one place
-  ([`src/hooks/useVoiceShortcut.ts`](src/hooks/useVoiceShortcut.ts)) if you
-  want to retune it — it relies on the Meta key, so it's only verified on
-  Mac; Windows/Linux (where Meta maps to the OS key, often intercepted
-  before it reaches the page) is untested. Records with `MediaRecorder`; the
-  moment recording stops, a short chime confirms Bui heard you before any
-  network call happens
+  there's no mic button, that's the only way in. Stops itself after about a
+  second of silence (pressing the combo again stops it early). The combo lives
+  in [`src/hooks/shortcuts/useVoiceShortcut.ts`](src/hooks/shortcuts/useVoiceShortcut.ts),
+  next to the other keyboard shortcuts; it relies on the Meta key, so it's
+  only verified on Mac. Records with `MediaRecorder`; a short chime confirms
+  Bui heard you before any network call
   ([`src/services/fillerAudio/chime.ts`](src/services/fillerAudio/chime.ts)).
-  The raw audio blob then goes to [`server-bui`](../server-bui)'s
-  `POST /api/v1/turn` — one streaming (SSE) call that does STT, the model
-  call, and per-sentence TTS server-side, emitting events back as each stage
-  finishes: the transcript as soon as it's ready, each reply sentence as
-  it's composed, and that sentence's audio right behind it. Playback starts
-  on the first sentence instead of waiting for the whole reply, and speaks
-  sentence-by-sentence back-to-back via a small reorder/playback queue
-  ([`src/services/tts/audioQueue.ts`](src/services/tts/audioQueue.ts))
-  rather than one long clip. An action (point/click/fill/...) comes back as
-  its own event and runs through the same execution pipeline typed input
-  uses. Built behind a `VoiceService` abstraction
-  ([`src/services/voice`](src/services/voice)): it only hands off the raw
-  recording plus mic/state events — it never transcribes or talks to the
-  backend itself, that's `useBuiConversation.ts`'s job as the turn's owner
-  ([`src/services/turn`](src/services/turn) is the SSE client it drives).
-  **One utterance is one turn** — unlike typed input's execution loop, a
-  spoken multi-step request ("open the form and fill it") runs one action
-  and stops; no auto-continuation yet, see Coming next. Full architecture:
+  The audio goes to [`server-bui`](../server-bui)'s `POST /api/v1/turn`, one
+  streaming (SSE) call that does speech to text, the model call and per
+  sentence text to speech, so playback starts on the first sentence
+  ([`src/services/tts/speechQueue.ts`](src/services/tts/speechQueue.ts) plays
+  them in order). Built behind a `VoiceService` abstraction
+  ([`src/services/voice`](src/services/voice)); `useBuiConversation.ts` owns
+  the turn. Full architecture:
   [`docs/voice-pipeline/turn-pipeline-design.md`](docs/voice-pipeline/turn-pipeline-design.md).
-  No longer tied to Chrome specifically — the old Web Speech API dependency
-  (Google-key-gated, so Brave and other privacy-focused Chromium forks
-  couldn't use it) is gone, replaced by standard `MediaRecorder`/
-  `getUserMedia`, though this hasn't been verified on non-Chrome browsers
-  yet.
-- **Filler audio while Bui's thinking** — the moment you stop talking (or submit
-  typed text), a short spoken filler ("Checking...", "Let's see...", ...) plays
-  right away, so the real multi-second backend round trip doesn't feel like
-  dead air. Clips are grouped into categories
-  ([`src/services/fillerAudio`](src/services/fillerAudio)) with room to grow —
-  a `middle`/`end` escalation for waits that drag on is sketched but not wired
-  up; today it's one play per request. Fully cancellable: if the real reply
-  starts speaking, or a new request comes in, whatever filler is still playing
-  gets cut off immediately instead of overlapping
-  ([`src/hooks/useFillerAudio.ts`](src/hooks/useFillerAudio.ts)). TTS playback
-  itself ([`src/hooks/useTtsPlayback.ts`](src/hooks/useTtsPlayback.ts)) got the
-  same cancellable treatment, and both share one `AudioContext`
-  ([`src/services/tts/playAudio.ts`](src/services/tts/playAudio.ts)),
-  unlocked on the first real keypress/submit and re-resumed automatically if
-  Chrome suspends it while the tab's backgrounded.
-- **"Search X"** — _"search for react hooks"_, _"google the weather"_, _"look
-  up cat pictures"_ opens a web search in a new tab; a domain-shaped query
-  (_"google google.com"_) navigates straight there instead. Resolved from
-  chat like every other action — no separate search UI.
-- **Marquee selection** — double-click anywhere on the page to arm it, then drag
-  to draw a selection box, same idea as a desktop file manager. The box is
-  dashed with a visible gap between dashes while dragging; once you release,
-  the finalized selection gets a solid highlight outline. The lookup popup that
-  used to appear after a selection (copy content, find the element, search the
-  web) has been pulled out for now — the underlying mechanism (drag-select,
-  capture the selected text/HTML, copy-to-clipboard) is still there in
-  [`useMarqueeSelection`](src/hooks/useMarqueeSelection.ts) and
-  [`useClipboardNotice`](src/hooks/useClipboardNotice.ts), just not wired to
-  any UI trigger right now.
-- **Real language understanding, via a local backend** — every message goes
-  to [`server-bui`](../server-bui), a small Go service, which decides
-  point/scroll/click/fill/autofill/reply from natural phrasing instead of
-  exact wording. Typed input calls `POST /api/v1/complete` with `claude-cli`
-  as the provider; voice's `/api/v1/turn` call picks its own model tier
-  server-side instead of the frontend choosing one. If the backend is
-  unreachable, or the provider fails, Bui replies that it can't reach its
-  backend rather than guessing.
+- **Filler audio while Bui's thinking** — a short spoken filler plays the
+  moment you stop talking, so the backend round trip doesn't feel like dead
+  air ([`src/services/fillerAudio`](src/services/fillerAudio)), and is cut off
+  as soon as the real reply starts. All speech shares one `AudioContext`
+  ([`src/services/tts/playAudio.ts`](src/services/tts/playAudio.ts)).
+- **"Search X"** — _"search for react hooks"_ opens a web search in a new tab;
+  a domain shaped query navigates straight there.
+- **Understanding requests, on the backend** — every turn goes to
+  [`server-bui`](../server-bui)'s `/api/v1/turn` on Claude Sonnet 5 (low
+  effort), which decides the type (reply, annotate, discover, doing, a
+  background task) and writes the goal; Claude Haiku speaks the quick
+  acknowledgement and writes field values; Jev (TypeSafe, through OpenRouter)
+  picks each step of a doing task. If the backend is unreachable or a
+  provider fails, Bui says so plainly (the error notice by the cursor).
 - **Real, verified user identity on every backend call** — the background
   service worker syncs a live Clerk session from smartBui-web
   ([`src/background/clerkAuth.ts`](src/background/clerkAuth.ts), via
   [`@clerk/chrome-extension`](https://clerk.com/docs/guides/sessions/sync-host)'s
-  Sync Host) and sends it as `Authorization: Bearer <token>` on both
-  `/api/v1/complete` and `/api/v1/turn`. `server-bui` verifies the token
-  against Clerk's JWKS (`clerk-sdk-go/v2`) and resolves it to a real user row
-  rather than trusting anything the extension claims — no more manual test
-  header. The Clerk client is warmed at service worker startup rather than on
-  the first turn, since it's the one meaningfully-sized dependency in the
-  background bundle and cold-initializing it costs real time otherwise.
-- **Multi-step tasks that survive navigation** — a request that takes several
-  actions (open a form, fill it, submit) is tracked as a `TaskState`
-  ([`src/session/taskState.ts`](src/session/taskState.ts)), persisted per-tab
-  in `chrome.storage.session` so it survives a full page reload or Bui's own
-  "search" opening a new tab, and auto-resumes on the new page with no
-  retyping. Capped at 8 actions per task, with built-in repeat detection so a
-  stuck task says so instead of looping forever.
-- **A real Observer, not just booleans** — after every action, Bui compares
-  the page before and after
-  ([`src/verification`](src/verification), mechanical diffing only) and turns
-  that into specific, named events
-  ([`src/observation/events.ts`](src/observation/events.ts): a dialog opened,
-  a field's value was confirmed, a target wasn't found at all) fed back into
-  the next decision — instead of a generic "something changed," Bui gets told
-  _what_ changed. The page snapshot itself
-  ([`src/browser/context`](src/browser/context)) stays a purely factual
-  description of the DOM; it never decides what a fact means, that's the
-  Observer's job, kept deliberately separate so it doesn't turn into a pile of
-  special cases. Repeat-detection now grades its own confidence too
-  ([`src/observation/index.ts`](src/observation/index.ts)) — a modal actually
-  opening is treated as strong evidence something happened, but a generic
-  page-diff alone is only weak evidence, and a weak "already done" verdict
-  gets one more check before Bui says so: is there an unverified status
-  marker (`aria-describedby`/`role="status"`/`aria-live`) sitting near the
-  target ([`src/verification/readRelatedStatusText.ts`](src/verification/readRelatedStatusText.ts))?
-  If so, it's not actually done.
-- **A Narrator, separate from the Executor** — the execution loop itself
-  ([`src/execution`](src/execution)) no longer produces any user-facing text;
-  it only reports what happened (the action, the verification, the events).
-  [`src/narration/narrateStep.ts`](src/narration/narrateStep.ts) is the one
-  place that turns a step's outcome into words, and decides chat text vs.
-  spoken text independently — a plain "clicked it" only shows up in chat,
-  while "looks like that's already done" gets said out loud too.
+  Sync Host) and sends it as `Authorization: Bearer <token>` on every call.
+  `server-bui` verifies the token against Clerk's signing keys (cached for an
+  hour) and resolves it to a real user row (cached for 60 s).
 - **Deep Discovery: finding a page anywhere on the site** — ask for a page
   that isn't on screen ("find the Expo Location page", "where are the
   referrals") and Bui explores the site in the background while you keep
@@ -266,65 +210,43 @@ no copy-paste, no breaking your flow.
   logged-in apps are opened in short-lived tabs of an unfocused worker
   window (at most 10 open, each closed as soon as it's read, images and
   fonts blocked). A live panel next to Bui's cursor shows what Jev is
-  weighing ([`src/content/DiscoveryPanel.tsx`](src/content/DiscoveryPanel.tsx));
+  weighing ([`src/content/panels/DiscoveryPanel.tsx`](src/content/panels/DiscoveryPanel.tsx));
   Bui then says the route out loud and Enter opens the page. Stops on a
   found page, 10 s of Jev thinking time or a 60 s safety limit. Button-only
   apps (React Native web) are not supported yet. Details:
   `docs/discovery/deep-discovery.md`.
 
-Point, Scroll, Click, Fill, Autofill, and Search are the browser action engine
-so far (highlight-many next), all resolved through the same `BuiAction` shape
-regardless of which provider answered.
 
 ## Coming next
 
+- Doing tasks, the remaining plan steps (see
+  [`docs/execution/jev-doing-status.md`](docs/execution/jev-doing-status.md)):
+  one Jev question for action and target together, code checks before and
+  after acting, trimming loop rules the replay suite no longer needs, and a
+  live run of the regression list
+- The "done" bar: finished work scores 0.70 to 0.87 from Jev against a 0.85
+  bar, so many endings say "not sure it's all finished"
+- Changes made while the user speaks are now sent to `/turn`; limits for noisy
+  pages and careless use still to be planned
+- Native `<select>` dropdowns and same origin iframes are not in the page map
+  yet
 - Deep Discovery follow-ups: button and tab navigation for React Native web
-  apps (built, parked on branch `feat/deep-discovery-react-native` because
-  it made link-based sites much slower), site memory so
-  repeat questions skip the search, reusing one loaded tab on heavy apps,
-  an eval set, and step-by-step route guidance on the user's own page
-
-- More gen-UI component types — today's registry (metric card, time-series
-  chart, checklist, page-target card, tip, prose summary) covers what's been
-  needed so far; more will get added as real usage surfaces a shape that
-  doesn't fit an existing one
-- The `LeftSidebar`'s Agents/saved-docs/skills sections are still hardcoded
-  mock data ([`src/components/overlay/mockData.ts`](src/components/overlay/mockData.ts))
-  — real data wiring deliberately deferred until there's a concrete
-  requirement, not forgotten
-- `src/components/overlay/AssistantOverlay.tsx` (plus `MainColumn`/
-  `RightSidebar`/`OverlayFooterBar`/`StatusMessage`/`TranscriptMessage`) is
-  the original full design-mockup panel, viewable via `src/dev-preview` —
-  superseded by `TamboRevealPanel` as what actually ships; still an open
-  call whether to keep it around as a design reference or retire it
-- Rewrite/Regenerate/Speak on the gen-UI panel's action bar are stub icons
-  only, not wired to real behavior yet
-- Expanding the action vocabulary — select/dropdown, checkbox/radio, and
-  actual form submission are still missing, needed for real-world forms.
-  Also a real Observer gap, not just a missing action: clicking a
-  listbox/menu/combobox popover open produces zero verification signal today
-  (`compareContexts.ts` and `dialogCollector.ts` only track buttons/links/
-  inputs/forms/`role="dialog"`, nothing for `role="listbox"`/`role="menu"`
-  popovers), so Bui can't tell a dropdown click worked at all — confirmed on
-  a real page, not yet fixed
-- Selection-aware operations (explain/summarize/rewrite/fix selected text) —
-  designed but not built yet, see `docs/context/context-operations-design.md`
-- Rich-text/contentEditable field support (many real "description" fields
-  aren't plain inputs)
-- Highlight-many — extending the same action engine
-- Batch actions on a marquee selection (highlight all / click all / ...)
-- Options page and side panel content
-- An `offscreen`-document mic capture path, so voice input only needs
-  microphone permission once (extension-wide) instead of per-website
-- Filler-audio escalation — `middle`/`end` clip tiers already exist
-  ([`src/services/fillerAudio`](src/services/fillerAudio)) but nothing plays
-  them yet for waits that drag on past the first filler
-- A way to open the input for typing that doesn't go through the voice
-  shortcut — right now opening it and starting to listen are the same action
-- Voice multi-step continuation — one utterance is one `/api/v1/turn` call
-  today, so a spoken multi-step request runs one action and stops; typed
-  input's 8-iteration execution loop doesn't apply to voice yet, even though
-  backend's action events already carry a `plan`
+  apps (parked on branch `feat/deep-discovery-react-native`), site memory so
+  repeat questions skip the search, and an eval set
+- More gen UI component types as real use needs them; Rewrite, Regenerate and
+  Speak on the panel's action bar are still stubs
+- The `LeftSidebar`'s sections use mock data
+  ([`src/components/overlay/mockData.ts`](src/components/overlay/mockData.ts)),
+  and `AssistantOverlay` with `MainColumn`, `RightSidebar`, `OverlayFooterBar`,
+  `StatusMessage` and `TranscriptMessage` is the original design mockup,
+  kept on purpose for now
+- Selection aware operations (explain, summarise, rewrite or fix selected
+  text), designed in `docs/context/context-operations-design.md`
+- An `offscreen` document mic capture path, so the microphone permission is
+  asked once for the extension instead of per website
+- Filler audio escalation: `middle` and `end` clip tiers exist in
+  [`src/services/fillerAudio`](src/services/fillerAudio) but nothing plays
+  them yet
 
 ## Getting started
 
@@ -392,157 +314,84 @@ google google.com
 
 ## Scripts
 
-| Command             | Description                         |
-| ------------------- | ----------------------------------- |
-| `pnpm dev`          | Start dev build with HMR            |
-| `pnpm build`        | Type-check and produce a prod build |
-| `pnpm preview`      | Preview the production build        |
-| `pnpm lint`         | Run ESLint                          |
-| `pnpm format`       | Format with Prettier                |
-| `pnpm format:check` | Check formatting without writing    |
+| Command             | Description                                                       |
+| ------------------- | ----------------------------------------------------------------- |
+| `pnpm dev`          | Start dev build with HMR                                          |
+| `pnpm build`        | Type-check and produce a build (load `dist/` into Chrome)         |
+| `pnpm page-audit`   | Rerun the page map and audit on saved pages (`--only <name>`)     |
+| `pnpm preview`      | Preview the production build                                      |
+| `pnpm lint`         | Run ESLint                                                        |
+| `pnpm format`       | Format with Prettier                                              |
+| `pnpm format:check` | Check formatting without writing                                  |
+
+The Jev replay suite lives in server-bui: `go run ./cmd/decide-eval` (see
+[`docs/execution/jev-doing-status.md`](docs/execution/jev-doing-status.md)).
 
 ## Folder structure
 
 ```
 src/
-  app/            shared app-level composition (providers, routers, etc.)
-  assets/         static assets imported by code (images, fonts)
-  background/     MV3 background service worker — AI/TTS relay, taskStore.ts
-                  (chrome.storage.session-backed task persistence, keyed per tab)
-    discovery/    Deep Discovery's search: index.ts (jobs per tab, fetch or
-                  worker-tab mode per site), runDiscovery.ts (best-first
-                  frontier, worker pool, stop rules), workerTabs.ts (the
-                  worker window, 10-tab limit, resource blocking),
-                  fetchPage.ts, requestVerdict.ts (Jev via /discover/step)
-  discovery/      page reading for Deep Discovery: extractPage.ts (links with
-                  landmark and sidebar path, headings, main text), urls.ts
-                  (normalising, blocked paths, URL templates), pageName.ts
-  components/
-    ui/           shadcn/ui primitives (generated via `npx shadcn add <name>`)
-    common/       shared, hand-written components
-    overlay/      the gen-UI panel's card components (StatCard, TrendCard,
-                  WorkingOnItCard, ShowMeOnPageCard, TipCallout, SummaryCard,
-                  LeftSidebar) plus the original full design-mockup tree
-                  (AssistantOverlay, MainColumn, RightSidebar,
-                  OverlayFooterBar, StatusMessage, TranscriptMessage) that
-                  TamboRevealPanel superseded — see "Coming next"
-  content/        the on-page overlay: cursor, highlight, marquee selection —
-                  no chat/dock UI, voice-only for input, see "Voice-only
-                  input" above (App.tsx also mounts the gen-UI reveal panel)
-  hooks/          shared React hooks (mouse tracking, cursor targeting, ...)
-    useBuiConversation.ts   orchestrates a whole task: submits, resumes a
-                  pending task on mount, wires the execution loop's callbacks
-  lib/            framework-agnostic library code (e.g. `cn`, `wait`)
-  ai/             AI decision layer for typed input — provider interface,
-                  ProviderResolver (tries each configured provider in order,
-                  falls back to an offline reply if none answer), and
-                  parseBuiAction, which validates the JSON that comes back
-                  into a typed BuiAction. The system instruction itself is
-                  backend-owned (server-bui's internal/prompt package) for
-                  both /api/v1/complete and /api/v1/turn now — this layer
-                  only sends the raw message/context and parses the result,
-                  it doesn't compose or send a prompt. `plan: string[]`
-                  (remaining sub-goals) rides alongside the chosen action as
-                  advisory context, never overriding what the live page
-                  snapshot says to actually do
-    providers/    BackendProvider — talks to server-bui's /api/v1/complete
-    tambo/        the gen-UI panel's own layer, unrelated to the typed-input
-                  AI decision layer above — registry.ts (the six registered
-                  components + Zod props schemas), buildComponentContent.ts
-                  (the validation gate: unknown component or schema mismatch
-                  fails loud instead of rendering), componentMeta.ts (one
-                  registry for per-component width/title/copy-download text
-                  extraction), WorkspaceFlow.tsx (the layout engine), and
-                  TamboRevealPanel.tsx (the actual panel, pre-opens empty
-                  before the first block arrives)
+  ai/             turn action parsing: actionSchema.ts (the /turn JSON shape),
+                  buiAction.ts, turnAction.ts
+    tambo/        the gen UI panel: registry.ts (components and Zod schemas),
+                  buildComponentContent.ts (validation gate), componentMeta.ts,
+                  WorkspaceFlow.tsx (layout), TamboRevealPanel.tsx
+  annotation/     drawing on the page: Annotator.ts (the pen and every stroke
+                  type), runAnnotation.ts, renderAnnotations.ts, resolver.ts, ink.ts
+  background/     MV3 service worker: every backend relay (index.ts,
+                  backendFetch.ts), clerkAuth.ts, annotate capture, locate,
+                  page capture for the corpus (development only)
+    discovery/    Deep Discovery's search (best first frontier, worker tabs,
+                  Jev verdicts via /discover/step)
+    stores/       tab scoped stores on chrome.storage.session: tasks,
+                  conversation memory, pending replies, agent jobs
   browser/
-    context/      the Observer's factual layer — collectors gather raw DOM
-                  facts only (buttons, links, inputs, headings, the active
-                  dialog if one is open), never interpret them; formatForPrompt.ts
-                  is the one place that decides what to foreground for the AI
-    actions/      DOM search/matching (elementFinder.ts) and the actual
-                  point/scroll/click/fill/autofill handlers (useElementActions.ts)
-  execution/      the Executor — executeStep.ts runs one action, executionLoop.ts
-                  is the plan → act → observe → replan loop itself (capped at
-                  8 iterations per task, stops on a repeat, an error, or a reply)
-  verification/   mechanical before/after page-snapshot diffing only (booleans:
-                  did the URL change, did a dialog change, ...), no interpretation
-  observation/    the Observer's semantic layer — turns the mechanical diff into
-                  named `ObservationEvent`s (a dialog opened/closed, a field's
-                  value was confirmed, a target wasn't found), added only when
-                  a real reproduced failure justifies a new event type.
-                  `Observation.confidence` ('strong'/'weak') separates a
-                  specific confirmation from a generic page-diff fallback
-  narration/      the Narrator — narrateStep.ts is the only place an
-                  ExecutionStep becomes user-facing text, and the only place
-                  that decides chat vs. speech; the Executor itself never
-                  produces text
-  session/        `TaskState` (the in-progress goal: original request, plan,
-                  last interaction, iteration count) and its React-state mirror
-  services/       DOM search + supporting browser-facing services
-    turn/         the /api/v1/turn SSE client — sseStream.ts parses the raw
-                  byte stream into typed events, runTurn.ts drives one turn
-                  from the background service worker and relays each event
-                  to the tab as it arrives; one AbortController per in-flight
-                  turn so starting a new recording supersedes (barge-in) the
-                  last one
-    tts/          text-to-speech. playAudio.ts/speakText is the one-shot
-                  path (proxied through server-bui's /api/v1/speech, used by
-                  typed input and by narrateStep's spoken narration);
-                  audioQueue.ts is the turn-specific sentence-by-sentence
-                  playback queue voice uses instead, with its own reorder
-                  buffer and stall-then-skip degradation. Both decode/play
-                  through the one shared AudioContext (playAudio.ts) and
-                  return a cancellable handle rather than a bare promise
-    fillerAudio/  short local clips played while a request is in flight,
-                  decoded once and cached per clip, cancellable the same
-                  way; also owns the short confirmation chime played the
-                  instant recording stops, before any network call
-    voice/        VoiceService interface + createPushToTalkVoiceService() —
-                  records with MediaRecorder and hands the raw blob off via
-                  onRecording(); no longer transcribes or talks to the
-                  backend itself, that moved to services/turn/ +
-                  useBuiConversation.ts
-    tabs/         chrome.tabs message protocol used by the search action (a
-                  content script can't call chrome.tabs.create directly)
-    tasks/        the relay client for saving/loading/clearing TaskState,
-                  mirrors how the AI/TTS relays talk to the background script
-    discovery/    message protocol and client for starting/cancelling a Deep
-                  Discovery search and receiving its live updates
-  stores/         app state (e.g. Zustand stores, to be added later)
+    context/      the page map: domTree.ts (tree, refs, covered elements, page
+                  text), diffContext.ts (change lines), collectors/
+    actions/      finding and acting on elements: elementFinder.ts (labels,
+                  fields), elementFiller.ts (pointer click, typing),
+                  useElementActions.ts (cursor pacing, click, fill)
+  components/
+    overlay/      gen UI card components plus the kept design mockup tree
+  const/          small shared constants
+  content/        the content script: index.tsx (mount), App.tsx,
+                  discoveryWorker.ts, mainWorldDebug.ts
+    panels/       JevPanel.tsx (hold Space), DiscoveryPanel.tsx, ErrorNote.tsx
+  cursor/         Bui's cursor: Cursor, CursorTrail, ClickRipple and their
+                  hooks, exported from index.ts
+  devtools/       development only: pageMapOverlay.ts (Ctrl+Shift), pageAudit.ts,
+                  pageCapture.ts, headlessAudit.ts (the headless runner's entry)
+  discovery/      page reading for Deep Discovery: extractPage.ts, urls.ts, pageName.ts
+  execution/      the doing loop: jevContinuationLoop.ts, executeStep.ts,
+                  safetyGate.ts, jevOutcome.ts, jevLive.ts (the live panel's store)
+  hooks/          useBuiConversation.ts (owns a turn and a doing task),
+                  useDiscovery.ts, useGestureCapture.ts, useVoiceInput.ts
+    shortcuts/    keyboard shortcuts (voice, gesture, hold Space, page map),
+                  exported from index.ts
+  lib/            framework agnostic helpers: timing.ts (cursor pacing),
+                  backendError.ts and errorNotice.ts (the error system), env.ts
+  narration/      spoken endings for doing tasks: narrateJev.ts
+  observation/    tripwires.ts, contextChangeWatcher.ts (while the user speaks),
+                  events.ts
+  options/        options page entry
+  services/       message protocols and clients per feature (turn, decide,
+                  tts, voice, discovery, locate, trace, memory, tasks, ...)
+  session/        task state, conversation memory, last interaction
+  stubs/          module stubs used by the Vite alias
   styles/         global CSS, Tailwind entry point
-  types/          shared TypeScript types, grouped into one folder per domain
-    chat/         e.g. `ChatMessage` (src/types/chat/message.ts, barrelled via index.ts)
-    browserContext/   the factual page-snapshot shape the Observer produces
-  utils/          small pure helper functions
-  sidepanel/      side panel entry (HTML + React root)
-  options/        options page entry (HTML + React root)
-  dev-preview/    standalone Vite entry showing AssistantOverlay full-screen
-                  with mock data — no auth, no backend, doesn't ship
-  reveal-preview/ standalone Vite entry showing the real TamboRevealPanel fed
-                  hand-picked or real-backend-captured block samples —
-                  doesn't ship, primary tool for checking a panel/layout
-                  change without a live backend
-  tambo-poc/      standalone Vite entry proving out the hold/reveal mechanism
-                  and raw Tambo rendering in isolation — doesn't ship
+  types/          shared types, one file per domain (annotation.ts,
+                  browserContext.ts, discovery.ts, overlay.ts)
+  verification/   waitForSettle.ts (the settle rule), withVerification.ts
+scripts/
+  page-audit/     run.mjs: bundles the audit and runs it headless on saved pages
 ```
 
-`test-fixtures/` (sibling to `src/`, not under it) holds dense manual test pages
-(a stress-test page with realistic tables/charts-worth-of-data, a clean minimal
-one) used to exercise the gen-UI panel against real page content — self-contained
-static HTML, open directly via `file://`, not served by Vite or shipped in the build.
-
-The Planner/Executor/Observer/Narrator split referenced in `docs/*.md`'s design discussions maps
-onto this structure informally today: `browser/context` + `verification` + `observation` together
-are the Observer, `execution/*` is the Executor, `narration/*` is the Narrator, and there's no
-separate Planner module yet — the plan is still produced by the same call that picks the action
-(`ai/actionSchema.ts`'s `plan` field).
+`src/dev-preview/` is a local, gitignored sandbox for design experiments.
 
 Path alias `@` points to `src/` (configured in both `vite.config.ts` and `tsconfig.app.json`).
 
-Shared types live under `src/types/<domain>/`, one folder per domain (e.g. `chat`), each
-with an `index.ts` barrel export — don't drop loose `.ts` files directly in `types/`.
-Small prop types that only one component uses can stay co-located with that component.
+Shared types live in `src/types/`, one file per domain. Small prop types that only one
+component uses can stay co-located with that component.
 
 ## Adding shadcn/ui components
 

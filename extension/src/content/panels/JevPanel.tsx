@@ -1,9 +1,9 @@
 import { Cpu } from 'lucide-react'
-import { motion } from 'motion/react'
 import type { MotionValue } from 'motion/react'
 
 import type { JevLiveState, JevLiveStep } from '@/execution/jevLive'
-import { useCursorAnchor } from '@/cursor'
+
+import { Bar, CursorPanel } from './CursorPanel'
 
 const PANEL_WIDTH = 380
 const RECENT_STEPS = 4
@@ -14,17 +14,6 @@ type JevPanelProps = {
   y: MotionValue<number>
 }
 
-function Bar({ value, className }: { value: number; className: string }) {
-  return (
-    <div className="h-[6px] flex-1 overflow-hidden rounded-full bg-white/10">
-      <div
-        className={`h-full rounded-full ${className}`}
-        style={{ width: `${Math.round(Math.min(Math.max(value, 0), 1) * 100)}%` }}
-      />
-    </div>
-  )
-}
-
 function score(value: number | undefined): string {
   return value === undefined || value < 0 ? '–' : value.toFixed(2)
 }
@@ -33,9 +22,8 @@ function headline(state: JevLiveState): string {
   const step = state.steps.length
   switch (state.phase) {
     case 'deciding':
-      return `Jev · step ${step + 1} · deciding`
     case 'acting':
-      return `Jev · step ${step + 1} · acting`
+      return `Jev · step ${step + 1} · ${state.phase}`
     case 'settling':
       return `Jev · step ${step} · watching the page`
     default:
@@ -119,32 +107,24 @@ function StepDetail({ step }: { step: JevLiveStep }) {
 }
 
 export function JevPanel({ state, x, y }: JevPanelProps) {
-  const { ref: panelRef, left, top } = useCursorAnchor(x, y, PANEL_WIDTH)
   const current = state?.steps.at(-1)
   const earlier = state ? state.steps.slice(0, -1).slice(-RECENT_STEPS) : []
 
   return (
-    <motion.div
-      ref={panelRef}
-      className="pointer-events-none fixed top-0 left-0 z-[2147483646] rounded-2xl border border-white/10 bg-[#161618]/95 p-3 font-sans text-[13px] text-white shadow-2xl backdrop-blur-md"
-      style={{ x: left, y: top, width: PANEL_WIDTH }}
-      initial={{ opacity: 0, scale: 0.96 }}
-      animate={{ opacity: 1, scale: 1 }}
-      exit={{ opacity: 0, scale: 0.96 }}
-      transition={{ duration: 0.12 }}
-    >
-      <div className="flex items-center gap-2">
-        <Cpu className="size-3.5 shrink-0 text-white/55" strokeWidth={2} />
-        <div className="min-w-0 flex-1 truncate font-medium">
-          {state ? headline(state) : 'Jev · no task yet'}
-        </div>
-        {state && (
+    <CursorPanel
+      icon={<Cpu className="size-3.5 shrink-0 text-white/55" strokeWidth={2} />}
+      title={state ? headline(state) : 'Jev · no task yet'}
+      trailing={
+        state && (
           <span className="shrink-0 font-mono text-[11px] text-white/40 tabular-nums">
             {(((state.endedAt ?? state.updatedAt) - state.startedAt) / 1000).toFixed(1)}s
           </span>
-        )}
-      </div>
-
+        )
+      }
+      width={PANEL_WIDTH}
+      x={x}
+      y={y}
+    >
       {!state && (
         <div className="mt-1 text-white/60">Ask Bui to do something, then hold Space to watch.</div>
       )}
@@ -196,6 +176,6 @@ export function JevPanel({ state, x, y }: JevPanelProps) {
           )}
         </>
       )}
-    </motion.div>
+    </CursorPanel>
   )
 }

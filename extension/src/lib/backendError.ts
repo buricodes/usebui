@@ -65,11 +65,19 @@ export function makeBackendError(
   extra: Partial<Omit<BackendError, 'reason'>> = {},
 ): BackendError {
   return {
+    ...extra,
     reason,
     message: extra.message ?? MESSAGES_BY_REASON[reason] ?? FALLBACK_MESSAGE,
     retryable: extra.retryable ?? reason !== 'unauthorized',
-    ...extra,
   }
+}
+
+export function errorFromCaught(reason: BackendErrorReason, error: unknown): BackendError {
+  return makeBackendError(reason, { detail: describeException(error) })
+}
+
+export function mapResult<T, U>(result: BackendResult<T>, map: (data: T) => U): BackendResult<U> {
+  return result.ok ? { ok: true, data: map(result.data) } : result
 }
 
 export function parseBackendError(payload: unknown, status?: number): BackendError {
@@ -81,7 +89,7 @@ export function parseBackendError(payload: unknown, status?: number): BackendErr
   const fallback = MESSAGES_BY_REASON[reason] ?? FALLBACK_MESSAGE
   return makeBackendError(reason, {
     message: classified ? (asString(body.message) ?? fallback) : fallback,
-    retryable: typeof info.retryable === 'boolean' ? info.retryable : reason !== 'unauthorized',
+    retryable: typeof info.retryable === 'boolean' ? info.retryable : undefined,
     provider: asString(info.provider),
     detail: asString(info.detail) ?? (classified ? undefined : asString(body.message)),
     stage: asString(body.stage),

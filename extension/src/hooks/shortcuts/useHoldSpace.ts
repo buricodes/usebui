@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 
 const HOLD_MS = 250
+const TAP_SCROLL_SHARE = 0.85
 const TYPING_SELECTOR =
   'input, textarea, select, button, a[href], [contenteditable="true"], [role="button"], [role="textbox"], [role="checkbox"], [role="menuitem"], [role="option"], [role="tab"]'
 
@@ -12,34 +13,35 @@ function isPlainTarget(target: EventTarget | null): boolean {
 
 export function useHoldSpace(): boolean {
   const [held, setHeld] = useState(false)
-  const pressedAt = useRef<number | null>(null)
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => {
+    let pressedAt: number | null = null
+    let timer: ReturnType<typeof setTimeout> | null = null
+
     function clear() {
-      if (timer.current) clearTimeout(timer.current)
-      timer.current = null
-      pressedAt.current = null
+      if (timer) clearTimeout(timer)
+      timer = null
+      pressedAt = null
     }
 
     function onKeyDown(event: KeyboardEvent) {
       if (event.code !== 'Space' || event.metaKey || event.ctrlKey || event.altKey) return
       if (!isPlainTarget(event.target)) return
       event.preventDefault()
-      if (event.repeat || pressedAt.current !== null) return
-      pressedAt.current = performance.now()
-      timer.current = setTimeout(() => setHeld(true), HOLD_MS)
+      if (event.repeat || pressedAt !== null) return
+      pressedAt = performance.now()
+      timer = setTimeout(() => setHeld(true), HOLD_MS)
     }
 
     function onKeyUp(event: KeyboardEvent) {
-      if (event.code !== 'Space' || pressedAt.current === null) return
-      const heldFor = performance.now() - pressedAt.current
+      if (event.code !== 'Space' || pressedAt === null) return
+      const heldFor = performance.now() - pressedAt
       clear()
       event.preventDefault()
       if (heldFor < HOLD_MS) {
         const direction = event.shiftKey ? -1 : 1
         window.scrollBy({
-          top: direction * Math.round(window.innerHeight * 0.85),
+          top: direction * Math.round(window.innerHeight * TAP_SCROLL_SHARE),
           behavior: 'smooth',
         })
       }

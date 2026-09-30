@@ -11,3 +11,5 @@ export type BuiAction =
   | { type: 'fill'; target: string; value: string }
   | { type: 'search'; query: string }
   | CommonBuiAction
+
+export type ExecutableAction = Exclude<BuiAction, CommonBuiAction>

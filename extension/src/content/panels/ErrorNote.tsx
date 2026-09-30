@@ -54,15 +54,14 @@ export function ErrorNote({ notice, x, y }: ErrorNoteProps) {
   useEffect(() => {
     let annotator: Annotator | null = null
     let cancelled = false
-    const cursor: AnnotatorAnchor = {
-      rect: () => new DOMRect(x.get(), y.get(), CURSOR_SIZE, CURSOR_SIZE),
-    }
+    const cursorRect = () => new DOMRect(x.get(), y.get(), CURSOR_SIZE, CURSOR_SIZE)
+    const cursor: AnnotatorAnchor = { rect: cursorRect }
 
     const write = setTimeout(
       async () => {
         await loadHandFont()
         if (cancelled) return
-        const ink = inkFor(new DOMRect(x.get(), y.get(), CURSOR_SIZE, CURSOR_SIZE))
+        const ink = inkFor(cursorRect())
         annotator = new Annotator({ colour: ink.colour })
         annotator.note(cursor, {
           text: wrapLines(text),

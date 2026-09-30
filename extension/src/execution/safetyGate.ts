@@ -1,12 +1,14 @@
 import {
   collapseWhitespace,
+  FILLABLE_SELECTOR,
   getAccessibleText,
   getFieldLabel,
   isSecretField,
+  readFieldText,
 } from '@/browser/actions/elementFinder'
 import type { BuiAction } from '@/ai/buiAction'
-
-export type FinalVerb = 'send' | 'post' | 'save' | 'delete' | 'invite'
+import type { FinalVerb } from '@/ai/turnAction'
+import { truncate } from '@/lib/text'
 
 export type GateVerdict =
   | { kind: 'free' }
@@ -30,20 +32,14 @@ const FINAL_WHEN_FILLED_WORDS: [FinalVerb, RegExp][] = [
   ['invite', /\bshare\b/i],
   ['save', /\bcreate\b/i],
 ]
-const EDITABLE_SELECTOR =
-  'textarea, input[type="text"], input:not([type]), [contenteditable="true"]'
 const COMPOSE_CONTAINER_SELECTOR = 'form, [role="dialog"], [role="alertdialog"], dialog'
 
 function hasFilledEditable(element: HTMLElement): boolean {
   const container = element.closest(COMPOSE_CONTAINER_SELECTOR)
   if (!container) return false
-  return Array.from(container.querySelectorAll<HTMLElement>(EDITABLE_SELECTOR)).some((field) => {
-    const value =
-      field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement
-        ? field.value
-        : field.innerText
-    return value.trim() !== ''
-  })
+  return Array.from(container.querySelectorAll<HTMLElement>(FILLABLE_SELECTOR)).some(
+    (field) => readFieldText(field).trim() !== '',
+  )
 }
 const MAX_LABEL_CHARS = 60
 const MAX_CONTROL_LABEL_CHARS = 40
@@ -76,7 +72,7 @@ function labelOf(element: HTMLElement): string {
       element.getAttribute('value') ||
       '',
   )
-  return text.length > MAX_LABEL_CHARS ? `${text.slice(0, MAX_LABEL_CHARS)}…` : text
+  return truncate(text, MAX_LABEL_CHARS)
 }
 
 function isFormSubmit(element: HTMLElement): boolean {

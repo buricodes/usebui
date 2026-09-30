@@ -5,13 +5,12 @@ import type { MotionValue } from 'motion/react'
 import { PEN_EASE } from '@/annotation/Annotator'
 import type { PenPoint } from '@/annotation/Annotator'
 import { pushDebugLogs } from '@/lib/debugLog'
-import { CURSOR_GLIDE_DURATION_MS } from '@/lib/timing'
+import { glideDurationMs } from '@/lib/timing'
 
 const FOLLOW_OFFSET_X = 20
 const FOLLOW_OFFSET_Y = 20
 const RESUME_FOLLOW_THRESHOLD_PX = 32
 
-const GLIDE_DURATION = CURSOR_GLIDE_DURATION_MS / 1000
 const DRAWING_HOLD_MS = 350
 const PEN_TIP_OFFSET_X = 6
 const PEN_TIP_OFFSET_Y = 4
@@ -69,13 +68,15 @@ export function useCursorTarget(mouseX: MotionValue<number>, mouseY: MotionValue
     setIsGliding(true)
   }
 
-  function moveTo(x: number, y: number) {
-    pushDebugLogs([`[cursor] moveTo ${JSON.stringify({ x, y })}`])
+  function moveTo(x: number, y: number): number {
+    const durationMs = glideDurationMs(Math.hypot(x - targetX.get(), y - targetY.get()))
+    pushDebugLogs([`[cursor] moveTo ${JSON.stringify({ x, y, durationMs })}`])
     park()
     activeGlide.current = [
-      animate(targetX, x, { duration: GLIDE_DURATION, ease: 'easeInOut' }),
-      animate(targetY, y, { duration: GLIDE_DURATION, ease: 'easeInOut' }),
+      animate(targetX, x, { duration: durationMs / 1000, ease: 'easeInOut' }),
+      animate(targetY, y, { duration: durationMs / 1000, ease: 'easeInOut' }),
     ]
+    return durationMs
   }
 
   function trace(points: PenPoint[], durationMs: number, linear = false) {

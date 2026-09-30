@@ -1,5 +1,8 @@
-import type { FinalVerb } from '@/execution/safetyGate'
 import type { CommonBuiAction } from '@/ai/buiAction'
+
+export const FINAL_VERBS = ['send', 'post', 'save', 'delete', 'invite'] as const
+
+export type FinalVerb = (typeof FINAL_VERBS)[number]
 
 export type TurnAction =
   | CommonBuiAction

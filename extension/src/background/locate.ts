@@ -1,53 +1,42 @@
-import { pushDebugLogs } from '@/lib/debugLog'
-import { describeException, makeBackendError } from '@/lib/backendError'
+import { arrayBufferToBase64 } from '@/lib/audioEncoding'
+import { describeException, errorFromCaught, mapResult } from '@/lib/backendError'
 import type { BackendResult } from '@/lib/backendError'
+import { pushDebugLogs } from '@/lib/debugLog'
 import { BUI_LOCATE_MESSAGE } from '@/services/locate/protocol'
 import type { LocateMessageRequest, LocateResult } from '@/services/locate/protocol'
-import { arrayBufferToBase64 } from '@/lib/audioEncoding'
 
 import { captureViewport } from './annotateCapture'
 import { backendJson } from './backendFetch'
+import { onMessage } from './messaging'
 
 async function locate(
   message: LocateMessageRequest,
   windowId: number,
 ): Promise<BackendResult<LocateResult | null>> {
   const image = await captureViewport(windowId)
+  const { width, height } = image
   const result = await backendJson<Omit<LocateResult, 'width' | 'height'> | undefined>(
     'locate',
     '/api/v1/locate',
     {
       json: {
-        goal: message.goal,
-        userWords: message.userWords,
-        steps: message.steps,
+        ...message,
         image: arrayBufferToBase64(await image.blob.arrayBuffer()),
-        width: image.width,
-        height: image.height,
+        width,
+        height,
       },
     },
   )
-  if (!result.ok) return result
-  return {
-    ok: true,
-    data: result.data ? { ...result.data, width: image.width, height: image.height } : null,
-  }
+  return mapResult(result, (data) => (data ? { ...data, width, height } : null))
 }
 
 export function registerLocateHandler() {
-  chrome.runtime.onMessage.addListener((message: LocateMessageRequest, sender, sendResponse) => {
-    if (message?.type !== BUI_LOCATE_MESSAGE) return undefined
+  onMessage<LocateMessageRequest>(BUI_LOCATE_MESSAGE, (message, sender) => {
     const windowId = sender.tab?.windowId
-    if (windowId === undefined) return undefined
-    locate(message, windowId)
-      .then(sendResponse)
-      .catch((error) => {
-        pushDebugLogs([`[locate] failed: ${describeException(error)}`])
-        sendResponse({
-          ok: false,
-          error: makeBackendError('extension', { detail: describeException(error) }),
-        })
-      })
-    return true
+    if (windowId === undefined) return
+    return locate(message, windowId).catch((error) => {
+      pushDebugLogs([`[locate] failed: ${describeException(error)}`])
+      return { ok: false, error: errorFromCaught('extension', error) }
+    })
   })
 }

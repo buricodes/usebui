@@ -1,13 +1,14 @@
 import type { TaskOutcome } from '@/session/lastInteraction'
 
-import type { JevLoopEnding, JevLoopOutcome, JevStepRecord } from './jevContinuationLoop'
+import { truncate } from '@/lib/text'
+
+import type { JevLoopEnding, JevLoopOutcome, JevStepRecord } from './jevTypes'
 
 const MAX_VALUE_CHARS = 80
 const MAX_NOTE_CHARS = 400
 
 function quote(text: string): string {
-  const trimmed = text.length > MAX_VALUE_CHARS ? `${text.slice(0, MAX_VALUE_CHARS)}…` : text
-  return `"${trimmed}"`
+  return `"${truncate(text, MAX_VALUE_CHARS)}"`
 }
 
 function describeResult(step: JevStepRecord): string {
@@ -77,13 +78,14 @@ export function toTaskOutcome(outcome: JevLoopOutcome, spokenEnding: string): Ta
   const verb = outcome.detail?.verb
   const detail = label ? ` (button "${label}"${verb ? `, a ${verb} action` : ''})` : ''
   const described = ENDING_DESCRIPTIONS[outcome.ending] + detail
+  const last = outcome.lastInteraction
   return {
     userRequest: outcome.goal,
-    action: outcome.lastInteraction?.action,
-    verification: outcome.lastInteraction?.verification,
-    events: outcome.lastInteraction?.events,
-    contextChanges: outcome.lastInteraction?.contextChanges,
-    tripwires: outcome.lastInteraction?.tripwires,
+    action: last?.action,
+    verification: last?.verification,
+    events: last?.events,
+    contextChanges: last?.contextChanges,
+    tripwires: last?.tripwires,
     steps: outcome.steps.map(describeJevStep),
     outcome: spokenEnding ? `${described}. Bui said: "${spokenEnding}"` : described,
   }

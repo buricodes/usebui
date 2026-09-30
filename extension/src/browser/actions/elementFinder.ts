@@ -56,20 +56,22 @@ function normalizeQuery(query: string): string {
   return normalized.trim()
 }
 
-export function isRenderable(element: HTMLElement): boolean {
-  const style = getComputedStyle(element)
+export function isRenderable(
+  element: HTMLElement,
+  style: CSSStyleDeclaration = getComputedStyle(element),
+): boolean {
   if (style.visibility === 'hidden' || style.display === 'none') return false
   if (style.display === 'contents') return true
   return !(element.offsetParent === null && style.position !== 'fixed')
 }
 
-export function isVisible(element: HTMLElement): boolean {
-  if (!isRenderable(element)) return false
-  const style = getComputedStyle(element)
+export function isVisible(
+  element: HTMLElement,
+  style: CSSStyleDeclaration = getComputedStyle(element),
+): boolean {
+  if (!isRenderable(element, style)) return false
 
-  const isCheckable =
-    element instanceof HTMLInputElement && (element.type === 'checkbox' || element.type === 'radio')
-  if (isCheckable) return true
+  if (isNativeCheckable(element)) return true
 
   if (Number(style.opacity) === 0) return false
   const rect = element.getBoundingClientRect()
@@ -104,7 +106,26 @@ export function getAccessibleText(element: HTMLElement): string {
   if (attributeText) return attributeText.trim()
 
   const rendered = collapseWhitespace(element.innerText || element.textContent || '')
-  return collapseExactDuplicate(rendered)
+  if (rendered) return collapseExactDuplicate(rendered)
+  return element.getAttribute('data-tooltip')?.trim() ?? ''
+}
+
+export function readFieldText(element: HTMLElement): string {
+  return element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement
+    ? element.value
+    : element.innerText
+}
+
+export function isNativeCheckable(element: HTMLElement): element is HTMLInputElement {
+  return (
+    element instanceof HTMLInputElement && (element.type === 'checkbox' || element.type === 'radio')
+  )
+}
+
+export function isDisabled(element: HTMLElement): boolean {
+  const nativeDisabled =
+    'disabled' in element && (element as unknown as { disabled: boolean }).disabled
+  return nativeDisabled || element.getAttribute('aria-disabled') === 'true'
 }
 
 export function getElementState(element: HTMLElement): {
@@ -112,6 +133,7 @@ export function getElementState(element: HTMLElement): {
   current?: boolean
   expanded?: boolean
   checked?: boolean
+  pressed?: boolean
   disabled?: boolean
 } {
   const state: {
@@ -119,6 +141,7 @@ export function getElementState(element: HTMLElement): {
     current?: boolean
     expanded?: boolean
     checked?: boolean
+    pressed?: boolean
     disabled?: boolean
   } = {}
   if (element.getAttribute('aria-selected') === 'true') state.selected = true
@@ -127,16 +150,16 @@ export function getElementState(element: HTMLElement): {
   if (current && current !== 'false') state.current = true
 
   if (element.getAttribute('aria-expanded') === 'true') state.expanded = true
+  if (element.getAttribute('aria-pressed') === 'true') state.pressed = true
 
-  const isNativeCheckable =
-    element instanceof HTMLInputElement && (element.type === 'checkbox' || element.type === 'radio')
-  if (element.getAttribute('aria-checked') === 'true' || (isNativeCheckable && element.checked)) {
+  if (
+    element.getAttribute('aria-checked') === 'true' ||
+    (isNativeCheckable(element) && element.checked)
+  ) {
     state.checked = true
   }
 
-  const nativeDisabled =
-    'disabled' in element && (element as unknown as { disabled: boolean }).disabled
-  if (nativeDisabled || element.getAttribute('aria-disabled') === 'true') state.disabled = true
+  if (isDisabled(element)) state.disabled = true
 
   return state
 }
@@ -185,6 +208,18 @@ export function resolveElementByText(query: string): HTMLElement | null {
   return findLandmark(query) ?? findByText(query)?.element ?? null
 }
 
+export function fieldLabelHints(element: HTMLElement): string[] {
+  const hints = new Set([
+    getFieldLabel(element),
+    element.getAttribute('aria-label') ?? '',
+    element.getAttribute('placeholder') ?? '',
+    element.getAttribute('name') ?? '',
+    element.matches(FILLABLE_SELECTOR) ? precedingLabelText(element) : '',
+  ])
+  hints.delete('')
+  return Array.from(hints)
+}
+
 export function getFieldLabel(element: HTMLElement): string {
   const ariaLabel = element.getAttribute('aria-label')
   if (ariaLabel) return ariaLabel.trim()
@@ -221,7 +256,15 @@ export function getFieldLabel(element: HTMLElement): string {
 }
 
 const MAX_NEARBY_LABEL_CHARS = 60
-const MAX_NEARBY_LABEL_DEPTH = 4
+const MAX_NEARBY_LABEL_DEPTH = 8
+
+function holdsSeveralVisibleFields(container: HTMLElement): boolean {
+  let count = 0
+  for (const field of container.querySelectorAll<HTMLElement>(FILLABLE_SELECTOR)) {
+    if (isVisible(field) && ++count > 1) return true
+  }
+  return false
+}
 
 function precedingLabelText(element: HTMLElement): string {
   let node: HTMLElement = element
@@ -232,7 +275,7 @@ function precedingLabelText(element: HTMLElement): string {
       if (text && text.length <= MAX_NEARBY_LABEL_CHARS) return text
     }
     const parent = node.parentElement
-    if (!parent || parent.querySelectorAll(FILLABLE_SELECTOR).length > 1) break
+    if (!parent || holdsSeveralVisibleFields(parent)) break
     node = parent
   }
   return ''
@@ -265,8 +308,11 @@ export function resolveFillableField(query: string): HTMLElement | null {
 const SECRET_AUTOCOMPLETE = /\b(current-password|new-password|one-time-code|cc-[a-z-]+)\b/i
 const SECRET_LABEL = /\b(password|passcode|card number|cvv|cvc|security code|expiry|iban)\b/i
 
-export function isSecretField(element: HTMLElement): boolean {
+export function isSecretField(
+  element: HTMLElement,
+  label: string = getFieldLabel(element),
+): boolean {
   if (element instanceof HTMLInputElement && element.type === 'password') return true
   if (SECRET_AUTOCOMPLETE.test(element.getAttribute('autocomplete') ?? '')) return true
-  return SECRET_LABEL.test(getFieldLabel(element) || element.getAttribute('placeholder') || '')
+  return SECRET_LABEL.test(label || element.getAttribute('placeholder') || '')
 }
