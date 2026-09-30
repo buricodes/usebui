@@ -10,9 +10,9 @@ import (
 
 func AIProviders() map[string]ai.Provider {
 	return map[string]ai.Provider{
-		"claude-cli":      ai.NewClaudeCLIProvider(global.Config.Claude),
-		"claude-api":      ai.NewClaudeAPIProvider(os.Getenv("ANTHROPIC_API_KEY"), global.Config.Anthropic),
-		"claude-api-fast": ai.NewClaudeAPIProvider(os.Getenv("ANTHROPIC_API_KEY"), fastAnthropic()),
+		ai.ProviderClaudeCLI:     ai.NewClaudeCLIProvider(global.Config.Claude),
+		ai.ProviderClaudeAPI:     ai.NewClaudeAPIProvider(os.Getenv("ANTHROPIC_API_KEY"), global.Config.Anthropic),
+		ai.ProviderClaudeAPIFast: ai.NewClaudeAPIProvider(os.Getenv("ANTHROPIC_API_KEY"), fastAnthropic()),
 	}
 }
 

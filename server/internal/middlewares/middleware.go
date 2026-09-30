@@ -16,8 +16,8 @@ type Container struct {
 func NewMiddlewareContainer(services *service.Container) *Container {
 	keys := newJWKCache()
 	return &Container{
-		ClerkAuth:      ClerkAuth(services.UserService, keys, false),
-		ClerkAuthFresh: ClerkAuth(services.UserService, keys, true),
+		ClerkAuth:      ClerkAuth(services.UserService.GetByClerkIDCached, keys),
+		ClerkAuthFresh: ClerkAuth(services.UserService.GetByClerkID, keys),
 		RequestLogger:  RequestLogger(),
 		CORS:           CORS(),
 	}

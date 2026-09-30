@@ -11,9 +11,8 @@ import (
 	"time"
 
 	"server-bui/global"
-	"server-bui/pkg/setting"
-
 	"server-bui/pkg/apperr"
+	"server-bui/pkg/setting"
 )
 
 const claudeAPIBaseURL = "https://api.anthropic.com/v1/messages"

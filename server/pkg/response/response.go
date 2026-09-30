@@ -19,7 +19,8 @@ func OK(c *gin.Context, data any) {
 
 func Fail(c *gin.Context, status int, detail string) {
 	e := apperr.FromStatus(status, detail)
-	c.JSON(status, Body{Code: status, Message: e.Message, Error: &e.Info})
+	e.Status = status
+	Error(c, e)
 }
 
 func Error(c *gin.Context, e *apperr.Error) {

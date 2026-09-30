@@ -16,6 +16,12 @@ type Provider interface {
 	Available(ctx context.Context) bool
 }
 
+const (
+	ProviderClaudeCLI     = "claude-cli"
+	ProviderClaudeAPI     = "claude-api"
+	ProviderClaudeAPIFast = "claude-api-fast"
+)
+
 var ErrProviderBusy = fmt.Errorf("provider: at capacity, try again shortly: %w", apperr.ErrBusy)
 
 func acquireSemaphore(ctx context.Context, sem chan struct{}) (release func(), err error) {

@@ -2,44 +2,35 @@ package middlewares
 
 import (
 	"context"
-	"sync"
 	"time"
 
 	"github.com/clerk/clerk-sdk-go/v2"
 	"github.com/clerk/clerk-sdk-go/v2/jwt"
+
+	"server-bui/pkg/ttlcache"
 )
 
-const jwkCacheTTL = time.Hour
-
-type cachedJWK struct {
-	key       *clerk.JSONWebKey
-	fetchedAt time.Time
-}
+const (
+	jwkCacheTTL        = time.Hour
+	jwkCacheMaxEntries = 16
+)
 
 type jwkCache struct {
-	mu   sync.Mutex
-	keys map[string]cachedJWK
+	keys *ttlcache.Cache[string, *clerk.JSONWebKey]
 }
 
 func newJWKCache() *jwkCache {
-	return &jwkCache{keys: map[string]cachedJWK{}}
+	return &jwkCache{keys: ttlcache.New[string, *clerk.JSONWebKey](jwkCacheTTL, jwkCacheMaxEntries)}
 }
 
 func (c *jwkCache) get(ctx context.Context, keyID string) (*clerk.JSONWebKey, error) {
-	c.mu.Lock()
-	entry, ok := c.keys[keyID]
-	c.mu.Unlock()
-	if ok && time.Since(entry.fetchedAt) < jwkCacheTTL {
-		return entry.key, nil
+	if key, ok := c.keys.Get(keyID); ok {
+		return key, nil
 	}
-
 	key, err := jwt.GetJSONWebKey(ctx, &jwt.GetJSONWebKeyParams{KeyID: keyID})
 	if err != nil {
 		return nil, err
 	}
-
-	c.mu.Lock()
-	c.keys[keyID] = cachedJWK{key: key, fetchedAt: time.Now()}
-	c.mu.Unlock()
+	c.keys.Put(keyID, key)
 	return key, nil
 }

@@ -11,6 +11,7 @@ import (
 	"server-bui/global"
 	"server-bui/internal/models"
 	"server-bui/internal/uicomponent"
+	"server-bui/pkg/utils"
 )
 
 type pendingBlockReveal struct {
@@ -45,7 +46,7 @@ func (tc *TurnController) emitUIBlock(c *gin.Context, id string, b models.UIBloc
 
 		normalized, err := spec.Validate(b.Data)
 		if err != nil {
-			global.Logger.Warn("model's ui block data failed validation, dropping", "blockId", id, "component", b.Component, "error", err.Error(), "dataPreview", previewString(string(b.Data), 500))
+			global.Logger.Warn("model's ui block data failed validation, dropping", "blockId", id, "component", b.Component, "error", err.Error(), "dataPreview", utils.Truncate(string(b.Data), 500))
 			return false
 		}
 

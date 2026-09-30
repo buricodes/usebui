@@ -21,6 +21,7 @@ import (
 	"server-bui/pkg/apperr"
 	"server-bui/pkg/jsonutil"
 	"server-bui/pkg/response"
+	"server-bui/pkg/utils"
 )
 
 type ackResult struct {
@@ -130,7 +131,7 @@ func (tc *TurnController) Turn(c *gin.Context) {
 	}
 	agentsBusy := !tc.jobService.AnyAgentFree()
 
-	composedMessage, contextPrefixLen := prompt.ComposeActionPrompt(transcript, req.browserCtx, req.historySummary, req.recentTurns, req.lastInteraction, req.plan, req.gestureCandidates, req.pendingReply, pendingJob, agentsBusy)
+	composedMessage, contextPrefixLen := prompt.ComposeActionPrompt(transcript, req.browserCtx, req.historySummary, req.recentTurns, req.lastInteraction, req.plan, req.gestureCandidates, req.pageChanges, req.pendingReply, pendingJob, agentsBusy)
 	contextBytes := len(req.contextRaw)
 	global.Logger.Info("composed turn prompt",
 		"elapsedMs", time.Since(start).Milliseconds(),
@@ -143,6 +144,7 @@ func (tc *TurnController) Turn(c *gin.Context) {
 		"historySummaryBytes", len(req.historySummary),
 		"recentTurnCount", len(req.recentTurns),
 		"hasPendingReply", req.pendingReply != nil,
+		"pageChanges", len(req.pageChanges),
 		"proactive", req.proactive,
 	)
 	if contextBytes > global.Config.Turn.LargeContextWarnBytes {
@@ -192,7 +194,7 @@ func (tc *TurnController) Turn(c *gin.Context) {
 				blocksSent = true
 				var blocks []models.UIBlockInstruction
 				if err := json.Unmarshal(raw, &blocks); err != nil {
-					global.Logger.Warn("model's blocks array failed to parse, dropping", "error", err.Error(), "rawPreview", previewString(string(raw), 500))
+					global.Logger.Warn("model's blocks array failed to parse, dropping", "error", err.Error(), "rawPreview", utils.Truncate(string(raw), 500))
 				} else {
 					blocksCh <- blocks
 				}
@@ -327,12 +329,12 @@ collectingSentences:
 	}
 
 	if parseFailed && earlyActionEmitted {
-		global.Logger.Warn("model returned malformed JSON after the annotate hand-off, ignoring", "elapsedMs", time.Since(start).Milliseconds(), "contentPreview", previewString(content, 500))
+		global.Logger.Warn("model returned malformed JSON after the annotate hand-off, ignoring", "elapsedMs", time.Since(start).Milliseconds(), "contentPreview", utils.Truncate(content, 500))
 		tc.emit(c, "done", models.DoneEvent{TotalSentences: sentenceIndex, PendingJob: pendingJobStatus})
 		return
 	}
 	if parseFailed {
-		global.Logger.Warn("model returned malformed JSON", "elapsedMs", time.Since(start).Milliseconds(), "contentPreview", previewString(content, 500))
+		global.Logger.Warn("model returned malformed JSON", "elapsedMs", time.Since(start).Milliseconds(), "contentPreview", utils.Truncate(content, 500))
 		emitError(c, "llm", errors.New("model returned malformed JSON"))
 		if !realSentenceSpoken {
 			tc.speakSentence(c, ctx, req.ttsProvider, sentenceIndex, modelFailureLine, start)
@@ -343,7 +345,7 @@ collectingSentences:
 	}
 
 	if problems := validateTurnCompletion(parsed, firstTopLevelKey(content)); len(problems) > 0 {
-		global.Logger.Warn("turn response failed validation", "promptVersion", prompt.TurnActionPromptVersion, "type", parsed.Type, "problems", strings.Join(problems, "; "), "contentPreview", previewString(content, 300))
+		global.Logger.Warn("turn response failed validation", "promptVersion", prompt.TurnActionPromptVersion, "type", parsed.Type, "problems", strings.Join(problems, "; "), "contentPreview", utils.Truncate(content, 300))
 	}
 
 	if parsed.Type == "background_task" {
@@ -447,11 +449,4 @@ func (tc *TurnController) speakAcknowledgment(c *gin.Context, ctx context.Contex
 
 func (tc *TurnController) emit(c *gin.Context, event string, payload any) {
 	emitSSE(c, event, payload)
-}
-
-func previewString(s string, n int) string {
-	if len(s) <= n {
-		return s
-	}
-	return s[:n] + "…"
 }

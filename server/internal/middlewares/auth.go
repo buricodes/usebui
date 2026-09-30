@@ -1,26 +1,27 @@
 package middlewares
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strings"
-	"time"
 
+	"github.com/clerk/clerk-sdk-go/v2"
 	"github.com/clerk/clerk-sdk-go/v2/jwt"
 	"github.com/gin-gonic/gin"
 	josejwt "github.com/go-jose/go-jose/v3/jwt"
 
 	"server-bui/global"
 	"server-bui/internal/repo"
-	"server-bui/internal/service/user"
 	"server-bui/pkg/response"
 )
 
 const ContextUserKey = "user"
 
-func ClerkAuth(userService *user.UserService, keys *jwkCache, fresh bool) gin.HandlerFunc {
+type userLookup func(ctx context.Context, clerkID string) (repo.User, error)
+
+func ClerkAuth(lookup userLookup, keys *jwkCache) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		verifyStart := time.Now()
 		token := bearerToken(c.GetHeader("Authorization"))
 		if token == "" {
 			response.Fail(c, http.StatusUnauthorized, "missing session token")
@@ -28,35 +29,14 @@ func ClerkAuth(userService *user.UserService, keys *jwkCache, fresh bool) gin.Ha
 			return
 		}
 
-		keyID, err := tokenKeyID(token)
-		if err != nil {
-			response.Fail(c, http.StatusUnauthorized, "invalid session token")
-			c.Abort()
-			return
-		}
-		jwk, err := keys.get(c.Request.Context(), keyID)
-		if err != nil {
-			global.Logger.Warn("clerk signing key fetch failed", "error", err.Error())
-			response.Fail(c, http.StatusUnauthorized, "invalid session token")
-			c.Abort()
-			return
-		}
-		claims, err := jwt.Verify(c.Request.Context(), &jwt.VerifyParams{Token: token, JWK: jwk})
+		claims, err := verifySession(c.Request.Context(), keys, token)
 		if err != nil {
 			response.Fail(c, http.StatusUnauthorized, "invalid session token")
 			c.Abort()
 			return
 		}
 
-		verifyMs := time.Since(verifyStart).Milliseconds()
-		lookupStart := time.Now()
-		var dbUser repo.User
-		cached := false
-		if fresh {
-			dbUser, err = userService.GetByClerkID(c.Request.Context(), claims.Subject)
-		} else {
-			dbUser, cached, err = userService.GetByClerkIDCached(c.Request.Context(), claims.Subject)
-		}
+		dbUser, err := lookup(c.Request.Context(), claims.Subject)
 		if err != nil {
 			global.Logger.Warn("clerk session verified but no matching user row", "clerkId", claims.Subject, "error", err.Error())
 			response.Fail(c, http.StatusUnauthorized, "unknown user")
@@ -64,15 +44,23 @@ func ClerkAuth(userService *user.UserService, keys *jwkCache, fresh bool) gin.Ha
 			return
 		}
 
-		global.Logger.Info("request authenticated via clerk session",
-			"clerkId", claims.Subject,
-			"cachedUser", cached,
-			"verifyMs", verifyMs,
-			"lookupMs", time.Since(lookupStart).Milliseconds(),
-		)
+		global.Logger.Info("request authenticated via clerk session", "clerkId", claims.Subject)
 		c.Set(ContextUserKey, dbUser)
 		c.Next()
 	}
+}
+
+func verifySession(ctx context.Context, keys *jwkCache, token string) (*clerk.SessionClaims, error) {
+	keyID, err := tokenKeyID(token)
+	if err != nil {
+		return nil, err
+	}
+	jwk, err := keys.get(ctx, keyID)
+	if err != nil {
+		global.Logger.Warn("clerk signing key fetch failed", "error", err.Error())
+		return nil, err
+	}
+	return jwt.Verify(ctx, &jwt.VerifyParams{Token: token, JWK: jwk})
 }
 
 func tokenKeyID(token string) (string, error) {

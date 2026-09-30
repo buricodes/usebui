@@ -6,8 +6,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"os"
-	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -16,9 +14,9 @@ import (
 	"server-bui/global"
 	"server-bui/internal/models"
 	"server-bui/internal/prompt"
-	"server-bui/pkg/setting"
-
 	"server-bui/pkg/apperr"
+	"server-bui/pkg/setting"
+	"server-bui/pkg/utils"
 )
 
 const jevBaseURL = "https://openrouter.ai/api/v1/systemone"
@@ -27,72 +25,8 @@ const (
 	decideMaxTargets    = 250
 	decideRankingSize   = 10
 	decideMaxLabelChars = 100
+	topChoiceLabelChars = 40
 )
-
-const (
-	decideMultipleItemsConfidence = 0.6
-	decideStageItems              = "items"
-	decideStageControls           = "controls"
-	decideStageFields             = "fields"
-	decideTargetInstruction       = "Which element ref should the chosen action target? Only meaningful if the action isn't \"done\"."
-	decideItemsInstruction        = decideTargetInstruction + " When picking which items to select, only pick items whose label matches " +
-		"what the user asked for, such as unread; \"the first two\" means the first two that match, not the first two on the page."
-)
-
-var itemRoles = map[string]bool{"checkbox": true, "radio": true, "option": true}
-
-var nonFieldRoles = map[string]bool{
-	"heading": true, "dialog": true, "button": true, "link": true, "checkbox": true, "radio": true,
-	"option": true, "menuitem": true, "tab": true, "row": true,
-}
-
-const decideFieldInstruction = "The next action types into a form field. Which field should it type into next? " +
-	"Pick a field that still needs a value for what the user asked for."
-
-var jevItemCountDescriptions = map[string]string{
-	"1":       "one item",
-	"2":       "two items",
-	"3":       "three items",
-	"4":       "four items",
-	"5":       "five items",
-	"all":     "every matching item",
-	"unclear": "the request does not say how many",
-}
-
-var jevBlockerDescriptions = map[string]string{
-	"none":              "nothing is blocking the next step",
-	"validation_error":  "the page shows a validation or error message about something the user or Bui entered",
-	"login":             "the page is a login screen or says the session expired",
-	"permission":        "the page says the user lacks permission, or asks for payment or an upgrade",
-	"unexpected_dialog": "an unrelated dialog, banner or popup is covering what is needed",
-	"disabled_control":  "the control needed next is disabled until something else is done",
-	"captcha":           "the page asks to prove the user is human",
-}
-
-var jevExpectedDescriptions = map[string]string{
-	"dialog_opens":      "a dialog, drawer or panel opens",
-	"menu_opens":        "a menu, dropdown or list of options opens",
-	"value_changes":     "a field's value or a control's state (checked, selected, on or off) changes",
-	"item_added":        "an item is added to a list or the page",
-	"item_removed":      "an item is removed or hidden",
-	"section_expands":   "a section expands or collapses",
-	"page_navigates":    "a different page or view loads",
-	"content_refreshes": "the page's content filters, sorts or refreshes",
-	"success_message":   "a success or confirmation message appears",
-	"nothing_visible":   "nothing visible is expected to change",
-}
-
-var jevActionDescriptions = map[string]string{
-	"point":  "point the cursor at an element without clicking it",
-	"scroll": "scroll the page to reveal something",
-	"click":  "click or activate an element",
-	"fill":   "type a specific value into a form field",
-	"search": "search the web or navigate to a URL",
-	"done":   "what the user asked for already looks done on the current page, nothing left to do",
-}
-
-var goalProbabilityScale = []string{"Not satisfied at all", "Fully satisfied"}
-var stuckProbabilityScale = []string{"Making real progress", "Completely stuck, no further progress possible"}
 
 type JevService struct {
 	apiKey  string
@@ -112,13 +46,6 @@ func NewJevService(apiKey string, cfg setting.JevSettings) *JevService {
 		client:  &http.Client{},
 		tracer:  newTracerIf(cfg.Trace),
 	}
-}
-
-func newTracerIf(enabled bool) *jevTracer {
-	if !enabled {
-		return nil
-	}
-	return newJevTracer(filepath.Join(global.Config.Logging.Dir, "jev-traces"))
 }
 
 type jevQuestion struct {
@@ -200,11 +127,7 @@ func describeNodeForJev(node models.ContextNode) string {
 	if node.Name == "" {
 		return node.Role
 	}
-	name := []rune(node.Name)
-	if len(name) > decideMaxLabelChars {
-		name = append(name[:decideMaxLabelChars], '…')
-	}
-	return fmt.Sprintf("%s %q", node.Role, string(name))
+	return fmt.Sprintf("%s %q", node.Role, utils.Truncate(node.Name, decideMaxLabelChars))
 }
 
 type refCandidate struct {
@@ -267,6 +190,57 @@ func buildDecisionState(req models.DecideRequest) string {
 
 func (s *JevService) DecideNextAction(ctx context.Context, req models.DecideRequest) (models.DecideResult, error) {
 	stateStart := time.Now()
+	state := buildDecisionState(req)
+	stateMs := time.Since(stateStart).Milliseconds()
+
+	out, err := s.decideRequest(ctx, req, state)
+	if err != nil {
+		return models.DecideResult{}, err
+	}
+	logDecideStep(req, out.result, out.labels, stateMs, len(state))
+	s.traceDecide(req, state, out.parsed.Answers, out.labels, out.result, out.firstTarget)
+	s.saveDecideFixture(req, state, out.questions, out.parsed, out.result)
+	return out.result, nil
+}
+
+func (s *JevService) ReplayRequest(ctx context.Context, req models.DecideRequest) (models.DecideResult, error) {
+	out, err := s.decideRequest(ctx, req, buildDecisionState(req))
+	return out.result, err
+}
+
+func (s *JevService) decideRequest(ctx context.Context, req models.DecideRequest, state string) (decideOutcome, error) {
+	candidates, focused := scopedCandidates(req)
+	return s.decide(ctx, state, candidates, focused, hasLastAction(req), req.SelectedRefs)
+}
+
+type ReplayCandidate struct {
+	Ref   string
+	Label string
+}
+
+func (s *JevService) Replay(ctx context.Context, state string, candidates []ReplayCandidate, lastAction bool, selectedRefs []string) (models.DecideResult, error) {
+	refs := make([]refCandidate, 0, len(candidates))
+	for _, candidate := range candidates {
+		role, _, _ := strings.Cut(candidate.Label, " ")
+		refs = append(refs, refCandidate{ref: candidate.Ref, label: candidate.Label, role: role})
+	}
+	out, err := s.decide(ctx, state, refs, false, lastAction, selectedRefs)
+	return out.result, err
+}
+
+type decideOutcome struct {
+	result      models.DecideResult
+	questions   map[string]jevQuestion
+	parsed      jevResponse
+	labels      map[string]string
+	firstTarget []models.RankedChoice
+}
+
+func hasLastAction(req models.DecideRequest) bool {
+	return req.LastInteraction != nil && req.LastInteraction.Action.Type != ""
+}
+
+func scopedCandidates(req models.DecideRequest) ([]refCandidate, bool) {
 	candidates := collectRefCandidates(req.Context.Tree, map[string]bool{}, nil)
 	focused := false
 	if len(req.FocusRefs) > 0 {
@@ -289,84 +263,21 @@ func (s *JevService) DecideNextAction(ctx context.Context, req models.DecideRequ
 		global.Logger.Warn("decide target list capped", "candidates", len(candidates), "kept", decideMaxTargets)
 		candidates = candidates[:decideMaxTargets]
 	}
+	return candidates, focused
+}
+
+func (s *JevService) decide(ctx context.Context, state string, candidates []refCandidate, focused, lastAction bool, selectedRefs []string) (decideOutcome, error) {
 	refDescriptions := make(map[string]string, len(candidates))
 	for _, candidate := range candidates {
 		refDescriptions[candidate.ref] = candidate.label
 	}
-	state := buildDecisionState(req)
-	stateMs := time.Since(stateStart).Milliseconds()
-
-	questions := map[string]jevQuestion{
-		"isActionable": {
-			Type:         "noul",
-			Instructions: "Does what the user asked for require performing an action on this page (clicking, scrolling, filling a field, searching), as opposed to just answering a question or having a conversation?",
-		},
-		"action": {
-			Type: "choice",
-			Instructions: "Given what the user asked for and the current page, what is the single next browser action to take? " +
-				"If the request names something that isn't visible on the current page at all yet (e.g. it is " +
-				"about a specific conversation, item, or section that requires navigating there first), don't treat " +
-				"that as a reason to give up — prefer the most plausible navigational step toward it (a nav link, " +
-				"sidebar item, or tab that looks like it leads toward it) over declining to act.",
-			Criteria: jevActionDescriptions,
-		},
-		"goalProbability": {
-			Type:         "score",
-			Instructions: "How likely is it that what the user asked for is already fully satisfied by the current page state?",
-			Criteria:     goalProbabilityScale,
-		},
-		"stuckProbability": {
-			Type:         "score",
-			Instructions: "How likely is it that repeating the same kind of action here would not make any further progress toward what the user asked for?",
-			Criteria:     stuckProbabilityScale,
-		},
-		"goalDone": {
-			Type: "noul",
-			Instructions: "Is every part of what the user asked for now complete on this page? Answer no if any part is still left to do, " +
-				"for example items still to select, a button still to press, or a page still to open.",
-		},
-		"itemCount": {
-			Type:         "choice",
-			Instructions: "How many items does the user want this done to? Count only what their own words ask for.",
-			Criteria:     jevItemCountDescriptions,
-		},
-		"multipleItems": {
-			Type: "noul",
-			Instructions: "Does what the user asked for involve acting on more than one item of the same kind, " +
-				"for example several emails, rows, files or results?",
-		},
-		"blocker": {
-			Type:         "choice",
-			Instructions: "Is anything on the current page blocking the next step toward what the user asked for?",
-			Criteria:     jevBlockerDescriptions,
-		},
-		"expected": {
-			Type:         "choice",
-			Instructions: "If the chosen next action is taken, what should visibly happen on the page?",
-			Criteria:     jevExpectedDescriptions,
-		},
-	}
-	if req.LastInteraction != nil && req.LastInteraction.Action.Type != "" {
-		questions["lastStepOk"] = jevQuestion{
-			Type: "noul",
-			Instructions: "Look only at the previous action on its own: given what it was expected to do and what changed " +
-				"on the page after it, did it have that effect? Answer this whether or not the whole request is finished yet.",
-		}
-	}
-	if len(candidates) > 0 {
-		questions["target"] = jevQuestion{
-			Type:         "choice",
-			Instructions: decideTargetInstruction,
-			Criteria:     refDescriptions,
-		}
-	}
+	questions := buildDecideQuestions(refDescriptions, lastAction, len(candidates) > 0)
 
 	start := time.Now()
 	parsed, err := s.call(ctx, state, questions)
 	if err != nil {
-		return models.DecideResult{}, err
+		return decideOutcome{}, err
 	}
-	answers := parsed.Answers
 
 	result := models.DecideResult{
 		CandidateCount: len(candidates),
@@ -376,78 +287,25 @@ func (s *JevService) DecideNextAction(ctx context.Context, req models.DecideRequ
 		InputTokens:    parsed.Usage.InputTokens,
 		LastStepOk:     -1,
 	}
-	if a, ok := answers["isActionable"]; ok {
-		result.IsActionable = a.Noul
-	}
-	if a, ok := answers["action"]; ok {
-		result.Action = a.Choice
-		result.Confidence = a.Confidence
-		result.ActionProbabilities = a.Probabilities
-	}
-	if a, ok := answers["target"]; ok {
-		result.Target = a.Choice
-		result.TargetConfidence = a.Confidence
-		result.TargetRanking = rankChoices(a.Probabilities, refDescriptions, decideRankingSize)
-	}
-	if a, ok := answers["goalProbability"]; ok {
-		result.GoalProbability = a.Score
-	}
-	if a, ok := answers["stuckProbability"]; ok {
-		result.StuckProbability = a.Score
-	}
-	if a, ok := answers["goalDone"]; ok {
-		result.GoalDone = a.Noul
-	}
-	if a, ok := answers["lastStepOk"]; ok {
-		result.LastStepOk = a.Noul
-	}
-	if a, ok := answers["multipleItems"]; ok {
-		result.MultipleItems = a.Noul
-	}
-	if a, ok := answers["blocker"]; ok {
-		result.Blocker = a.Choice
-		result.BlockerConfidence = a.Probabilities[a.Choice]
-	}
-	if a, ok := answers["expected"]; ok {
-		result.Expected = a.Choice
-	}
-
-	if a, ok := answers["itemCount"]; ok {
-		result.ItemCount = a.Choice
-	}
+	applyAnswers(parsed.Answers, refDescriptions, &result)
 	firstTarget := result.TargetRanking
-	if err := s.refineMultiItemTarget(ctx, req, state, candidates, &result); err != nil {
+	if err := s.refineMultiItemTarget(ctx, selectedRefs, state, candidates, &result); err != nil {
 		global.Logger.Warn("decide stage refinement failed", "error", err.Error())
 	}
 	if err := s.refineFillTarget(ctx, state, candidates, &result); err != nil {
 		global.Logger.Warn("decide field refinement failed", "error", err.Error())
 	}
 
-	logDecideStep(req, result, refDescriptions, stateMs, len(state))
-	s.traceDecide(req, state, answers, refDescriptions, result, firstTarget)
-	if os.Getenv("DECIDE_SAVE_FIXTURES") == "true" {
-		saveDecideFixture(state, questions, parsed)
-	}
-	return result, nil
+	return decideOutcome{
+		result:      result,
+		questions:   questions,
+		parsed:      parsed,
+		labels:      refDescriptions,
+		firstTarget: firstTarget,
+	}, nil
 }
 
-func saveDecideFixture(state string, questions map[string]jevQuestion, parsed jevResponse) {
-	dir := filepath.Join(global.Config.Logging.Dir, "decide-fixtures")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		global.Logger.Warn("decide fixture dir failed", "error", err.Error())
-		return
-	}
-	payload, err := json.MarshalIndent(map[string]any{"state": state, "questions": questions, "answers": parsed.Answers}, "", "  ")
-	if err != nil {
-		return
-	}
-	path := filepath.Join(dir, time.Now().Format("20060102-150405.000")+".json")
-	if err := os.WriteFile(path, payload, 0o644); err != nil {
-		global.Logger.Warn("decide fixture write failed", "error", err.Error())
-	}
-}
-
-func (s *JevService) refineMultiItemTarget(ctx context.Context, req models.DecideRequest, state string, candidates []refCandidate, result *models.DecideResult) error {
+func (s *JevService) refineMultiItemTarget(ctx context.Context, selectedRefs []string, state string, candidates []refCandidate, result *models.DecideResult) error {
 	if result.MultipleItems < decideMultipleItemsConfidence || result.Action == "done" {
 		return nil
 	}
@@ -458,8 +316,8 @@ func (s *JevService) refineMultiItemTarget(ctx context.Context, req models.Decid
 
 	stage := decideStageItems
 	instructions := decideItemsInstruction
-	selected := make(map[string]bool, len(req.SelectedRefs))
-	for _, ref := range req.SelectedRefs {
+	selected := make(map[string]bool, len(selectedRefs))
+	for _, ref := range selectedRefs {
 		selected[ref] = true
 	}
 	if len(selected) >= wanted {
@@ -482,6 +340,27 @@ func (s *JevService) refineMultiItemTarget(ctx context.Context, req models.Decid
 		return nil
 	}
 
+	return s.askTarget(ctx, state, stage, instructions, labels, result)
+}
+
+func (s *JevService) refineFillTarget(ctx context.Context, state string, candidates []refCandidate, result *models.DecideResult) error {
+	if result.Action != "fill" {
+		return nil
+	}
+	labels := map[string]string{}
+	for _, candidate := range candidates {
+		if !nonFieldRoles[candidate.role] {
+			labels[candidate.ref] = candidate.label
+		}
+	}
+	if len(labels) == 0 || labels[result.Target] != "" {
+		return nil
+	}
+
+	return s.askTarget(ctx, state, decideStageFields, decideFieldInstruction, labels, result)
+}
+
+func (s *JevService) askTarget(ctx context.Context, state, stage, instructions string, labels map[string]string, result *models.DecideResult) error {
 	start := time.Now()
 	parsed, err := s.call(ctx, state, map[string]jevQuestion{
 		"target": {Type: "choice", Instructions: instructions, Criteria: labels},
@@ -503,65 +382,19 @@ func (s *JevService) refineMultiItemTarget(ctx context.Context, req models.Decid
 	return nil
 }
 
-func (s *JevService) refineFillTarget(ctx context.Context, state string, candidates []refCandidate, result *models.DecideResult) error {
-	if result.Action != "fill" {
-		return nil
-	}
-	labels := map[string]string{}
-	for _, candidate := range candidates {
-		if !nonFieldRoles[candidate.role] {
-			labels[candidate.ref] = candidate.label
-		}
-	}
-	if len(labels) == 0 || labels[result.Target] != "" {
-		return nil
-	}
-
-	start := time.Now()
-	parsed, err := s.call(ctx, state, map[string]jevQuestion{
-		"target": {Type: "choice", Instructions: decideFieldInstruction, Criteria: labels},
-	})
-	if err != nil {
-		return err
-	}
-	answer, ok := parsed.Answers["target"]
-	if !ok || answer.Choice == "" {
-		return nil
-	}
-	result.Stage = decideStageFields
-	result.Target = answer.Choice
-	result.TargetConfidence = answer.Confidence
-	result.TargetRanking = rankChoices(answer.Probabilities, labels, decideRankingSize)
-	result.LatencyMs += time.Since(start).Milliseconds()
-	result.CostUSD += parsed.Usage.Cost
-	result.InputTokens += parsed.Usage.InputTokens
-	return nil
-}
-
 func topChoices(ranking []models.RankedChoice, n int) string {
 	parts := make([]string, 0, n)
 	for i, choice := range ranking {
 		if i == n {
 			break
 		}
-		label := []rune(choice.Label)
-		if len(label) > 40 {
-			label = append(label[:40], '…')
-		}
-		parts = append(parts, fmt.Sprintf("%s %.2f", string(label), choice.Probability))
+		parts = append(parts, fmt.Sprintf("%s %.2f", utils.Truncate(choice.Label, topChoiceLabelChars), choice.Probability))
 	}
 	return strings.Join(parts, " | ")
 }
 
 func logDecideStep(req models.DecideRequest, result models.DecideResult, labels map[string]string, stateMs int64, stateBytes int) {
-	topProbability, margin := 0.0, 0.0
-	if len(result.TargetRanking) > 0 {
-		topProbability = result.TargetRanking[0].Probability
-		margin = topProbability
-		if len(result.TargetRanking) > 1 {
-			margin = topProbability - result.TargetRanking[1].Probability
-		}
-	}
+	topProbability, margin := result.TargetMargin()
 	lastAction, contextChanges, tripwires := "", 0, 0
 	if req.LastInteraction != nil {
 		lastAction = req.LastInteraction.Action.Type

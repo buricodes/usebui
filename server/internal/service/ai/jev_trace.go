@@ -1,6 +1,7 @@
 package ai
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -70,28 +71,22 @@ func (s *JevService) TraceEvent(taskID, event, text string) {
 }
 
 func formatDistribution(probabilities map[string]float64, labels map[string]string, limit int) string {
-	type entry struct {
-		id string
-		p  float64
+	ranked := rankChoices(probabilities, labels, limit)
+	lines := make([]string, 0, len(ranked)+1)
+	for _, choice := range ranked {
+		lines = append(lines, formatRankedChoice(choice))
 	}
-	entries := make([]entry, 0, len(probabilities))
-	for id, p := range probabilities {
-		entries = append(entries, entry{id, p})
-	}
-	sort.Slice(entries, func(i, j int) bool { return entries[i].p > entries[j].p })
-	var lines []string
-	for i, e := range entries {
-		if i == limit {
-			lines = append(lines, fmt.Sprintf("    … %d more", len(entries)-limit))
-			break
-		}
-		label := e.id
-		if l, ok := labels[e.id]; ok {
-			label = e.id + " " + l
-		}
-		lines = append(lines, fmt.Sprintf("    %.3f  %s", e.p, label))
+	if extra := len(probabilities) - len(ranked); extra > 0 {
+		lines = append(lines, fmt.Sprintf("    … %d more", extra))
 	}
 	return strings.Join(lines, "\n")
+}
+
+func formatRankedChoice(choice models.RankedChoice) string {
+	if choice.Label == "" {
+		return fmt.Sprintf("    %.3f  %s", choice.Probability, choice.ID)
+	}
+	return fmt.Sprintf("    %.3f  %s %s", choice.Probability, choice.ID, choice.Label)
 }
 
 func (s *JevService) traceDecide(req models.DecideRequest, state string, answers map[string]jevAnswer, labels map[string]string, result models.DecideResult, firstTarget []models.RankedChoice) {
@@ -123,7 +118,7 @@ func (s *JevService) traceDecide(req models.DecideRequest, state string, answers
 			fmt.Fprintf(&b, "%s: %.3f (confidence %.2f)\n", name, a.Score, a.Confidence)
 		default:
 			if name == "target" {
-				fmt.Fprintf(&b, "target: %s (confidence %.2f), top 10:\n%s\n", a.Choice, a.Confidence, formatDistribution(a.Probabilities, labels, 10))
+				fmt.Fprintf(&b, "target: %s (confidence %.2f), top 10:\n%s\n", a.Choice, a.Confidence, formatDistribution(a.Probabilities, labels, decideRankingSize))
 			} else {
 				fmt.Fprintf(&b, "%s: %s (confidence %.2f)\n%s\n", name, a.Choice, a.Confidence, formatDistribution(a.Probabilities, nil, 8))
 			}
@@ -133,11 +128,8 @@ func (s *JevService) traceDecide(req models.DecideRequest, state string, answers
 	if result.Stage != "" {
 		fmt.Fprintf(&b, "\n--- SECOND LOOK, %s STAGE ---\n", strings.ToUpper(result.Stage))
 		fmt.Fprintf(&b, "first target was %s, replaced by %s\n", topID(firstTarget), result.Target)
-		for i, choice := range result.TargetRanking {
-			if i == 10 {
-				break
-			}
-			fmt.Fprintf(&b, "    %.3f  %s %s\n", choice.Probability, choice.ID, choice.Label)
+		for _, choice := range result.TargetRanking {
+			b.WriteString(formatRankedChoice(choice) + "\n")
 		}
 	}
 
@@ -152,4 +144,41 @@ func topID(ranking []models.RankedChoice) string {
 		return "(none)"
 	}
 	return ranking[0].ID + " " + ranking[0].Label
+}
+
+func newTracerIf(enabled bool) *jevTracer {
+	if !enabled {
+		return nil
+	}
+	return newJevTracer(filepath.Join(global.Config.Logging.Dir, "jev-traces"))
+}
+
+const decideFixtureVersion = 2
+
+func (s *JevService) saveDecideFixture(req models.DecideRequest, state string, questions map[string]jevQuestion, parsed jevResponse, result models.DecideResult) {
+	if s.tracer == nil {
+		return
+	}
+	dir := filepath.Join(global.Config.Logging.Dir, "decide-fixtures")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		global.Logger.Warn("decide fixture dir failed", "error", err.Error())
+		return
+	}
+	payload, err := json.MarshalIndent(map[string]any{
+		"version":   decideFixtureVersion,
+		"savedAt":   time.Now().Format(time.RFC3339Nano),
+		"model":     s.model,
+		"request":   req,
+		"state":     state,
+		"questions": questions,
+		"answers":   parsed.Answers,
+		"result":    result,
+	}, "", "  ")
+	if err != nil {
+		return
+	}
+	path := filepath.Join(dir, time.Now().Format("20060102-150405.000")+".json")
+	if err := os.WriteFile(path, payload, 0o644); err != nil {
+		global.Logger.Warn("decide fixture write failed", "error", err.Error())
+	}
 }

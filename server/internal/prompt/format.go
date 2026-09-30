@@ -27,7 +27,12 @@ func findDialogNode(node models.ContextNode) *models.ContextNode {
 	return nil
 }
 
+const staticTextRole = "statictext"
+
 func describeContextNode(node models.ContextNode) string {
+	if node.Role == staticTextRole {
+		return fmt.Sprintf(`static text "%s"`, node.Name)
+	}
 	parts := []string{node.Role}
 	if node.Name != "" {
 		parts = append(parts, fmt.Sprintf(`"%s"`, node.Name))
@@ -37,6 +42,18 @@ func describeContextNode(node models.ContextNode) string {
 	}
 	if node.Current {
 		parts = append(parts, "(current page)")
+	}
+	if node.Checked {
+		parts = append(parts, "(checked)")
+	}
+	if node.Pressed {
+		parts = append(parts, "(pressed)")
+	}
+	if node.Expanded {
+		parts = append(parts, "(expanded)")
+	}
+	if node.Disabled {
+		parts = append(parts, "(disabled)")
 	}
 	if node.Required {
 		parts = append(parts, "(required)")
@@ -275,6 +292,14 @@ func FormatLastInteraction(last models.LastInteraction) string {
 		for _, check := range last.Tripwires {
 			lines = append(lines, "- "+check)
 		}
+	}
+	return strings.Join(lines, "\n")
+}
+
+func FormatPageChanges(changes []string) string {
+	lines := []string{"What changed on the page while the user was speaking, detected by Bui:"}
+	for _, change := range changes {
+		lines = append(lines, "- "+change)
 	}
 	return strings.Join(lines, "\n")
 }

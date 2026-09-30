@@ -7,7 +7,7 @@ import (
 
 const LocatePromptVersion = "v1"
 
-const LocateSystemInstruction = `You look at a screenshot of a web page and find the one element Bui should act on next to carry out the user's request.
+const locateSystemInstruction = `You look at a screenshot of a web page and find the one element Bui should act on next to carry out the user's request.
 
 Reply with JSON only, one object:
 {"found": true, "x": 412, "y": 238, "action": "click", "label": "Subject field"}
@@ -41,5 +41,5 @@ func ComposeLocateMessage(in LocateInput) string {
 }
 
 func LocateSystem(width, height int) string {
-	return strings.NewReplacer("WIDTH", fmt.Sprint(width), "HEIGHT", fmt.Sprint(height)).Replace(LocateSystemInstruction)
+	return strings.NewReplacer("WIDTH", fmt.Sprint(width), "HEIGHT", fmt.Sprint(height)).Replace(locateSystemInstruction)
 }

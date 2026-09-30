@@ -9,6 +9,10 @@ type ContextNode struct {
 	Required    bool          `json:"required,omitempty"`
 	Selected    bool          `json:"selected,omitempty"`
 	Current     bool          `json:"current,omitempty"`
+	Checked     bool          `json:"checked,omitempty"`
+	Pressed     bool          `json:"pressed,omitempty"`
+	Expanded    bool          `json:"expanded,omitempty"`
+	Disabled    bool          `json:"disabled,omitempty"`
 	Children    []ContextNode `json:"children,omitempty"`
 }
 

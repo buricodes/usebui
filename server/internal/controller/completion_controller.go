@@ -22,7 +22,6 @@ func NewCompletionController(service *ai.AIService) *CompletionController {
 	return &CompletionController{service: service}
 }
 
-const fieldValueProvider = "claude-api-fast"
 const fieldValueNone = "NONE"
 
 func (cc *CompletionController) FieldValue(c *gin.Context) {
@@ -41,7 +40,7 @@ func (cc *CompletionController) FieldValue(c *gin.Context) {
 		FieldKind:   req.FieldKind,
 		Values:      req.Values,
 	})
-	content, err := cc.service.Complete(c.Request.Context(), fieldValueProvider, prompt.FieldValueSystemInstruction, message, 0, nil, nil)
+	content, err := cc.service.Complete(c.Request.Context(), ai.ProviderClaudeAPIFast, prompt.FieldValueSystemInstruction, message, 0, nil, nil)
 	if err != nil {
 		failWith(c, "field-value", err)
 		return

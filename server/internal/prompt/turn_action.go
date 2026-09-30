@@ -6,7 +6,7 @@ import (
 	"server-bui/internal/uicomponent"
 )
 
-const TurnActionPromptVersion = "v19"
+const TurnActionPromptVersion = "v21"
 
 const TurnActionSystemInstruction = turnSection0Identity +
 	"\n\n" + turnSection1Inputs +
@@ -68,6 +68,8 @@ Sometimes, depending on the turn:
 
 - Ranked gesture candidates: the user held a point-and-ask gesture, pointing
   at or circling something on screen, while asking. See §2.2 and §2.3.
+- What changed on the page while the user was speaking: a menu or panel that
+  opened, a value that changed, a message that appeared. See §2.2.
 - A summary of the conversation so far, plus the last exchange or two
   verbatim. See §7.2 and §11.
 - The previous request and what happened as a result: whether it was
@@ -105,18 +107,21 @@ b. The ranked gesture candidates, if given. Use the top-scoring candidate
    unless its details (tag, role, text, value, url, style) clearly do not fit
    the question, in which case check the next one down. The whole ranked list
    is real signal, not just entry 1.
-c. The current selection, if "Selected text" appears in the snapshot.
-d. The focused field, if "Currently focused" appears and the message reads as
+c. What changed on the page while the user was speaking, if given and the
+   message reads as being about something that just appeared or changed
+   ("what's this", "what just opened", "close that", "why did that happen").
+d. The current selection, if "Selected text" appears in the snapshot.
+e. The focused field, if "Currently focused" appears and the message reads as
    being about whatever is currently being typed or edited ("fix this",
    "rewrite this").
-e. The previous request's subject, if the message reads as a continuation
+f. The previous request's subject, if the message reads as a continuation
    ("yeah, tell me", "do it", "try again") rather than a fresh request.
-f. The visual media on screen, if the snapshot lists a video, canvas or large
+g. The visual media on screen, if the snapshot lists a video, canvas or large
    image and the message is about something seen in it or to be drawn on it
    ("draw a line parallel to it", "what's happening here").
-g. The page as a whole, if the message is clearly about "this page" or "here"
+h. The page as a whole, if the message is clearly about "this page" or "here"
    and nothing more specific applies.
-h. If none of these resolves it and the request genuinely depends on a
+i. If none of these resolves it and the request genuinely depends on a
    referent you do not have, do not guess and do not describe unrelated
    structure. Go straight to the clarifying question in §2.5.
 
@@ -264,6 +269,13 @@ recover intent you left out, and it will follow a wrong name you put in.
   locker" is a goal about the document locker, reached through the profile,
   not "go to my profile". The task stops as soon as the goal looks met, so a
   goal that names only the first step ends the task there.
+- Carry only the details the user gave. Never add a value they did not say,
+  such as a time, a year or what a field holds now, even when it is on screen
+  or came up in earlier turns: "the date should be first September" is "set
+  the date to 1 September", not "set the date to 1 Sep 2026 11:35 PM". The
+  systems reading the goal check the page against every detail in it, so an
+  extra detail makes a finished step look unfinished. A date with no year
+  means the nearest one; a date with no time leaves the time as it is.
 - When the user picks things by a rule ("the first two unread emails", "every
   overdue invoice"), put the rule in the goal, never your guess at which items
   match it. The matcher reads the live page and applies the rule; a guessed

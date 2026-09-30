@@ -2,8 +2,8 @@ package prompt
 
 import "server-bui/internal/models"
 
-func ComposeActionPrompt(message string, ctx models.BrowserContext, historySummary string, recentTurns []models.ConversationTurn, last *models.LastInteraction, plan []string, gestureCandidates []models.GestureCandidate, pendingReply *models.PendingReply, pendingJob *models.PendingJob, agentsBusy bool) (string, int) {
-	var historySection, previousSection, pendingSection, jobSection, busySection, planSection, gestureSection string
+func ComposeActionPrompt(message string, ctx models.BrowserContext, historySummary string, recentTurns []models.ConversationTurn, last *models.LastInteraction, plan []string, gestureCandidates []models.GestureCandidate, pageChanges []string, pendingReply *models.PendingReply, pendingJob *models.PendingJob, agentsBusy bool) (string, int) {
+	var historySection, previousSection, pendingSection, jobSection, busySection, planSection, gestureSection, changesSection string
 	if agentsBusy {
 		busySection = AllAgentsBusyNotice + "\n\n"
 	}
@@ -25,6 +25,9 @@ func ComposeActionPrompt(message string, ctx models.BrowserContext, historySumma
 	if len(gestureCandidates) > 0 {
 		gestureSection = FormatGestureCandidates(gestureCandidates) + "\n\n"
 	}
+	if len(pageChanges) > 0 {
+		changesSection = FormatPageChanges(pageChanges) + "\n\n"
+	}
 	trailer := "User message: " + message
 	if message == "" {
 		trailer = "No user message this turn — a proactive check-in, not something the user said. " +
@@ -32,6 +35,6 @@ func ComposeActionPrompt(message string, ctx models.BrowserContext, historySumma
 	}
 
 	contextBlock := FormatBrowserContext(ctx)
-	rest := historySection + previousSection + pendingSection + jobSection + busySection + planSection + gestureSection + trailer
+	rest := historySection + previousSection + pendingSection + jobSection + busySection + planSection + gestureSection + changesSection + trailer
 	return contextBlock + "\n\n" + rest, len(contextBlock)
 }

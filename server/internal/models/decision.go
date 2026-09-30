@@ -77,3 +77,14 @@ type LocateResult struct {
 	Action string `json:"action,omitempty"`
 	Label  string `json:"label,omitempty"`
 }
+
+func (r DecideResult) TargetMargin() (top, margin float64) {
+	if len(r.TargetRanking) == 0 {
+		return 0, 0
+	}
+	top = r.TargetRanking[0].Probability
+	if len(r.TargetRanking) == 1 {
+		return top, top
+	}
+	return top, top - r.TargetRanking[1].Probability
+}

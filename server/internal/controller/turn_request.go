@@ -11,6 +11,7 @@ import (
 	"server-bui/global"
 	"server-bui/internal/models"
 	"server-bui/pkg/response"
+	"server-bui/pkg/utils"
 )
 
 type turnRequest struct {
@@ -27,6 +28,7 @@ type turnRequest struct {
 	plan              []string
 	gestureCandidates []models.GestureCandidate
 	pendingReply      *models.PendingReply
+	pageChanges       []string
 	pendingJobID      int64
 	proactive         bool
 }
@@ -76,7 +78,7 @@ func parseTurnRequest(c *gin.Context) (req turnRequest, ok bool) {
 	if err := json.Unmarshal([]byte(req.contextRaw), &req.browserCtx); err != nil {
 		global.Logger.Warn("context parse failed",
 			"contextBytes", len(req.contextRaw),
-			"contextPreview", previewString(req.contextRaw, 200),
+			"contextPreview", utils.Truncate(req.contextRaw, 200),
 			"error", err.Error(),
 		)
 		response.Fail(c, http.StatusBadRequest, "context is required and must be valid BrowserContext JSON")
@@ -105,6 +107,11 @@ func parseTurnRequest(c *gin.Context) (req turnRequest, ok bool) {
 
 	if _, err := bindOptionalJSONForm(c, "gestureCandidates", &req.gestureCandidates); err != nil {
 		response.Fail(c, http.StatusBadRequest, "gestureCandidates must be a valid JSON array of candidate objects")
+		return req, false
+	}
+
+	if _, err := bindOptionalJSONForm(c, "pageChanges", &req.pageChanges); err != nil {
+		response.Fail(c, http.StatusBadRequest, "pageChanges must be a valid JSON array of strings")
 		return req, false
 	}
 

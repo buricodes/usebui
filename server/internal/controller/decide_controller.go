@@ -2,11 +2,9 @@ package controller
 
 import (
 	"net/http"
-	"time"
 
 	"github.com/gin-gonic/gin"
 
-	"server-bui/global"
 	"server-bui/internal/models"
 	"server-bui/internal/service/ai"
 	"server-bui/pkg/response"
@@ -21,13 +19,11 @@ func NewDecideController(jevService *ai.JevService) *DecideController {
 }
 
 func (dc *DecideController) Decide(c *gin.Context) {
-	bindStart := time.Now()
 	var req models.DecideRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.Fail(c, http.StatusBadRequest, "invalid decide request: "+err.Error())
 		return
 	}
-	global.Logger.Info("decide request bound", "bindMs", time.Since(bindStart).Milliseconds(), "bytes", c.Request.ContentLength)
 
 	result, err := dc.jevService.DecideNextAction(c.Request.Context(), req)
 	if err != nil {
