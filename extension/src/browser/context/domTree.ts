@@ -111,6 +111,7 @@ function detectRole(
   if (element.matches(MENUITEM_SELECTOR)) return 'menuitem'
   if (element.matches(TAB_SELECTOR)) return 'tab'
   if (isDataRow(element, style)) return 'row'
+  if (element instanceof HTMLSelectElement) return 'combobox'
   if (element.matches(FILLABLE_SELECTOR)) return describeInputType(element)
   if (isPointerControl(element, style, parentCursor)) return 'button'
   return null
@@ -270,7 +271,9 @@ function describeNode(element: HTMLElement, role: string): ContextNode {
     placeholder: element.getAttribute('placeholder') ?? undefined,
     value: fieldValue(element, label),
     required:
-      (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement) &&
+      (element instanceof HTMLInputElement ||
+        element instanceof HTMLTextAreaElement ||
+        element instanceof HTMLSelectElement) &&
       element.required,
   }
 }

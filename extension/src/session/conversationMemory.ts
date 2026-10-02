@@ -2,7 +2,7 @@ import { MAX_RECENT_TURNS } from '@/const/voice'
 
 import type { TaskOutcome } from './lastInteraction'
 
-export type ConversationExchange = { user: string; bui: string; page: string }
+export type ConversationExchange = { user: string; bui: string; page: string; did?: string[] }
 
 export type ConversationMemory = {
   summary: string

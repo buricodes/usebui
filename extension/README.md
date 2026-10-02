@@ -8,7 +8,7 @@
 
 ### Bui
 
-**The AI buddy that lives on the page.**
+**Bui is your buddy that lives in your browser.**
 
 Ask anything. Get answers. Take action. All in your browser.
 
@@ -163,22 +163,46 @@ no copy-paste, no breaking your flow.
   `~/Downloads/bui-corpus/<name>/`, and `pnpm page-audit` reruns the map and
   audit headless on every saved page against its `expect.json` list
   ([`src/devtools`](src/devtools), [`scripts/page-audit`](scripts/page-audit)).
-- **Voice input** — hold **Cmd** then press **Ctrl** to start recording;
-  there's no mic button, that's the only way in. Stops itself after about a
-  second of silence (pressing the combo again stops it early). The combo lives
-  in [`src/hooks/shortcuts/useVoiceShortcut.ts`](src/hooks/shortcuts/useVoiceShortcut.ts),
-  next to the other keyboard shortcuts; it relies on the Meta key, so it's
-  only verified on Mac. Records with `MediaRecorder`; a short chime confirms
-  Bui heard you before any network call
-  ([`src/services/fillerAudio/chime.ts`](src/services/fillerAudio/chime.ts)).
-  The audio goes to [`server-bui`](../server-bui)'s `POST /api/v1/turn`, one
-  streaming (SSE) call that does speech to text, the model call and per
-  sentence text to speech, so playback starts on the first sentence
-  ([`src/services/tts/speechQueue.ts`](src/services/tts/speechQueue.ts) plays
+- **Voice input**: hold **Cmd** then press **Ctrl** to start recording;
+  there's no mic button, that's the only way in. The combo lives in
+  [`src/hooks/shortcuts/useVoiceShortcut.ts`](src/hooks/shortcuts/useVoiceShortcut.ts)
+  and relies on the Meta key, so it's only verified on Mac. Recording happens
+  in a hidden offscreen extension page
+  ([`src/offscreen`](src/offscreen), [`src/background/handlers/mic.ts`](src/background/handlers/mic.ts)),
+  not inside the website, so it works on sites that block the microphone
+  (`Permissions-Policy: microphone=()`, for example tambo.co and rive.app) and
+  keeps going when you change page, site or tab; the combo stops it from any
+  page. The mic permission is granted once for Bui, on the options page, which
+  opens by itself the first time (choose "Allow while visiting the site").
+  Silence stops it after 1.7 s of quiet and 3 s without clicks, keys, typing
+  or scrolling; the limit is 120 s. Bui's voice and chimes play from the same
+  offscreen page, so a site cannot mute them
+  ([`src/services/tts/audioOutput.ts`](src/services/tts/audioOutput.ts)); the
+  in page recorder and player stay as a fallback. The audio goes to
+  [`server-bui`](../server-bui)'s `POST /api/v1/turn`, one streaming (SSE)
+  call that does speech to text, the model call and per sentence text to
+  speech, so playback starts on the first sentence
+  ([`src/services/tts/speechQueue.ts`](src/services/tts/speechQueue.ts) keeps
   them in order). Built behind a `VoiceService` abstraction
   ([`src/services/voice`](src/services/voice)); `useBuiConversation.ts` owns
   the turn. Full architecture:
   [`docs/voice-pipeline/turn-pipeline-design.md`](docs/voice-pipeline/turn-pipeline-design.md).
+- **Knows what you did while you were talking**: while the mic is open Bui
+  keeps a timed diary of what you see and do, so "I opened this, picked that,
+  went there and it still doesn't work" is understood. Anything that opens
+  (dialog, drawer, menu, list) is recorded with its full content, changes with
+  old and new values, things that close by name; tooltips, spinners, typing
+  pauses, content behind a modal and a page finishing loading are filtered
+  out ([`src/observation/pageChangeLog.ts`](src/observation/pageChangeLog.ts)).
+  Each page or tab you stay on becomes a journey entry
+  ([`src/observation/journeyRecorder.ts`](src/observation/journeyRecorder.ts)):
+  pages left within 3 s with nothing done send only their title, menus and
+  sidebars repeated across pages are sent once
+  ([`src/observation/journeyDedupe.ts`](src/observation/journeyDedupe.ts)),
+  and the server shrinks the oldest pages past a budget
+  (`turn.journeyBudgetChars`, 80,000 characters). What you did is also kept in
+  the conversation memory for follow up questions. Plan and status:
+  [`docs/live-changes/`](docs/live-changes) (local).
 - **Filler audio while Bui's thinking** — a short spoken filler plays the
   moment you stop talking, so the backend round trip doesn't feel like dead
   air ([`src/services/fillerAudio`](src/services/fillerAudio)), and is cut off
@@ -226,10 +250,11 @@ no copy-paste, no breaking your flow.
   live run of the regression list
 - The "done" bar: finished work scores 0.70 to 0.87 from Jev against a 0.85
   bar, so many endings say "not sure it's all finished"
-- Changes made while the user speaks are now sent to `/turn`; limits for noisy
-  pages and careless use still to be planned
-- Native `<select>` dropdowns and same origin iframes are not in the page map
-  yet
+- Live changes follow ups: an enforced reply format (Sonnet sometimes answers
+  in plain text, which leaves no summary for memory), a decision on streaming
+  transcription, and the ideas in `docs/live-changes/later.md`
+- Native `<select>` dropdowns are now in the page map, but Jev cannot set one
+  yet; same origin iframes and Flutter apps are not in the page map yet
 - Deep Discovery follow-ups: button and tab navigation for React Native web
   apps (parked on branch `feat/deep-discovery-react-native`), site memory so
   repeat questions skip the search, and an eval set
@@ -242,8 +267,6 @@ no copy-paste, no breaking your flow.
   kept on purpose for now
 - Selection aware operations (explain, summarise, rewrite or fix selected
   text), designed in `docs/context/context-operations-design.md`
-- An `offscreen` document mic capture path, so the microphone permission is
-  asked once for the extension instead of per website
 - Filler audio escalation: `middle` and `end` clip tiers exist in
   [`src/services/fillerAudio`](src/services/fillerAudio) but nothing plays
   them yet
@@ -319,6 +342,7 @@ google google.com
 | `pnpm dev`          | Start dev build with HMR                                          |
 | `pnpm build`        | Type-check and produce a build (load `dist/` into Chrome)         |
 | `pnpm page-audit`   | Rerun the page map and audit on saved pages (`--only <name>`)     |
+| `pnpm page-changes` | Headless tests for what Bui records while the user talks          |
 | `pnpm preview`      | Preview the production build                                      |
 | `pnpm lint`         | Run ESLint                                                        |
 | `pnpm format`       | Format with Prettier                                              |

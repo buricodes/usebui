@@ -2,12 +2,8 @@ import { SPEECH_QUEUE_DEFAULT_PRIORITY } from '@/const/voice'
 import { describeBackendError, describeException, isBackendError } from '@/lib/backendError'
 import { pushDebugLogs } from '@/lib/debugLog'
 
-import {
-  decodeAudioBuffer,
-  getMasterGain,
-  getSharedAudioContext,
-  safeStopSource,
-} from './playAudio'
+import { playClip } from './audioOutput'
+import type { PlayingClip } from './audioOutput'
 import { requestSpeechAudio } from './requestSpeech'
 
 export type SpeechItem = {
@@ -27,7 +23,7 @@ export type SpeechQueue = {
 
 type CurrentPlayback = {
   id: string
-  source: AudioBufferSourceNode | null
+  stop: (() => void) | null
   cancelled: boolean
 }
 
@@ -61,7 +57,7 @@ export function createSpeechQueue(): SpeechQueue {
   async function playNext() {
     if (current || queue.length === 0) return
     const item = queue.shift()!
-    const token: CurrentPlayback = { id: item.id, source: null, cancelled: false }
+    const token: CurrentPlayback = { id: item.id, stop: null, cancelled: false }
     current = token
 
     let buffer: ArrayBuffer | null
@@ -85,36 +81,33 @@ export function createSpeechQueue(): SpeechQueue {
       return
     }
 
-    const context = getSharedAudioContext()
-    let decoded: AudioBuffer | null
+    let clip: PlayingClip | null
     try {
-      decoded = await decodeAudioBuffer(context, buffer, () => token.cancelled)
+      clip = await playClip(item.id, buffer, () => token.cancelled)
     } catch (error) {
-      pushDebugLogs([
-        `[speechQueue] "${item.id}" decode failed: ${error instanceof Error ? error.message : String(error)}`,
-      ])
+      pushDebugLogs([`[speechQueue] "${item.id}" playback failed: ${describeException(error)}`])
       if (token.cancelled) return
       item.onError?.(error)
       finishAndAdvance()
       return
     }
-    if (!decoded || token.cancelled) {
-      if (!token.cancelled) finishAndAdvance()
+    if (token.cancelled) {
+      clip?.stop()
+      return
+    }
+    if (!clip) {
+      finishAndAdvance()
       return
     }
 
-    const source = context.createBufferSource()
-    source.buffer = decoded
-    source.connect(getMasterGain())
-    token.source = source
-    source.onended = () => {
+    token.stop = clip.stop
+    item.onStart?.()
+    pushDebugLogs([`[speechQueue] "${item.id}" started, ${clip.durationS.toFixed(2)}s`])
+    void clip.ended.then(() => {
       if (token.cancelled) return
       item.onEnd?.()
       finishAndAdvance()
-    }
-    item.onStart?.()
-    source.start()
-    pushDebugLogs([`[speechQueue] "${item.id}" started, ${decoded.duration.toFixed(2)}s`])
+    })
   }
 
   function enqueue(item: SpeechItem) {
@@ -126,7 +119,7 @@ export function createSpeechQueue(): SpeechQueue {
     queue = []
     if (current) {
       current.cancelled = true
-      safeStopSource(current.source)
+      current.stop?.()
       current = null
     }
   }

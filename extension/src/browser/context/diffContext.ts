@@ -39,7 +39,7 @@ function countMeaningfulDescendants(node: ContextNode): number {
   return count
 }
 
-function describeNodeLabel(node: ContextChangeAnchor | ContextNode): string {
+export function describeNodeLabel(node: ContextChangeAnchor | ContextNode): string {
   return node.name ? `${node.role} "${node.name}"` : node.role
 }
 
@@ -98,7 +98,22 @@ function describeRemoved(node: ContextNode, anchor: ContextChangeAnchor | null):
   return `${count} ${items} disappeared from the page: ${describeNodeLabel(node)}${preview}`
 }
 
-function describeChanged(before: ContextNode, after: ContextNode): string | null {
+function transition(
+  label: string,
+  before: string | undefined,
+  after: string | undefined,
+  withPrevious: boolean,
+): string {
+  if (withPrevious && before)
+    return after ? `${label} "${before}" to "${after}"` : `${label} "${before}" cleared`
+  return after ? `${label} now "${after}"` : `${label} cleared`
+}
+
+export function describeChanged(
+  before: ContextNode,
+  after: ContextNode,
+  withPrevious = false,
+): string | null {
   const fragments: string[] = []
   if (!before.expanded && after.expanded) fragments.push('expanded')
   if (before.expanded && !after.expanded) fragments.push('collapsed')
@@ -115,12 +130,10 @@ function describeChanged(before: ContextNode, after: ContextNode): string | null
   if (!before.disabled && after.disabled) fragments.push('disabled')
   if (before.disabled && !after.disabled) fragments.push('enabled')
   if (before.placeholder !== after.placeholder) {
-    fragments.push(
-      after.placeholder ? `placeholder now "${after.placeholder}"` : 'placeholder cleared',
-    )
+    fragments.push(transition('placeholder', before.placeholder, after.placeholder, withPrevious))
   }
   if (before.value !== after.value) {
-    fragments.push(after.value ? `value now "${after.value}"` : 'value cleared')
+    fragments.push(transition('value', before.value, after.value, withPrevious))
   }
   if (before.name !== after.name) fragments.push(`now shows "${after.name}"`)
 

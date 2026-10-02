@@ -21,6 +21,7 @@ import type { PenTrace } from '@/annotation/renderAnnotations'
 import { hasSession } from '@/services/auth/authClient'
 import { loadConversationMemory, saveConversationMemory } from '@/services/memory/memoryClient'
 import { mergeConversationMemory, recordTaskOutcome } from '@/session/conversationMemory'
+import type { ConversationExchange } from '@/session/conversationMemory'
 import { loadPendingReply, savePendingReply } from '@/services/pendingReply/pendingReplyClient'
 import { isPendingReplyExpired } from '@/session/pendingReply'
 import {
@@ -30,7 +31,7 @@ import {
   removeAgentJob,
 } from '@/services/agentJobs/agentJobClient'
 import type { AgentJob, AgentName, PendingJobStatus } from '@/session/agentJob'
-import type { VoiceErrorReason, VoiceState } from '@/services/voice'
+import type { VoiceErrorReason, VoiceRecordingEvent, VoiceState } from '@/services/voice'
 import { useDiscovery } from '@/hooks/useDiscovery'
 import { narrateJevCrash, narrateJevEnding, narrateJevRescue, narrateJevStep } from '@/narration'
 import type { NarratedMessage } from '@/narration'
@@ -48,10 +49,12 @@ import {
   TASK_MEMORY_WAIT_MS,
 } from '@/const/voice'
 import {
-  startContextChangeWatcher,
-  stopContextChangeWatcher,
-} from '@/observation/contextChangeWatcher'
-import { formatChangesForModel } from '@/browser/context/diffContext'
+  cancelJourneyRecording,
+  describeRecordedTurn,
+  finishJourneyRecording,
+  startJourneyRecording,
+} from '@/observation/journeyRecorder'
+import type { RecordedTurn } from '@/observation/journeyRecorder'
 import { arrayBufferToBase64, base64ToArrayBuffer } from '@/lib/audioEncoding'
 import { pushDebugLogs } from '@/lib/debugLog'
 import {
@@ -204,6 +207,8 @@ export function useBuiConversation({
     switch (reason) {
       case 'permission-denied':
         return "Mic permission isn't granted on this site, so I can't hear you. If it keeps happening, allow the mic in the address bar and press ⌘ + Control to try again."
+      case 'needs-grant':
+        return "I need your okay to use the microphone. I've opened a page for it, allow the mic there and try again."
       case 'no-speech':
         return "I didn't catch that. Try again?"
       case 'unavailable':
@@ -305,7 +310,7 @@ export function useBuiConversation({
   }
 
   async function sendTurnRequest(
-    source: { kind: 'voice'; blob: Blob; contentType: string } | { kind: 'proactive' },
+    source: { kind: 'voice'; recording: VoiceRecordingEvent } | { kind: 'proactive' },
     pendingReplyToSend: PendingReplyToSend | null,
     pendingJobOverride?: { jobId: number; agentName: AgentName },
   ) {
@@ -409,7 +414,7 @@ export function useBuiConversation({
               const latest = await loadConversationMemory()
               const bui = narration.join(' ').slice(0, MAX_ANNOTATE_MEMORY_CHARS)
               await saveConversationMemory(
-                mergeConversationMemory(latest, undefined, { user, bui, page }),
+                mergeConversationMemory(latest, undefined, withActivity({ user, bui, page })),
               )
             })
           },
@@ -453,6 +458,11 @@ export function useBuiConversation({
 
     let transcriptText = ''
     let turnPageTitle = ''
+    let turnActivity: string[] = []
+
+    function withActivity(exchange: ConversationExchange): ConversationExchange {
+      return turnActivity.length > 0 ? { ...exchange, did: turnActivity } : exchange
+    }
 
     function handleMessage(message: TurnEventMessage) {
       if (message?.type !== BUI_TURN_EVENT_MESSAGE || message.turnId !== turnId) return
@@ -546,7 +556,7 @@ export function useBuiConversation({
           const buiReplyText = pendingSpeechRef.current?.unspokenText ?? ''
           const exchange =
             transcriptText && buiReplyText
-              ? { user: transcriptText, bui: buiReplyText, page: turnPageTitle }
+              ? withActivity({ user: transcriptText, bui: buiReplyText, page: turnPageTitle })
               : null
           void loadConversationMemory()
             .then((latest) =>
@@ -586,10 +596,11 @@ export function useBuiConversation({
 
     const browserContext = getBrowserContext()
     turnPageTitle = browserContext.title
-    let pageChanges: string[] = []
+    let recorded: RecordedTurn = { pageChanges: [], journey: [] }
     if (source.kind === 'voice' && !contextWatcherStoppedRef.current) {
       contextWatcherStoppedRef.current = true
-      pageChanges = formatChangesForModel(stopContextChangeWatcher())
+      recorded = await finishJourneyRecording()
+      turnActivity = describeRecordedTurn(recorded)
     }
 
     const baseRequest = {
@@ -605,19 +616,27 @@ export function useBuiConversation({
           ? JSON.stringify(memory.recentTurns)
           : undefined,
       pendingReply: pendingReplyToSend ? JSON.stringify(pendingReplyToSend) : undefined,
-      pageChanges: pageChanges.length > 0 ? JSON.stringify(pageChanges) : undefined,
+      pageChanges:
+        recorded.pageChanges.length > 0 ? JSON.stringify(recorded.pageChanges) : undefined,
+      journey: recorded.journey.length > 0 ? JSON.stringify(recorded.journey) : undefined,
       pendingJobId: jobIdToCheck !== undefined ? String(jobIdToCheck) : undefined,
     }
 
     const request: TurnMessageRequest =
-      source.kind === 'voice'
-        ? {
-            ...baseRequest,
-            audio: arrayBufferToBase64(await source.blob.arrayBuffer()),
-            contentType: source.contentType,
-            sttProvider: STT_PROVIDER,
-          }
-        : { ...baseRequest, proactive: 'true' }
+      source.kind === 'proactive'
+        ? { ...baseRequest, proactive: 'true' }
+        : source.recording.transcript
+          ? {
+              ...baseRequest,
+              transcript: source.recording.transcript,
+              clientSttMs: String(source.recording.sttMs ?? ''),
+            }
+          : {
+              ...baseRequest,
+              audio: arrayBufferToBase64(await source.recording.blob.arrayBuffer()),
+              contentType: source.recording.contentType,
+              sttProvider: STT_PROVIDER,
+            }
 
     chrome.runtime.sendMessage(request).catch((error) => {
       if (activeTurnIdRef.current !== turnId) return
@@ -627,8 +646,8 @@ export function useBuiConversation({
     if (gestureCandidates.length > 0) onGestureCandidatesUsed()
   }
 
-  async function startVoiceTurn(blob: Blob, contentType: string) {
-    await sendTurnRequest({ kind: 'voice', blob, contentType }, null)
+  async function startVoiceTurn(recording: VoiceRecordingEvent) {
+    await sendTurnRequest({ kind: 'voice', recording }, null)
   }
 
   async function startProactiveTurn(pending: PendingReplyToSend) {
@@ -840,8 +859,8 @@ export function useBuiConversation({
   }, [])
 
   const voice = useVoiceInput({
-    onRecording: (blob, contentType) => {
-      startVoiceTurn(blob, contentType)
+    onRecording: (recording) => {
+      startVoiceTurn(recording)
     },
     onError: (reason) => {
       const message = describeVoiceError(reason)
@@ -849,7 +868,7 @@ export function useBuiConversation({
         showErrorNotice(
           makeBackendError('microphone', {
             message,
-            retryable: reason !== 'permission-denied',
+            retryable: reason !== 'permission-denied' && reason !== 'needs-grant',
             detail: reason,
           }),
         )
@@ -863,13 +882,13 @@ export function useBuiConversation({
     onStateChange: (nextState) => {
       if (nextState === 'listening') {
         contextWatcherStoppedRef.current = false
-        startContextChangeWatcher()
+        startJourneyRecording()
       } else if (
         (nextState === 'idle' || nextState === 'error') &&
         !contextWatcherStoppedRef.current
       ) {
         contextWatcherStoppedRef.current = true
-        stopContextChangeWatcher()
+        cancelJourneyRecording()
       }
       onVoiceStateChange?.(nextState)
     },

@@ -23,7 +23,7 @@ export default defineManifest({
   ...(IS_DEVELOPMENT ? { key: DEV_EXTENSION_PUBLIC_KEY } : {}),
   manifest_version: 3,
   name: 'Bui',
-  description: 'Bui — an AI-powered browser assistant',
+  description: 'Bui is your buddy that lives in your browser',
   version: pkg.version,
   icons: {
     16: 'icons/icon-16.png',
@@ -63,6 +63,7 @@ export default defineManifest({
     'activeTab',
     'cookies',
     'declarativeNetRequestWithHostAccess',
+    'offscreen',
     ...(IS_DEVELOPMENT ? ['pageCapture', 'downloads'] : []),
   ],
   host_permissions: [

@@ -7,6 +7,8 @@ export type TurnMessageRequest = {
   audio?: string
   contentType?: string
   sttProvider?: string
+  transcript?: string
+  clientSttMs?: string
   context: string
   lastInteraction?: string
   plan?: string
@@ -15,6 +17,7 @@ export type TurnMessageRequest = {
   recentTurns?: string
   pendingReply?: string
   pageChanges?: string
+  journey?: string
   proactive?: 'true'
   pendingJobId?: string
 }

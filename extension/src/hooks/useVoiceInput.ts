@@ -1,17 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
 
 import { createVoiceService } from '@/services/voice'
-import type { VoiceErrorReason, VoiceState } from '@/services/voice'
+import type { VoiceErrorReason, VoiceRecordingEvent, VoiceState } from '@/services/voice'
 
 type UseVoiceInputOptions = {
-  onRecording: (blob: Blob, contentType: string) => void
+  onRecording: (recording: VoiceRecordingEvent) => void
   onError?: (reason: VoiceErrorReason) => void
   onStateChange?: (state: VoiceState) => void
 }
 
 export function useVoiceInput({ onRecording, onError, onStateChange }: UseVoiceInputOptions) {
   const [state, setState] = useState<VoiceState>('idle')
-  const serviceRef = useRef(createVoiceService())
+  const [service] = useState(createVoiceService)
   const onRecordingRef = useRef(onRecording)
   const onErrorRef = useRef(onError)
   const onStateChangeRef = useRef(onStateChange)
@@ -29,10 +29,8 @@ export function useVoiceInput({ onRecording, onError, onStateChange }: UseVoiceI
   }, [onStateChange])
 
   useEffect(() => {
-    const service = serviceRef.current
-
     const unsubscribeRecording = service.onRecording((event) => {
-      onRecordingRef.current(event.blob, event.contentType)
+      onRecordingRef.current(event)
     })
     const unsubscribeState = service.onStateChange((next) => {
       setState(next)
@@ -45,18 +43,18 @@ export function useVoiceInput({ onRecording, onError, onStateChange }: UseVoiceI
       unsubscribeState()
       unsubscribeError()
     }
-  }, [])
+  }, [service])
 
   function start() {
-    serviceRef.current.startListening()
+    service.startListening()
   }
 
   function stop() {
-    serviceRef.current.stopListening()
+    service.stopListening()
   }
 
   function finishTurn(error?: { reason: VoiceErrorReason }) {
-    serviceRef.current.finishTurn(error)
+    service.finishTurn(error)
   }
 
   return { state, start, stop, finishTurn }

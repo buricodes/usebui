@@ -20,7 +20,7 @@ export function WorkspaceFlow({ blocks, threadId }: WorkspaceFlowProps) {
         block.kind === 'text' ? (
           <p
             key={block.id}
-            className={`m-0 w-full text-pretty font-normal text-[13px] leading-[1.5] text-white/88 ${
+            className={`m-0 w-full text-[13px] leading-[1.5] font-normal text-pretty text-white/88 ${
               index > 0 ? 'border-t border-white/10 pt-4' : ''
             }`}
           >

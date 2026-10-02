@@ -1,16 +1,12 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 
 import puppeteer from 'puppeteer-core'
-import { build } from 'vite'
 
-const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
-const bundleDir = path.join(repoRoot, 'node_modules/.cache/bui-page-audit')
-const bundlePath = path.join(bundleDir, 'audit.js')
-const chromePath = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
+import { bundleEntry, chromePath } from '../lib/headless.mjs'
 
 const { values: args } = parseArgs({
   options: {
@@ -18,26 +14,6 @@ const { values: args } = parseArgs({
     only: { type: 'string', default: '' },
   },
 })
-
-async function bundleAudit() {
-  await build({
-    configFile: false,
-    logLevel: 'warn',
-    root: repoRoot,
-    resolve: { alias: { '@': path.join(repoRoot, 'src') } },
-    build: {
-      outDir: bundleDir,
-      emptyOutDir: true,
-      minify: false,
-      lib: {
-        entry: path.join(repoRoot, 'src/devtools/headlessAudit.ts'),
-        formats: ['iife'],
-        name: 'BuiHeadlessAudit',
-        fileName: () => 'audit.js',
-      },
-    },
-  })
-}
 
 function labelsOf(node, out = []) {
   if (node.ref || node.role === 'statictext') {
@@ -65,7 +41,7 @@ function percent(score) {
   return `${Math.round(score * 100)}%`.padStart(5)
 }
 
-async function auditPage(browser, dir) {
+async function auditPage(browser, dir, bundle) {
   const meta = readJson(path.join(dir, 'meta.json'), null)
   const liveMap = readJson(path.join(dir, 'live-map.json'), null)
   const expect = readJson(path.join(dir, 'expect.json'), { mustContain: [] })
@@ -81,7 +57,7 @@ async function auditPage(browser, dir) {
       timeout: 60000,
     })
     await page.evaluate(({ x, y }) => window.scrollTo(x, y), meta.scroll)
-    await page.evaluate(readFileSync(bundlePath, 'utf8'))
+    await page.evaluate(bundle)
     const result = await page.evaluate(() => window.__buiPageAudit())
     const headlessLabels = labelsOf(result.map)
     const liveLabels = liveMap ? labelsOf(liveMap) : []
@@ -121,13 +97,16 @@ async function main() {
     process.exit(1)
   }
 
-  await bundleAudit()
+  const bundle = readFileSync(
+    await bundleEntry('src/devtools/headlessAudit.ts', 'page-audit'),
+    'utf8',
+  )
   const browser = await puppeteer.launch({ executablePath: chromePath, headless: true })
   const rows = []
   try {
     for (const dir of dirs) {
       try {
-        rows.push(await auditPage(browser, dir))
+        rows.push(await auditPage(browser, dir, bundle))
       } catch (error) {
         rows.push({ name: path.basename(dir), error: String(error?.message ?? error) })
       }

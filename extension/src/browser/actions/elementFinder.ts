@@ -111,6 +111,7 @@ export function getAccessibleText(element: HTMLElement): string {
 }
 
 export function readFieldText(element: HTMLElement): string {
+  if (element instanceof HTMLSelectElement) return element.selectedOptions[0]?.text ?? ''
   return element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement
     ? element.value
     : element.innerText
@@ -220,6 +221,15 @@ export function fieldLabelHints(element: HTMLElement): string[] {
   return Array.from(hints)
 }
 
+const TEXT_HOLDING_FIELDS = 'select, textarea'
+
+function labelTextOf(label: HTMLElement): string {
+  if (!label.querySelector(TEXT_HOLDING_FIELDS)) return collapseWhitespace(label.innerText ?? '')
+  const copy = label.cloneNode(true) as HTMLElement
+  copy.querySelectorAll(TEXT_HOLDING_FIELDS).forEach((field) => field.remove())
+  return collapseWhitespace(copy.textContent ?? '')
+}
+
 export function getFieldLabel(element: HTMLElement): string {
   const ariaLabel = element.getAttribute('aria-label')
   if (ariaLabel) return ariaLabel.trim()
@@ -241,7 +251,8 @@ export function getFieldLabel(element: HTMLElement): string {
   }
 
   const wrappingLabel = element.closest<HTMLElement>('label')
-  if (wrappingLabel?.innerText?.trim()) return collapseWhitespace(wrappingLabel.innerText)
+  const wrappingText = wrappingLabel && labelTextOf(wrappingLabel)
+  if (wrappingText) return wrappingText
 
   if (wrappingLabel?.parentElement?.innerText?.trim()) {
     return collapseWhitespace(wrappingLabel.parentElement.innerText)

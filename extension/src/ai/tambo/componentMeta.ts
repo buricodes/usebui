@@ -25,7 +25,9 @@ function extractSummaryCard(data: Record<string, unknown>): string {
   }
   if (note) sections.push(note)
   if (suggestedActions.length > 0) {
-    sections.push(`Suggested next steps:\n${suggestedActions.map((action) => `- ${action}`).join('\n')}`)
+    sections.push(
+      `Suggested next steps:\n${suggestedActions.map((action) => `- ${action}`).join('\n')}`,
+    )
   }
 
   return sections.filter(Boolean).join('\n\n')

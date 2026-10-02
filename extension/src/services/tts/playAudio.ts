@@ -17,7 +17,7 @@ export function getMasterGain(): GainNode {
   return masterGain
 }
 
-export function fadeOutAudio(): void {
+export function fadeOutPageAudio(): void {
   const context = getSharedAudioContext()
   const gain = getMasterGain()
   const now = context.currentTime

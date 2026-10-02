@@ -12,14 +12,12 @@ export type TamboRenderInstruction = {
 }
 
 export type TamboRenderResult =
-  | { ok: true; content: TamboComponentContent }
-  | { ok: false; reason: string }
+  { ok: true; content: TamboComponentContent } | { ok: false; reason: string }
 
 type StandardSchemaIssue = { message: string }
 
 type StandardSchemaResult<T> =
-  | { value: T; issues?: undefined }
-  | { value?: undefined; issues: readonly StandardSchemaIssue[] }
+  { value: T; issues?: undefined } | { value?: undefined; issues: readonly StandardSchemaIssue[] }
 
 type StandardSchemaLike<T = unknown> = {
   '~standard': {

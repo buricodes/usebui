@@ -2,7 +2,7 @@
   "name": "bui",
   "version": "0.1.0",
   "private": true,
-  "description": "Bui — AI-powered browser assistant Chrome extension",
+  "description": "Bui is your buddy that lives in your browser",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -11,7 +11,9 @@
     "preview": "vite preview",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "page-changes": "node scripts/page-changes/run.mjs",
+    "stt-check": "node scripts/stt-check/run.mjs"
   },
   "dependencies": {
     "@clerk/chrome-extension": "^3.1.70",

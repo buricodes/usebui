@@ -8,10 +8,13 @@ import { onMessage } from '../messaging'
 
 const TURN_FORM_FIELDS = [
   'sttProvider',
+  'transcript',
+  'clientSttMs',
   'context',
   'lastInteraction',
   'plan',
   'gestureCandidates',
+  'journey',
   'historySummary',
   'recentTurns',
   'pendingReply',
