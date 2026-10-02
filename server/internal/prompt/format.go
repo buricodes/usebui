@@ -296,10 +296,54 @@ func FormatLastInteraction(last models.LastInteraction) string {
 	return strings.Join(lines, "\n")
 }
 
-func FormatPageChanges(changes []string) string {
-	lines := []string{"What changed on the page while the user was speaking, detected by Bui:"}
+func seconds(ms int) string {
+	return fmt.Sprintf("%.1f s", float64(ms)/1000)
+}
+
+func appendPageChanges(lines []string, changes []models.PageChange, indent string) []string {
 	for _, change := range changes {
-		lines = append(lines, "- "+change)
+		line := fmt.Sprintf("%s- %s: %s", indent, seconds(change.AtMs), change.Line)
+		if change.Content == nil {
+			lines = append(lines, line)
+			continue
+		}
+		lines = append(lines, line+", it showed:")
+		for _, child := range change.Content.Children {
+			renderContextNode(child, len(indent)/2+2, &lines)
+		}
+	}
+	return lines
+}
+
+func FormatSpokenActivity(activity models.SpokenActivity) string {
+	var lines []string
+	if len(activity.Journey) > 0 {
+		lines = append(lines, "Pages the user went through while speaking, before the page they are on now, in order (times are seconds after they started speaking). Each shows what was on it when they arrived and what changed there:")
+		for i, page := range activity.Journey {
+			header := fmt.Sprintf("Page %d, from %s: \"%s\" (%s)", i+1, seconds(page.AtMs), page.Title, page.Address)
+			if page.PassedThrough {
+				header += ", passed through on the way, nothing done there"
+			}
+			lines = append(lines, header)
+			if page.Content != nil {
+				lines = append(lines, "  It showed:")
+				for _, child := range page.Content.Children {
+					renderContextNode(child, 2, &lines)
+				}
+			}
+			if len(page.Changes) > 0 {
+				lines = append(lines, "  What changed there:")
+				lines = appendPageChanges(lines, page.Changes, "  ")
+			}
+		}
+	}
+	if len(activity.PageChanges) > 0 {
+		heading := "What changed on the page while the user was speaking, detected by Bui, in order (seconds after they started speaking):"
+		if len(activity.Journey) > 0 {
+			heading = "What changed on the current page since they arrived on it:"
+		}
+		lines = append(lines, heading)
+		lines = appendPageChanges(lines, activity.PageChanges, "")
 	}
 	return strings.Join(lines, "\n")
 }
@@ -316,6 +360,12 @@ func FormatConversationMemory(summary string, recentTurns []models.ConversationT
 				lines = append(lines, fmt.Sprintf(`On "%s":`, turn.Page))
 			}
 			lines = append(lines, fmt.Sprintf(`User: "%s"`, turn.User))
+			if len(turn.Did) > 0 {
+				lines = append(lines, "What the user did on the page while saying it:")
+				for _, did := range turn.Did {
+					lines = append(lines, "  - "+did)
+				}
+			}
 			lines = append(lines, fmt.Sprintf(`Bui: "%s"`, turn.Bui))
 		}
 	}

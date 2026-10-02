@@ -80,6 +80,10 @@ func (tc *TurnController) Turn(c *gin.Context) {
 	var transcript string
 	if req.proactive {
 		global.Logger.Info("proactive turn, skipping STT", "elapsedMs", time.Since(start).Milliseconds())
+	} else if req.transcript != "" {
+		transcript = req.transcript
+		global.Logger.Info("stt streamed by the client", "elapsedMs", time.Since(start).Milliseconds(), "finalTextAfterStopMs", req.clientSttMs, "transcript", transcript)
+		tc.emit(c, "transcript.final", models.TranscriptEvent{Text: transcript})
 	} else {
 		var err error
 		transcript, _, err = tc.sttService.Transcribe(ctx, req.sttProvider, req.audio, req.audioContentType)
@@ -131,7 +135,8 @@ func (tc *TurnController) Turn(c *gin.Context) {
 	}
 	agentsBusy := !tc.jobService.AnyAgentFree()
 
-	composedMessage, contextPrefixLen := prompt.ComposeActionPrompt(transcript, req.browserCtx, req.historySummary, req.recentTurns, req.lastInteraction, req.plan, req.gestureCandidates, req.pageChanges, req.pendingReply, pendingJob, agentsBusy)
+	activity, journeyShrunk := prompt.FitSpokenActivity(req.activity, global.Config.Turn.JourneyBudgetChars)
+	composedMessage, contextPrefixLen := prompt.ComposeActionPrompt(transcript, req.browserCtx, req.historySummary, req.recentTurns, req.lastInteraction, req.plan, req.gestureCandidates, activity, req.pendingReply, pendingJob, agentsBusy)
 	contextBytes := len(req.contextRaw)
 	global.Logger.Info("composed turn prompt",
 		"elapsedMs", time.Since(start).Milliseconds(),
@@ -144,7 +149,11 @@ func (tc *TurnController) Turn(c *gin.Context) {
 		"historySummaryBytes", len(req.historySummary),
 		"recentTurnCount", len(req.recentTurns),
 		"hasPendingReply", req.pendingReply != nil,
-		"pageChanges", len(req.pageChanges),
+		"pageChanges", len(req.activity.PageChanges),
+		"journeyPages", len(req.activity.Journey),
+		"journeyPassedThrough", req.activity.PassedThrough(),
+		"journeyShrunk", journeyShrunk,
+		"activityBytes", len(prompt.FormatSpokenActivity(activity)),
 		"proactive", req.proactive,
 	)
 	if contextBytes > global.Config.Turn.LargeContextWarnBytes {
@@ -243,8 +252,8 @@ collectingSentences:
 				droppedSentences++
 				continue
 			}
-			if sentenceIndex == 0 {
-				global.Logger.Info("first sentence ready", "elapsedMs", time.Since(start).Milliseconds())
+			if realSentenceCount == 0 {
+				global.Logger.Info("first sentence ready", "elapsedMs", time.Since(start).Milliseconds(), "afterAck", ackSpoken)
 			}
 			realSentenceSpoken = true
 			tc.speakSentence(c, ctx, req.ttsProvider, sentenceIndex, sentence, start)
@@ -379,13 +388,15 @@ collectingSentences:
 		return
 	}
 
-	if sentenceIndex == 0 {
+	if !realSentenceSpoken {
 		text := parsed.Text
-		if text == "" {
+		if text == "" && parsed.Type == "" {
 			text = content
 		}
-		tc.speakSentence(c, ctx, req.ttsProvider, 0, text, start)
-		sentenceIndex = 1
+		if strings.TrimSpace(text) != "" {
+			tc.speakSentence(c, ctx, req.ttsProvider, sentenceIndex, text, start)
+			sentenceIndex++
+		}
 	}
 
 	if !blocksLiveHandled {
@@ -404,6 +415,10 @@ collectingSentences:
 	}
 	if blocksEmittedCount < blocksExpected {
 		parsed.Summary = appendUIDropNotice(parsed.Summary)
+	}
+	if parsed.Type == "" && strings.TrimSpace(parsed.Summary) == "" {
+		parsed.Summary = fallbackSummary(req.historySummary, transcript, content)
+		global.Logger.Info("plain text reply, summary built on the server", "summaryRunes", len([]rune(parsed.Summary)))
 	}
 
 	global.Logger.Info("turn done", "elapsedMs", time.Since(start).Milliseconds(), "totalSentences", sentenceIndex, "blocksExpected", blocksExpected, "blocksEmitted", blocksEmittedCount)

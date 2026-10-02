@@ -2,7 +2,7 @@ package prompt
 
 import "server-bui/internal/models"
 
-func ComposeActionPrompt(message string, ctx models.BrowserContext, historySummary string, recentTurns []models.ConversationTurn, last *models.LastInteraction, plan []string, gestureCandidates []models.GestureCandidate, pageChanges []string, pendingReply *models.PendingReply, pendingJob *models.PendingJob, agentsBusy bool) (string, int) {
+func ComposeActionPrompt(message string, ctx models.BrowserContext, historySummary string, recentTurns []models.ConversationTurn, last *models.LastInteraction, plan []string, gestureCandidates []models.GestureCandidate, activity models.SpokenActivity, pendingReply *models.PendingReply, pendingJob *models.PendingJob, agentsBusy bool) (string, int) {
 	var historySection, previousSection, pendingSection, jobSection, busySection, planSection, gestureSection, changesSection string
 	if agentsBusy {
 		busySection = AllAgentsBusyNotice + "\n\n"
@@ -25,8 +25,8 @@ func ComposeActionPrompt(message string, ctx models.BrowserContext, historySumma
 	if len(gestureCandidates) > 0 {
 		gestureSection = FormatGestureCandidates(gestureCandidates) + "\n\n"
 	}
-	if len(pageChanges) > 0 {
-		changesSection = FormatPageChanges(pageChanges) + "\n\n"
+	if !activity.Empty() {
+		changesSection = FormatSpokenActivity(activity) + "\n\n"
 	}
 	trailer := "User message: " + message
 	if message == "" {

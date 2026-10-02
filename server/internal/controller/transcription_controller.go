@@ -50,3 +50,12 @@ func (tc *TranscriptionController) Transcribe(c *gin.Context) {
 
 	response.OK(c, models.TranscriptionResponse{Text: text, LanguageCode: languageCode})
 }
+
+func (tc *TranscriptionController) RealtimeToken(c *gin.Context) {
+	token, err := tc.service.RealtimeToken(c.Request.Context(), c.Query("provider"))
+	if err != nil {
+		failWith(c, "realtime-token", err)
+		return
+	}
+	response.OK(c, models.RealtimeTokenResponse{Token: token})
+}

@@ -114,6 +114,36 @@ func (p *ElevenLabsSTTProvider) Transcribe(ctx context.Context, audio []byte, co
 	return transcription.Text, transcription.LanguageCode, nil
 }
 
+func (p *ElevenLabsSTTProvider) RealtimeToken(ctx context.Context) (string, error) {
+	timeoutCtx, cancel := context.WithTimeout(ctx, p.timeout)
+	defer cancel()
+	httpReq, err := http.NewRequestWithContext(timeoutCtx, http.MethodPost, elevenLabsSTTBaseURL+"/v1/single-use-token/realtime_scribe", nil)
+	if err != nil {
+		return "", fmt.Errorf("elevenlabs: building token request: %w", err)
+	}
+	httpReq.Header.Set("xi-api-key", p.apiKey)
+
+	resp, err := p.client.Do(httpReq)
+	if err != nil {
+		return "", apperr.Transport(apperr.ProviderElevenLabs, err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		errBody := new(bytes.Buffer)
+		errBody.ReadFrom(resp.Body)
+		return "", apperr.Upstream(apperr.ProviderElevenLabs, resp.StatusCode, errBody.String())
+	}
+
+	var token struct {
+		Token string `json:"token"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&token); err != nil || token.Token == "" {
+		return "", fmt.Errorf("elevenlabs: parsing token response: %v", err)
+	}
+	return token.Token, nil
+}
+
 func (p *ElevenLabsSTTProvider) Available(_ context.Context) bool {
 	return p.enabled && p.apiKey != ""
 }

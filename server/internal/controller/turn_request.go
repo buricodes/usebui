@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 
@@ -16,6 +17,8 @@ import (
 
 type turnRequest struct {
 	audio             []byte
+	transcript        string
+	clientSttMs       string
 	audioContentType  string
 	aiProvider        string
 	ttsProvider       string
@@ -28,7 +31,7 @@ type turnRequest struct {
 	plan              []string
 	gestureCandidates []models.GestureCandidate
 	pendingReply      *models.PendingReply
-	pageChanges       []string
+	activity          models.SpokenActivity
 	pendingJobID      int64
 	proactive         bool
 }
@@ -43,8 +46,10 @@ func bindOptionalJSONForm(c *gin.Context, field string, dest any) (present bool,
 
 func parseTurnRequest(c *gin.Context) (req turnRequest, ok bool) {
 	req.proactive = c.PostForm("proactive") == "true"
+	req.transcript = strings.TrimSpace(c.PostForm("transcript"))
+	req.clientSttMs = c.PostForm("clientSttMs")
 
-	if !req.proactive {
+	if !req.proactive && req.transcript == "" {
 		fileHeader, err := c.FormFile("audio")
 		if err != nil {
 			response.Fail(c, http.StatusBadRequest, "missing audio file")
@@ -110,8 +115,13 @@ func parseTurnRequest(c *gin.Context) (req turnRequest, ok bool) {
 		return req, false
 	}
 
-	if _, err := bindOptionalJSONForm(c, "pageChanges", &req.pageChanges); err != nil {
-		response.Fail(c, http.StatusBadRequest, "pageChanges must be a valid JSON array of strings")
+	if _, err := bindOptionalJSONForm(c, "pageChanges", &req.activity.PageChanges); err != nil {
+		response.Fail(c, http.StatusBadRequest, "pageChanges must be a valid JSON array of page change objects")
+		return req, false
+	}
+
+	if _, err := bindOptionalJSONForm(c, "journey", &req.activity.Journey); err != nil {
+		response.Fail(c, http.StatusBadRequest, "journey must be a valid JSON array of page objects")
 		return req, false
 	}
 

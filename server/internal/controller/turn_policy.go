@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+
+	"server-bui/pkg/utils"
 )
 
 const maxDiscoverSynonyms = 5
@@ -124,4 +126,19 @@ func validateTurnCompletion(parsed turnCompletion, firstKey string) []string {
 		add("blocks set on %s", parsed.Type)
 	}
 	return problems
+}
+
+const (
+	maxFallbackSummaryRunes = 1500
+	fallbackUserRunes       = 200
+	fallbackReplyRunes      = 300
+)
+
+func fallbackSummary(previous, userWords, reply string) string {
+	turn := fmt.Sprintf("Then the user said %q and Bui answered %q.", utils.Truncate(userWords, fallbackUserRunes), utils.Truncate(reply, fallbackReplyRunes))
+	combined := []rune(strings.TrimSpace(previous + " " + turn))
+	if len(combined) > maxFallbackSummaryRunes {
+		combined = combined[len(combined)-maxFallbackSummaryRunes:]
+	}
+	return string(combined)
 }

@@ -86,9 +86,10 @@ type LastInteraction struct {
 }
 
 type ConversationTurn struct {
-	User string `json:"user"`
-	Bui  string `json:"bui"`
-	Page string `json:"page"`
+	User string   `json:"user"`
+	Bui  string   `json:"bui"`
+	Page string   `json:"page"`
+	Did  []string `json:"did,omitempty"`
 }
 
 type PendingReply struct {

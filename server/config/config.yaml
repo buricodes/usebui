@@ -33,6 +33,7 @@ turn:
   fillerDelaySeconds: 3
   defaultAIProvider: claude-api
   largeContextWarnBytes: 51200
+  journeyBudgetChars: 80000
 
 acknowledgment:
   maxTokens: 60

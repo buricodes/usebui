@@ -44,6 +44,7 @@ type TurnSettings struct {
 	FillerDelaySeconds    int    `yaml:"fillerDelaySeconds"`
 	DefaultAIProvider     string `yaml:"defaultAIProvider"`
 	LargeContextWarnBytes int    `yaml:"largeContextWarnBytes"`
+	JourneyBudgetChars    int    `yaml:"journeyBudgetChars"`
 }
 
 type AcknowledgmentSettings struct {

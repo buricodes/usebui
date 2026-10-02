@@ -83,3 +83,37 @@ type DoneEvent struct {
 	Summary        string            `json:"summary,omitempty"`
 	PendingJob     *PendingJobStatus `json:"pendingJob,omitempty"`
 }
+
+type PageChange struct {
+	AtMs    int          `json:"atMs"`
+	Line    string       `json:"line"`
+	Content *ContextNode `json:"content,omitempty"`
+}
+
+type JourneyPage struct {
+	AtMs          int          `json:"atMs"`
+	Title         string       `json:"title"`
+	Address       string       `json:"address"`
+	PassedThrough bool         `json:"passedThrough,omitempty"`
+	Content       *ContextNode `json:"content,omitempty"`
+	Changes       []PageChange `json:"changes,omitempty"`
+}
+
+type SpokenActivity struct {
+	Journey     []JourneyPage
+	PageChanges []PageChange
+}
+
+func (a SpokenActivity) Empty() bool {
+	return len(a.Journey) == 0 && len(a.PageChanges) == 0
+}
+
+func (a SpokenActivity) PassedThrough() int {
+	count := 0
+	for _, page := range a.Journey {
+		if page.PassedThrough {
+			count++
+		}
+	}
+	return count
+}

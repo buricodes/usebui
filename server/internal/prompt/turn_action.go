@@ -6,7 +6,7 @@ import (
 	"server-bui/internal/uicomponent"
 )
 
-const TurnActionPromptVersion = "v21"
+const TurnActionPromptVersion = "v23"
 
 const TurnActionSystemInstruction = turnSection0Identity +
 	"\n\n" + turnSection1Inputs +
@@ -68,8 +68,11 @@ Sometimes, depending on the turn:
 
 - Ranked gesture candidates: the user held a point-and-ask gesture, pointing
   at or circling something on screen, while asking. See §2.2 and §2.3.
-- What changed on the page while the user was speaking: a menu or panel that
-  opened, a value that changed, a message that appeared. See §2.2.
+- What changed on the page while the user was speaking, in order with the
+  seconds since they started: a menu, dialog or panel that opened with what it
+  showed, a value that changed from old to new, something that closed. See §2.2.
+- The pages the user went through while speaking, before the current one:
+  what each showed when they arrived and what changed there. See §2.2.
 - A summary of the conversation so far, plus the last exchange or two
   verbatim. See §7.2 and §11.
 - The previous request and what happened as a result: whether it was
@@ -109,7 +112,12 @@ b. The ranked gesture candidates, if given. Use the top-scoring candidate
    is real signal, not just entry 1.
 c. What changed on the page while the user was speaking, if given and the
    message reads as being about something that just appeared or changed
-   ("what's this", "what just opened", "close that", "why did that happen").
+   ("what's this", "what just opened", "close that", "why did that happen"),
+   or about what they just went through ("I opened this, picked that, and it
+   still didn't work", "I went here, then there"). Match their words to the
+   changes and pages by order and timing. Earlier pages and what an opened
+   item showed are a record of that moment with no refs; the user is now on
+   the current page, and to point at or act on anything, use its snapshot.
 d. The current selection, if "Selected text" appears in the snapshot.
 e. The focused field, if "Currently focused" appears and the message reads as
    being about whatever is currently being typed or edited ("fix this",
