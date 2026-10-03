@@ -9,10 +9,10 @@ import (
 )
 
 const (
-	MaxAnnotations = 12
-	MaxSketchMarks = 48
-	MaxLabelRunes  = 40
-	ModelSpace     = 1000
+	maxAnnotations = 12
+	maxSketchMarks = 48
+	maxLabelRunes  = 40
+	modelSpace     = 1000
 )
 
 var primitives = map[string]bool{
@@ -66,7 +66,7 @@ type Assembler struct {
 	Report        Report
 }
 
-func NewAssembler(imageWidth, imageHeight int) *Assembler {
+func newAssembler(imageWidth, imageHeight int) *Assembler {
 	return &Assembler{width: imageWidth, height: imageHeight}
 }
 
@@ -81,7 +81,7 @@ func (a *Assembler) AddStep(say string, marks []rawAnnotation) Step {
 	a.Report.Received += len(marks)
 	for i, mark := range marks {
 		sketch := mark.Space == "sketch"
-		if (!sketch && a.kept >= MaxAnnotations) || (sketch && a.sketchKept >= MaxSketchMarks) {
+		if (!sketch && a.kept >= maxAnnotations) || (sketch && a.sketchKept >= maxSketchMarks) {
 			a.Report.Dropped = append(a.Report.Dropped, fmt.Sprintf("s%d #%d %s: over cap", index, i, mark.Type))
 			continue
 		}
@@ -119,7 +119,7 @@ func repairGeometry(a rawAnnotation, imageWidth, imageHeight, cue int) (models.A
 		}
 		x, y := clamp(p[0], 0, w), clamp(p[1], 0, h)
 		minX, minY, maxX, maxY = math.Min(minX, x), math.Min(minY, y), math.Max(maxX, x), math.Max(maxY, y)
-		points = append(points, models.AnnotationPoint{X: x / w * ModelSpace, Y: y / h * ModelSpace})
+		points = append(points, models.AnnotationPoint{X: x / w * modelSpace, Y: y / h * modelSpace})
 	}
 	if (a.Type == "line" || a.Type == "curve") && math.Hypot(maxX-minX, maxY-minY) < minVisibleStrokePx {
 		if len(a.Points) != 2 {
@@ -132,7 +132,7 @@ func repairGeometry(a rawAnnotation, imageWidth, imageHeight, cue int) (models.A
 			return models.Annotation{}, "too short"
 		}
 		ex, ey = clamp(sx+(ex-sx)/length*minVisibleStrokePx, 0, w), clamp(sy+(ey-sy)/length*minVisibleStrokePx, 0, h)
-		points[1] = models.AnnotationPoint{X: ex / w * ModelSpace, Y: ey / h * ModelSpace}
+		points[1] = models.AnnotationPoint{X: ex / w * modelSpace, Y: ey / h * modelSpace}
 		minX, minY, maxX, maxY = math.Min(sx, ex), math.Min(sy, ey), math.Max(sx, ex), math.Max(sy, ey)
 	}
 	if maxX-minX < minGeometryBoxPx {
@@ -146,8 +146,8 @@ func repairGeometry(a rawAnnotation, imageWidth, imageHeight, cue int) (models.A
 	if a.Type == "text" && text == "" {
 		return models.Annotation{}, "text without text"
 	}
-	if runes := []rune(text); len(runes) > MaxLabelRunes {
-		text = strings.TrimSpace(string(runes[:MaxLabelRunes]))
+	if runes := []rune(text); len(runes) > maxLabelRunes {
+		text = strings.TrimSpace(string(runes[:maxLabelRunes]))
 	}
 	if a.Type != "text" {
 		text = ""
@@ -160,10 +160,10 @@ func repairGeometry(a rawAnnotation, imageWidth, imageHeight, cue int) (models.A
 	return models.Annotation{
 		Type: a.Type,
 		Target: models.AnnotationTarget{Box: models.AnnotationBox{
-			X: minX / w * ModelSpace,
-			Y: minY / h * ModelSpace,
-			W: (maxX - minX) / w * ModelSpace,
-			H: (maxY - minY) / h * ModelSpace,
+			X: minX / w * modelSpace,
+			Y: minY / h * modelSpace,
+			W: (maxX - minX) / w * modelSpace,
+			H: (maxY - minY) / h * modelSpace,
 		}},
 		Points:     points,
 		Dashed:     a.Dashed && (a.Type == "line" || a.Type == "curve"),
@@ -197,8 +197,8 @@ func repair(a rawAnnotation, imageWidth, imageHeight, cue int) (models.Annotatio
 	if a.Type == "label" && text == "" {
 		return models.Annotation{}, "label without text"
 	}
-	if runes := []rune(text); len(runes) > MaxLabelRunes {
-		text = strings.TrimSpace(string(runes[:MaxLabelRunes]))
+	if runes := []rune(text); len(runes) > maxLabelRunes {
+		text = strings.TrimSpace(string(runes[:maxLabelRunes]))
 	}
 	if a.Type != "label" {
 		text = ""
@@ -212,10 +212,10 @@ func repair(a rawAnnotation, imageWidth, imageHeight, cue int) (models.Annotatio
 	return models.Annotation{
 		Type: a.Type,
 		Target: models.AnnotationTarget{Box: models.AnnotationBox{
-			X: x1 / w * ModelSpace,
-			Y: y1 / h * ModelSpace,
-			W: (x2 - x1) / w * ModelSpace,
-			H: (y2 - y1) / h * ModelSpace,
+			X: x1 / w * modelSpace,
+			Y: y1 / h * modelSpace,
+			W: (x2 - x1) / w * modelSpace,
+			H: (y2 - y1) / h * modelSpace,
 		}},
 		Text:     text,
 		Emphasis: emphasis,

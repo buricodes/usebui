@@ -1,0 +1,48 @@
+{
+  "request": {
+    "header": {
+      "anthropic-version": "2023-06-01",
+      "content-type": "application/json",
+      "x-api-key": "key"
+    },
+    "body": {
+      "max_tokens": 100,
+      "messages": [
+        {
+          "content": [
+            {
+              "cache_control": {
+                "type": "ephemeral"
+              },
+              "text": "prefix|",
+              "type": "text"
+            },
+            {
+              "text": "rest",
+              "type": "text"
+            }
+          ],
+          "role": "user"
+        }
+      ],
+      "model": "turn-model",
+      "output_config": {
+        "effort": "high"
+      },
+      "stream": true,
+      "system": [
+        {
+          "cache_control": {
+            "type": "ephemeral"
+          },
+          "text": "SYSTEM",
+          "type": "text"
+        }
+      ],
+      "thinking": {
+        "type": "adaptive"
+      }
+    }
+  },
+  "text": "Hello"
+}

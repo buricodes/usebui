@@ -57,33 +57,17 @@ func (q *Queries) CreateJob(ctx context.Context, arg CreateJobParams) (Job, erro
 	return i, err
 }
 
-const getJobByID = `-- name: GetJobByID :one
-SELECT id, user_id, agent_name, type, status, input, result, error, idempotency_key, attempts, cancel_requested_at, created_at, started_at, finished_at, updated_at, delivered_at, progress FROM jobs WHERE id = $1
+const failInterruptedJobs = `-- name: FailInterruptedJobs :execrows
+UPDATE jobs SET status = 'failed', error = 'Interrupted by a server restart', finished_at = now(), updated_at = now()
+WHERE status IN ('pending', 'running')
 `
 
-func (q *Queries) GetJobByID(ctx context.Context, id int64) (Job, error) {
-	row := q.db.QueryRow(ctx, getJobByID, id)
-	var i Job
-	err := row.Scan(
-		&i.ID,
-		&i.UserID,
-		&i.AgentName,
-		&i.Type,
-		&i.Status,
-		&i.Input,
-		&i.Result,
-		&i.Error,
-		&i.IdempotencyKey,
-		&i.Attempts,
-		&i.CancelRequestedAt,
-		&i.CreatedAt,
-		&i.StartedAt,
-		&i.FinishedAt,
-		&i.UpdatedAt,
-		&i.DeliveredAt,
-		&i.Progress,
-	)
-	return i, err
+func (q *Queries) FailInterruptedJobs(ctx context.Context) (int64, error) {
+	result, err := q.db.Exec(ctx, failInterruptedJobs)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const getJobByIdempotencyKey = `-- name: GetJobByIdempotencyKey :one
@@ -120,14 +104,17 @@ func (q *Queries) GetJobByIdempotencyKey(ctx context.Context, arg GetJobByIdempo
 	return i, err
 }
 
-const markJobDelivered = `-- name: MarkJobDelivered :one
-UPDATE jobs SET delivered_at = now(), updated_at = now()
-WHERE id = $1 AND status IN ('succeeded', 'failed', 'cancelled')
-RETURNING id, user_id, agent_name, type, status, input, result, error, idempotency_key, attempts, cancel_requested_at, created_at, started_at, finished_at, updated_at, delivered_at, progress
+const getJobForUser = `-- name: GetJobForUser :one
+SELECT id, user_id, agent_name, type, status, input, result, error, idempotency_key, attempts, cancel_requested_at, created_at, started_at, finished_at, updated_at, delivered_at, progress FROM jobs WHERE id = $1 AND user_id = $2
 `
 
-func (q *Queries) MarkJobDelivered(ctx context.Context, id int64) (Job, error) {
-	row := q.db.QueryRow(ctx, markJobDelivered, id)
+type GetJobForUserParams struct {
+	ID     int64
+	UserID int64
+}
+
+func (q *Queries) GetJobForUser(ctx context.Context, arg GetJobForUserParams) (Job, error) {
+	row := q.db.QueryRow(ctx, getJobForUser, arg.ID, arg.UserID)
 	var i Job
 	err := row.Scan(
 		&i.ID,

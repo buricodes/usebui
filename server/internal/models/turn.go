@@ -28,21 +28,21 @@ type AcknowledgmentEvent struct {
 	B64  string `json:"b64"`
 }
 
-type ActionEvent struct {
+type TurnAction struct {
 	Type        string            `json:"type"`
-	Target      string            `json:"target,omitempty"`
-	Value       string            `json:"value,omitempty"`
-	Query       string            `json:"query,omitempty"`
 	Text        string            `json:"text,omitempty"`
 	Goal        string            `json:"goal,omitempty"`
 	Synonyms    []string          `json:"synonyms,omitempty"`
 	Values      map[string]string `json:"values,omitempty"`
 	FinalAction string            `json:"finalAction,omitempty"`
 	Mode        string            `json:"mode,omitempty"`
-	Plan        []string          `json:"plan,omitempty"`
-	AgentName   string            `json:"agentName,omitempty"`
-	JobID       int64             `json:"jobId,omitempty"`
-	TaskType    string            `json:"taskType,omitempty"`
+}
+
+type ActionEvent struct {
+	TurnAction
+	AgentName string `json:"agentName,omitempty"`
+	JobID     int64  `json:"jobId,omitempty"`
+	TaskType  string `json:"taskType,omitempty"`
 }
 
 type ErrorEvent struct {

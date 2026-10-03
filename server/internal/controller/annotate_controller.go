@@ -1,8 +1,8 @@
 package controller
 
 import (
+	"context"
 	"encoding/json"
-	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -17,19 +17,22 @@ import (
 	"server-bui/internal/models"
 	"server-bui/internal/prompt"
 	"server-bui/internal/service/ai"
-	"server-bui/internal/service/tts"
+	"server-bui/internal/service/elevenlabs"
 	"server-bui/pkg/response"
 )
 
-const maxAnnotateImageBytes = 8 << 20
+const (
+	maxAnnotateImageBytes = 8 << 20
+	annotateStepBuffer    = 16
+)
 
 type AnnotateController struct {
 	annotateService *ai.AnnotateService
-	ttsService      *tts.TTSService
+	elevenLabs      *elevenlabs.Client
 }
 
-func NewAnnotateController(annotateService *ai.AnnotateService, ttsService *tts.TTSService) *AnnotateController {
-	return &AnnotateController{annotateService: annotateService, ttsService: ttsService}
+func NewAnnotateController(annotateService *ai.AnnotateService, elevenLabs *elevenlabs.Client) *AnnotateController {
+	return &AnnotateController{annotateService: annotateService, elevenLabs: elevenLabs}
 }
 
 func (ac *AnnotateController) Annotate(c *gin.Context) {
@@ -52,29 +55,13 @@ func (ac *AnnotateController) Annotate(c *gin.Context) {
 		return
 	}
 
-	fileHeader, err := c.FormFile("image")
-	if err != nil {
-		response.Fail(c, http.StatusBadRequest, "missing image file")
+	upload, ok := readFormFile(c, "image", maxAnnotateImageBytes)
+	if !ok {
 		return
 	}
-	if fileHeader.Size > maxAnnotateImageBytes {
-		response.Fail(c, http.StatusRequestEntityTooLarge, "image too large")
-		return
-	}
-	mediaType := fileHeader.Header.Get("Content-Type")
+	image, mediaType := upload.data, upload.contentType
 	if mediaType != "image/jpeg" && mediaType != "image/png" && mediaType != "image/webp" {
 		response.Fail(c, http.StatusBadRequest, "image must be jpeg, png or webp")
-		return
-	}
-	file, err := fileHeader.Open()
-	if err != nil {
-		response.Fail(c, http.StatusBadRequest, "could not open image file")
-		return
-	}
-	defer file.Close()
-	image, err := io.ReadAll(file)
-	if err != nil {
-		response.Fail(c, http.StatusBadRequest, "could not read image file")
 		return
 	}
 
@@ -92,7 +79,12 @@ func (ac *AnnotateController) Annotate(c *gin.Context) {
 	ctx := c.Request.Context()
 
 	var drawn []models.Annotation
-	ttsFailureReported := false
+	steps := make(chan annotation.Step, annotateStepBuffer)
+	spoken := make(chan struct{})
+	go func() {
+		defer close(spoken)
+		ac.speakSteps(c, ctx, steps)
+	}()
 	assembler, stats, err := annotation.RunPipeline(ctx, ac.annotateService, annotation.PipelineInput{
 		Question:    question,
 		PageContext: pageContext,
@@ -102,23 +94,13 @@ func (ac *AnnotateController) Annotate(c *gin.Context) {
 		Height:      height,
 	}, func(step annotation.Step) {
 		drawn = append(drawn, step.Annotations...)
-		event := annotateStepEvent{Step: step}
-		if step.Text != "" {
-			mime, b64, _, err := synthesizeAudio(ctx, ac.ttsService, "", step.Text)
-			if err != nil {
-				global.Logger.Warn("annotate: tts failed for step", "index", step.Index, "error", err.Error())
-				if !ttsFailureReported {
-					emitError(c, "tts", err)
-					ttsFailureReported = true
-				}
-			}
-			event.Mime, event.B64 = mime, b64
-		}
 		if step.Index == 0 {
 			global.Logger.Info("annotate first step ready", "elapsedMs", time.Since(start).Milliseconds(), "marks", len(step.Annotations))
 		}
-		emitSSE(c, "step", event)
+		steps <- step
 	})
+	close(steps)
+	<-spoken
 	if err != nil {
 		global.Logger.Error("annotate failed", "elapsedMs", time.Since(start).Milliseconds(), "error", err.Error())
 		emitError(c, "llm", err)
@@ -145,10 +127,29 @@ func (ac *AnnotateController) Annotate(c *gin.Context) {
 		"marksReceived", assembler.Report.Received,
 		"dropped", assembler.Report.Dropped,
 	)
-	if os.Getenv("ANNOTATE_SAVE_FIXTURES") == "true" {
+	if global.Config.Annotate.SaveFixtures {
 		saveFixture(question, image, mediaType, c.PostForm("context"))
 	}
 	emitSSE(c, "done", annotateDoneEvent{Steps: assembler.Steps()})
+}
+
+func (ac *AnnotateController) speakSteps(c *gin.Context, ctx context.Context, steps <-chan annotation.Step) {
+	ttsFailureReported := false
+	for step := range steps {
+		event := annotateStepEvent{Step: step}
+		if step.Text != "" {
+			mime, b64, _, err := synthesizeAudio(ctx, ac.elevenLabs, step.Text)
+			if err != nil {
+				global.Logger.Warn("annotate: tts failed for step", "index", step.Index, "error", err.Error())
+				if !ttsFailureReported {
+					emitError(c, "tts", err)
+					ttsFailureReported = true
+				}
+			}
+			event.Mime, event.B64 = mime, b64
+		}
+		emitSSE(c, "step", event)
+	}
 }
 
 type annotateStepEvent struct {
@@ -164,8 +165,11 @@ type annotateDoneEvent struct {
 func saveFixture(question string, image []byte, mediaType, pageContext string) {
 	dir := filepath.Join(global.Config.Logging.Dir, "annotate-fixtures", time.Now().Format("20060102-150405.000"))
 	ext := ".jpg"
-	if mediaType == "image/png" {
+	switch mediaType {
+	case "image/png":
 		ext = ".png"
+	case "image/webp":
+		ext = ".webp"
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		global.Logger.Warn("annotate: saving fixture", "error", err.Error())

@@ -35,12 +35,12 @@ var digitGlyphs = [10][5]string{
 	{"111", "101", "111", "001", "111"},
 }
 
-type NumberedBox struct {
+type numberedBox struct {
 	Number int
 	Box    [4]float64
 }
 
-func DrawNumberedBoxes(data []byte, boxes []NumberedBox) ([]byte, error) {
+func drawNumberedBoxes(data []byte, boxes []numberedBox) ([]byte, error) {
 	src, _, err := image.Decode(bytes.NewReader(data))
 	if err != nil {
 		return nil, fmt.Errorf("annotation: decoding screenshot: %w", err)

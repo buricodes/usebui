@@ -3,6 +3,8 @@ package controller
 import (
 	"encoding/json"
 	"strings"
+
+	"server-bui/pkg/jsonscan"
 )
 
 var commonAbbreviations = map[string]bool{
@@ -29,20 +31,54 @@ func isAbbreviation(buf string, periodIndex int) bool {
 	return commonAbbreviations[strings.ToLower(word)]
 }
 
+func isSentenceMark(b byte) bool {
+	return b == '.' || b == '!' || b == '?'
+}
+
+func hasWordChar(s string) bool {
+	for i := 0; i < len(s); i++ {
+		b := s[i]
+		if isLetter(b) || (b >= '0' && b <= '9') || b >= 0x80 {
+			return true
+		}
+	}
+	return false
+}
+
 func findSentenceBoundary(buf string) int {
 	for i := 0; i < len(buf)-1; i++ {
 		c := buf[i]
-		if c != '.' && c != '!' && c != '?' && c != '\n' {
+		if c == '\n' {
+			return i + 1
+		}
+		if !isSentenceMark(c) {
 			continue
 		}
-		if c == '.' && isAbbreviation(buf, i) {
+		end := i + 1
+		for end < len(buf) && isSentenceMark(buf[end]) {
+			end++
+		}
+		if end == len(buf) {
+			return -1
+		}
+		if c == '.' && end == i+1 && isAbbreviation(buf, i) {
 			continue
 		}
-		next := buf[i+1]
+		after := end
+		if c == '.' && end > i+1 {
+			for after < len(buf) && buf[after] == ' ' {
+				after++
+			}
+			if after == len(buf) {
+				return -1
+			}
+		}
+		next := buf[after]
 		if (next >= 'a' && next <= 'z') || (next >= '0' && next <= '9') {
+			i = end - 1
 			continue
 		}
-		return i + 1
+		return end
 	}
 	return -1
 }
@@ -70,65 +106,11 @@ func extractArrayValue(s, key string) (json.RawMessage, bool) {
 		return nil, false
 	}
 
-	start := i
-	depth := 0
-	inString := false
-	escaping := false
-	for ; i < len(rest); i++ {
-		c := rest[i]
-		if inString {
-			switch {
-			case escaping:
-				escaping = false
-			case c == '\\':
-				escaping = true
-			case c == '"':
-				inString = false
-			}
-			continue
-		}
-		switch c {
-		case '"':
-			inString = true
-		case '[':
-			depth++
-		case ']':
-			depth--
-			if depth == 0 {
-				return json.RawMessage(rest[start : i+1]), true
-			}
-		}
+	end := jsonscan.ValueEnd(rest, i)
+	if end == -1 {
+		return nil, false
 	}
-	return nil, false
-}
-
-func jsonDepthAt(s string, pos int) int {
-	depth := 0
-	inString := false
-	escaping := false
-	for i := 0; i < pos && i < len(s); i++ {
-		c := s[i]
-		if inString {
-			switch {
-			case escaping:
-				escaping = false
-			case c == '\\':
-				escaping = true
-			case c == '"':
-				inString = false
-			}
-			continue
-		}
-		switch c {
-		case '"':
-			inString = true
-		case '{', '[':
-			depth++
-		case '}', ']':
-			depth--
-		}
-	}
-	return depth
+	return json.RawMessage(rest[i:end]), true
 }
 
 func findTextValueStart(s string) (int, bool) {
@@ -146,7 +128,7 @@ func findTextValueStart(s string) (int, bool) {
 		for i < len(rest) && (rest[i] == ' ' || rest[i] == '\t') {
 			i++
 		}
-		if i < len(rest) && rest[i] == ':' && jsonDepthAt(s, idx) == 1 {
+		if i < len(rest) && rest[i] == ':' && jsonscan.DepthAt(s, idx) == 1 {
 			i++
 			for i < len(rest) && (rest[i] == ' ' || rest[i] == '\t') {
 				i++
@@ -168,8 +150,8 @@ type sentenceTracker struct {
 	foundKey bool
 	closed   bool
 
-	pending  strings.Builder
-	escaping bool
+	pending strings.Builder
+	decoder jsonscan.StringDecoder
 
 	blocksRaw   json.RawMessage
 	blocksFound bool
@@ -214,41 +196,8 @@ func (t *sentenceTracker) Blocks() (json.RawMessage, bool) {
 }
 
 func (t *sentenceTracker) processChars(s string) {
-	for i := 0; i < len(s); i++ {
-		if t.closed {
-			return
-		}
-		c := s[i]
-
-		if t.escaping {
-			switch c {
-			case '"':
-				t.pending.WriteByte('"')
-			case '\\':
-				t.pending.WriteByte('\\')
-			case 'n':
-				t.pending.WriteByte('\n')
-			case 't':
-				t.pending.WriteByte('\t')
-			case 'r':
-				t.pending.WriteByte('\r')
-			default:
-				t.pending.WriteByte(c)
-			}
-			t.escaping = false
-			continue
-		}
-
-		switch c {
-		case '\\':
-			t.escaping = true
-		case '"':
-			t.closed = true
-		default:
-			t.pending.WriteByte(c)
-		}
-	}
-
+	t.decoder.Feed(s, &t.pending)
+	t.closed = t.decoder.Closed()
 	t.emitReadySentences()
 }
 
@@ -264,7 +213,7 @@ func (t *sentenceTracker) emitReadySentences() {
 		t.pending.Reset()
 		t.pending.WriteString(buf[idx:])
 
-		if sentence != "" {
+		if hasWordChar(sentence) {
 			t.sentenceCh <- sentence
 		}
 	}
@@ -273,7 +222,7 @@ func (t *sentenceTracker) emitReadySentences() {
 func (t *sentenceTracker) flush() {
 	remaining := strings.TrimSpace(t.pending.String())
 	t.pending.Reset()
-	if remaining != "" {
+	if hasWordChar(remaining) {
 		t.sentenceCh <- remaining
 	}
 }

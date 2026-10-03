@@ -1,10 +1,17 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"fmt"
+	"net/http"
 	"os"
+	"os/signal"
+	"syscall"
+	"time"
 
 	"github.com/clerk/clerk-sdk-go/v2"
+	"github.com/gin-gonic/gin"
 
 	"server-bui/global"
 	"server-bui/internal/controller"
@@ -16,11 +23,23 @@ import (
 	"server-bui/pkg/utils"
 )
 
+const (
+	readHeaderTimeout = 10 * time.Second
+	idleTimeout       = 2 * time.Minute
+	shutdownTimeout   = 30 * time.Second
+)
+
 func main() {
 	loadedEnv := utils.LoadDotEnv(".env")
 
 	initialize.LoadConfig("config/config.yaml")
 	initialize.LoadLogger()
+
+	if global.Config.App.IsDevelopment() {
+		gin.SetMode(gin.DebugMode)
+	} else {
+		gin.SetMode(gin.ReleaseMode)
+	}
 
 	if clerkSecretKey := os.Getenv("CLERK_SECRET_KEY"); clerkSecretKey != "" {
 		clerk.SetKey(clerkSecretKey)
@@ -31,28 +50,72 @@ func main() {
 	if loadedEnv {
 		global.Logger.Info("loaded .env file")
 	}
+	global.Logger.Info("environment", "appEnv", global.Config.App.Env, "logUserContent", global.Config.Logging.UserContent, "jevTrace", global.Config.Jev.Trace)
+
+	clerkWebhookSecret := initialize.ClerkWebhookSecret()
 
 	pool := initialize.Database()
 	defer pool.Close()
 	services := service.NewServiceContainer(
 		repo.New(pool),
-		initialize.AIProviders(),
+		initialize.AI(),
 		initialize.Acknowledgment(),
 		initialize.Annotate(),
 		initialize.Jev(),
-		initialize.TTSProviders(),
-		initialize.STTProviders(),
+		initialize.ElevenLabs(),
 		pool,
 	)
+	failInterruptedJobs(services)
+
 	middlewares := middlewares.NewMiddlewareContainer(services)
-	controllers := controller.NewContainer(services)
+	controllers := controller.NewContainer(services, clerkWebhookSecret)
 
 	router := routers.RegisterRoutes(services, controllers, middlewares)
 
-	addr := fmt.Sprintf(":%d", global.Config.Server.Port)
-	global.Logger.Info("server-bui starting", "addr", addr)
+	server := &http.Server{
+		Addr:              fmt.Sprintf(":%d", global.Config.Server.Port),
+		Handler:           router,
+		ReadHeaderTimeout: readHeaderTimeout,
+		IdleTimeout:       idleTimeout,
+	}
 
-	if err := router.Run(addr); err != nil {
-		global.Logger.Error("server stopped", "error", err)
+	stop, cancelSignals := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer cancelSignals()
+
+	serverErr := make(chan error, 1)
+	go func() {
+		global.Logger.Info("server-bui starting", "addr", server.Addr)
+		serverErr <- server.ListenAndServe()
+	}()
+
+	select {
+	case err := <-serverErr:
+		if !errors.Is(err, http.ErrServerClosed) {
+			global.Logger.Error("server stopped", "error", err)
+		}
+		return
+	case <-stop.Done():
+	}
+
+	global.Logger.Info("shutting down, waiting for open requests", "timeout", shutdownTimeout)
+	shutdownCtx, cancelShutdown := context.WithTimeout(context.Background(), shutdownTimeout)
+	defer cancelShutdown()
+	if err := server.Shutdown(shutdownCtx); err != nil {
+		global.Logger.Warn("shutdown did not finish cleanly", "error", err)
+		return
+	}
+	global.Logger.Info("server-bui stopped")
+}
+
+func failInterruptedJobs(services *service.Container) {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	count, err := services.JobService.FailInterrupted(ctx)
+	if err != nil {
+		global.Logger.Warn("could not fail jobs interrupted by the last restart", "error", err)
+		return
+	}
+	if count > 0 {
+		global.Logger.Info("failed jobs interrupted by the last restart", "count", count)
 	}
 }

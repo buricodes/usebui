@@ -12,7 +12,6 @@ import (
 
 const (
 	discoverNoneOption  = "none"
-	discoverMaxLinks    = 250
 	discoverMaxHeadings = 60
 	discoverMaxText     = 12000
 )
@@ -81,8 +80,8 @@ func (s *JevService) DiscoverStep(ctx context.Context, req models.DiscoverStepRe
 	}
 
 	links := req.Page.Links
-	if len(links) > discoverMaxLinks {
-		links = links[:discoverMaxLinks]
+	if len(links) > jevMaxChoices {
+		links = links[:jevMaxChoices]
 	}
 	if len(links) > 0 {
 		options := map[string]string{discoverNoneOption: "None of these links move closer to the destination"}
@@ -164,18 +163,18 @@ func (s *JevService) DiscoverStep(ctx context.Context, req models.DiscoverStepRe
 		labels = append(labels, link.Label)
 	}
 	global.Logger.Info("discover step",
-		"goal", req.Goal,
-		"synonyms", strings.Join(req.Synonyms, ", "),
-		"page", req.Page.Title,
+		global.UserText("goal", req.Goal),
+		global.UserText("synonyms", strings.Join(req.Synonyms, ", ")),
+		global.UserText("page", req.Page.Title),
 		"isTarget", result.IsTarget,
 		"isRecordPage", result.IsRecordPage,
 		"none", result.NoneProbability,
-		"topPick", topLabel,
+		global.UserText("topPick", topLabel),
 		"topProbability", topProbability,
 		"links", len(links),
 		"inputTokens", result.InputTokens,
 		"jevMs", result.LatencyMs,
-		"linkLabels", strings.Join(labels, " | "),
+		global.UserText("linkLabels", strings.Join(labels, " | ")),
 	)
 	return result, nil
 }

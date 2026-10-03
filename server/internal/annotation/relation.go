@@ -38,8 +38,8 @@ type relationMark struct {
 }
 
 func (m relationMark) empty() bool {
-	return m.From == "" && m.To == "" && m.Through == "" && m.Parallel == "" && m.At == "" &&
-		len(m.Between) == 0 && m.Along == ""
+	return m.From == "" && m.To == "" && m.Through == "" && m.Parallel == "" && m.Perpendicular == "" &&
+		m.At == "" && len(m.Between) == 0 && m.Along == ""
 }
 
 func (t relationTarget) centre() [2]float64 {

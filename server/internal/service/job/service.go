@@ -17,11 +17,7 @@ import (
 	"server-bui/pkg/apperr"
 )
 
-// persistContext is for writes that must land independent of any caller's
-// request context, but still needs its own bound: context.Background() alone
-// has no deadline at all, so a stuck DB call behind it would hang forever
-// with no escape valve, trading one failure mode for a worse one.
-func persistContext() (context.Context, context.CancelFunc) {
+func detachedWriteContext() (context.Context, context.CancelFunc) {
 	return context.WithTimeout(context.Background(), 15*time.Second)
 }
 
@@ -63,10 +59,6 @@ func NewJobService(queries *repo.Queries, aiService *ai.AIService) *JobService {
 	return &JobService{queries: queries, aiService: aiService, pool: pool}
 }
 
-// SubmitDownloadMarkdown assigns a free agent and starts the conversion in
-// the background, returning immediately. The job outlives the request that
-// created it, callers must not assume ctx is still valid by the time the
-// job finishes.
 func (s *JobService) SubmitDownloadMarkdown(ctx context.Context, userID int64, url, title, content, idempotencyKey string) (repo.Job, error) {
 	input, err := json.Marshal(downloadMarkdownInput{URL: url, Title: title, Content: content})
 	if err != nil {
@@ -101,8 +93,6 @@ func (s *JobService) create(ctx context.Context, userID int64, agentName, jobTyp
 		IdempotencyKey: key,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
-		// Idempotency key already used by this user, return the existing job
-		// instead of creating a duplicate.
 		return s.queries.GetJobByIdempotencyKey(ctx, repo.GetJobByIdempotencyKeyParams{
 			UserID:         userID,
 			IdempotencyKey: key,
@@ -114,9 +104,6 @@ func (s *JobService) create(ctx context.Context, userID int64, agentName, jobTyp
 func (s *JobService) runDownloadMarkdown(j repo.Job) {
 	defer func() { s.pool <- j.AgentName }()
 
-	// Deliberately not the originating request's context: that context is
-	// cancelled the moment /turn's SSE response finishes, but this job must
-	// keep running well after that.
 	ctx := context.Background()
 
 	j, err := s.queries.MarkJobRunning(ctx, j.ID)
@@ -135,7 +122,7 @@ func (s *JobService) runDownloadMarkdown(j repo.Job) {
 	}
 
 	message := fmt.Sprintf("Page: %s (%s)\n\n%s", input.Title, input.URL, input.Content)
-	markdown, err := s.aiService.Complete(ctx, "claude-cli", downloadMarkdownSystemInstruction, message, 0, nil, nil)
+	markdown, err := s.aiService.Fast.Complete(ctx, downloadMarkdownSystemInstruction, message, 0, nil, nil)
 	if err != nil {
 		s.fail(j.ID, err)
 		return
@@ -154,9 +141,6 @@ func (s *JobService) runDownloadMarkdown(j repo.Job) {
 	s.queries.MarkJobSucceeded(ctx, repo.MarkJobSucceededParams{ID: j.ID, Result: result})
 }
 
-// summarizeMarkdown reports honest, computed facts about the conversion,
-// not an LLM-generated description, no extra model call, no chance of it
-// inventing something not actually in the content.
 func summarizeMarkdown(markdown string) string {
 	words := len(strings.Fields(markdown))
 	links := strings.Count(markdown, "](")
@@ -170,10 +154,8 @@ func pluralize(n int, noun string) string {
 	return fmt.Sprintf("%d %ss", n, noun)
 }
 
-// Always context.Background(), never a caller's request context: this must
-// still land even if whatever triggered it (a request, a client) is already gone.
 func (s *JobService) fail(jobID int64, cause error) {
-	ctx, cancel := persistContext()
+	ctx, cancel := detachedWriteContext()
 	defer cancel()
 	s.queries.MarkJobFailed(ctx, repo.MarkJobFailedParams{
 		ID:    jobID,
@@ -181,28 +163,16 @@ func (s *JobService) fail(jobID int64, cause error) {
 	})
 }
 
-func (s *JobService) GetByID(ctx context.Context, id int64) (repo.Job, error) {
-	return s.queries.GetJobByID(ctx, id)
+func (s *JobService) GetForUser(ctx context.Context, userID, id int64) (repo.Job, error) {
+	return s.queries.GetJobForUser(ctx, repo.GetJobForUserParams{ID: id, UserID: userID})
 }
 
-// MarkDelivered records that the user actually consumed a finished job's
-// outcome (downloaded it, or dismissed it), distinct from the job itself
-// having finished. Only succeeds once the job is already in a terminal
-// state, callers should check that first for a clearer error than the
-// no-rows-matched failure this returns otherwise.
-func (s *JobService) MarkDelivered(ctx context.Context, id int64) (repo.Job, error) {
-	return s.queries.MarkJobDelivered(ctx, id)
+func (s *JobService) FailInterrupted(ctx context.Context) (int64, error) {
+	return s.queries.FailInterruptedJobs(ctx)
 }
 
-// narrationPreviewCap bounds how much raw content gets fed back into the
-// conversational prompt for narration, so a large real page doesn't blow up
-// prompt size. The full content is always available separately via the
-// result's own markdown field, this only limits what the model sees to
-// describe it out loud.
 const narrationPreviewCap = 3000
 
-// ResultText turns a finished job's raw result column into human-readable
-// text for narration, dispatching on the job's own type.
 func ResultText(j repo.Job) string {
 	switch j.Type {
 	case "download_markdown":
@@ -220,8 +190,6 @@ func ResultText(j repo.Job) string {
 	}
 }
 
-// stripCodeFence removes a single wrapping ```/```lang fence, the model is
-// told not to add one but doesn't always comply.
 func stripCodeFence(s string) string {
 	trimmed := strings.TrimSpace(s)
 	if !strings.HasPrefix(trimmed, "```") || !strings.HasSuffix(trimmed, "```") {
@@ -235,16 +203,6 @@ func stripCodeFence(s string) string {
 	return strings.TrimSpace(trimmed[firstNewline+1:])
 }
 
-// IsTerminal reports whether a job status is one the job will never leave
-// on its own (as opposed to pending/running, which can still change).
-func IsTerminal(status string) bool {
-	return status == "succeeded" || status == "failed" || status == "cancelled"
-}
-
-// AnyAgentFree is a best-effort peek, not a reservation: the result can be
-// stale by the time Submit is actually called. Submit's own non-blocking
-// acquire is still the source of truth, this only exists to tell the model
-// up front whether to offer background_task at all this turn.
-func (s *JobService) AnyAgentFree() bool {
+func (s *JobService) AgentLikelyFree() bool {
 	return len(s.pool) > 0
 }

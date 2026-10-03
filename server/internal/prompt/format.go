@@ -90,7 +90,22 @@ func renderContextTree(tree models.ContextNode) string {
 	return strings.Join(lines, "\n")
 }
 
+type audience int
+
+const (
+	forActing audience = iota
+	forTalking
+)
+
 func FormatBrowserContext(ctx models.BrowserContext) string {
+	return formatBrowserContext(ctx, forActing)
+}
+
+func FormatBrowserContextForTurn(ctx models.BrowserContext) string {
+	return formatBrowserContext(ctx, forTalking)
+}
+
+func formatBrowserContext(ctx models.BrowserContext, reader audience) string {
 	lines := []string{
 		fmt.Sprintf(`Page: "%s" (%s)`, ctx.Title, ctx.URL),
 	}
@@ -116,10 +131,19 @@ func FormatBrowserContext(ctx models.BrowserContext) string {
 		lines = append(lines, describeMedia(ctx.Media))
 	}
 
-	lines = append(lines, "Page structure (interactive elements carry a #ref you can use as the action target):")
+	if reader == forTalking {
+		lines = append(lines, "Page structure:")
+	} else {
+		lines = append(lines, "Page structure (interactive elements carry a #ref you can use as the action target):")
+	}
 	lines = append(lines, renderContextTree(ctx.Tree))
 
-	if dialog := findDialogNode(ctx.Tree); dialog != nil {
+	if dialog := findDialogNode(ctx.Tree); dialog != nil && reader == forTalking {
+		lines = append(lines, fmt.Sprintf(
+			`A dialog titled "%s" is currently open, shown as the "dialog" node above. The rest of the page is behind it.`,
+			dialog.Name,
+		))
+	} else if dialog != nil {
 		lines = append(lines, fmt.Sprintf(
 			`A dialog titled "%s" is currently open — it's the "dialog" node above. The rest of the `+
 				`page is not directly interactable while this dialog is open — prefer a target from `+
@@ -205,6 +229,28 @@ func formatObservationEvent(event models.ObservationEvent) string {
 	}
 }
 
+func describeOutcomeFacts(action models.BuiActionInput, verification models.ContextVerification, events []models.ObservationEvent) string {
+	obs := observeOutcome(action, verification, events)
+	verdict := "That action did not appear to change the page."
+	if obs.succeeded {
+		verdict = "That action appeared to succeed."
+	}
+	if action.Type == "fill" && !obs.succeeded {
+		verdict = "The fill did not take."
+	}
+	if hasEventType(events, "TargetNotFound") {
+		verdict = ""
+	}
+	if len(events) == 0 {
+		return verdict
+	}
+	parts := make([]string, len(events))
+	for i, e := range events {
+		parts[i] = formatObservationEvent(e)
+	}
+	return strings.TrimSpace(fmt.Sprintf("Observation: %s. %s", strings.Join(parts, "; "), verdict))
+}
+
 func describeOutcome(action models.BuiActionInput, verification models.ContextVerification, events []models.ObservationEvent) string {
 	obs := observeOutcome(action, verification, events)
 
@@ -260,6 +306,18 @@ func describeOutcome(action models.BuiActionInput, verification models.ContextVe
 }
 
 func FormatLastInteraction(last models.LastInteraction) string {
+	return formatLastInteraction(last, forActing)
+}
+
+func FormatLastInteractionForTurn(last models.LastInteraction) string {
+	return formatLastInteraction(last, forTalking)
+}
+
+func formatLastInteraction(last models.LastInteraction, reader audience) string {
+	outcome := describeOutcome
+	if reader == forTalking {
+		outcome = describeOutcomeFacts
+	}
 	lines := []string{fmt.Sprintf(`Previous request: "%s"`, last.UserRequest)}
 	if len(last.Steps) > 0 {
 		lines = append(lines, "Steps taken for it, in order:")
@@ -274,7 +332,7 @@ func FormatLastInteraction(last models.LastInteraction) string {
 		actionJSON, _ := json.Marshal(last.Action)
 		lines = append(lines,
 			fmt.Sprintf("Previous action taken: %s", string(actionJSON)),
-			describeOutcome(last.Action, last.Verification, last.Events),
+			outcome(last.Action, last.Verification, last.Events),
 		)
 	}
 	if last.Expected != "" {
@@ -285,7 +343,9 @@ func FormatLastInteraction(last models.LastInteraction) string {
 		for _, change := range last.ContextChanges {
 			lines = append(lines, "- "+change)
 		}
-		lines = append(lines, "If this already shows the intended result and lists no further change, treat the goal as satisfied rather than repeating that action or a close variant of it.")
+		if reader == forActing {
+			lines = append(lines, "If this already shows the intended result and lists no further change, treat the goal as satisfied rather than repeating that action or a close variant of it.")
+		}
 	}
 	if len(last.Tripwires) > 0 {
 		lines = append(lines, "Independent checks on the page after that action:")
@@ -389,16 +449,8 @@ func FormatGestureCandidates(candidates []models.GestureCandidate) string {
 }
 
 func FormatPendingReply(pr models.PendingReply) string {
-	lines := []string{
-		"Left unsaid before the navigation: " + orNone(pr.UnspokenText),
-		"Expected landing page: " + orNone(pr.ExpectedPage),
-	}
-	if pr.LandingMatched {
-		lines = append(lines, "The user landed where expected.")
-	} else {
-		lines = append(lines, "The user landed somewhere other than expected.")
-	}
-	return strings.Join(lines, "\n")
+	return "Left unsaid before the navigation: " + orNone(pr.UnspokenText) + "\n" +
+		"The reply was about: " + orNone(pr.PageTitle)
 }
 
 const AllAgentsBusyNotice = "All background agents are currently busy. Do not choose \"background_task\" this turn no matter what's asked — if the request would need one, respond with \"reply\" and say honestly, in character, that everyone's occupied right now."
@@ -414,7 +466,6 @@ func FormatPendingJob(pj models.PendingJob) string {
 	}
 }
 
-// Raw Go error text never reaches voice output, only this description does.
 func describeJobFailure(rawError string) string {
 	switch rawError {
 	case "not_logged_in":
@@ -422,12 +473,4 @@ func describeJobFailure(rawError string) string {
 	default:
 		return "an internal problem on my end, nothing you did wrong"
 	}
-}
-
-func FormatPlan(plan []string) string {
-	quoted := make([]string, len(plan))
-	for i, step := range plan {
-		quoted[i] = fmt.Sprintf(`"%s"`, step)
-	}
-	return "Remaining steps after this one: " + strings.Join(quoted, ", ") + "."
 }

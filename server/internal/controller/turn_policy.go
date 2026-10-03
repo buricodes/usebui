@@ -6,7 +6,10 @@ import (
 	"regexp"
 	"strings"
 
+	"server-bui/pkg/jsonscan"
 	"server-bui/pkg/utils"
+
+	"server-bui/internal/models"
 )
 
 const maxDiscoverSynonyms = 5
@@ -24,7 +27,7 @@ func stringFieldRe(key string) *regexp.Regexp {
 
 func topLevelString(raw string, re *regexp.Regexp) (string, bool) {
 	for _, m := range re.FindAllStringSubmatchIndex(raw, -1) {
-		if jsonDepthAt(raw, m[0]) != 1 {
+		if jsonscan.DepthAt(raw, m[0]) != 1 {
 			continue
 		}
 		var value string
@@ -42,7 +45,7 @@ func detectEarlyAnnotate(raw string) (turnCompletion, bool) {
 		return turnCompletion{}, false
 	}
 	text, _ := topLevelString(raw, topLevelTextRe)
-	return turnCompletion{Type: "annotate", Text: text, Goal: goal}, true
+	return turnCompletion{TurnAction: models.TurnAction{Type: "annotate", Text: text, Goal: goal}}, true
 }
 
 func shouldSpeakTurnText(turnType string, ackSpoken bool) bool {

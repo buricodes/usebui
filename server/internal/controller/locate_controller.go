@@ -2,7 +2,6 @@ package controller
 
 import (
 	"encoding/base64"
-	"encoding/json"
 	"net/http"
 	"time"
 
@@ -48,18 +47,18 @@ func (ac *AnnotateController) Locate(c *gin.Context) {
 	}
 
 	var result models.LocateResult
-	if extracted := jsonutil.ExtractJSON(content); extracted != nil {
-		_ = json.Unmarshal(extracted, &result)
+	if err := jsonutil.DecodeLenient(content, &result); err != nil {
+		global.Logger.Warn("locate: unreadable model output", "error", err.Error())
 	}
 	if result.X < 0 || result.Y < 0 || result.X > req.Width || result.Y > req.Height {
 		result = models.LocateResult{}
 	}
 	global.Logger.Info("locate",
 		"promptVersion", prompt.LocatePromptVersion,
-		"goal", req.Goal,
+		global.UserText("goal", req.Goal),
 		"found", result.Found,
 		"action", result.Action,
-		"label", result.Label,
+		global.UserText("label", result.Label),
 		"x", result.X,
 		"y", result.Y,
 		"elapsedMs", time.Since(start).Milliseconds(),

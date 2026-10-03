@@ -8,11 +8,10 @@ import (
 	"server-bui/pkg/setting"
 )
 
-func AIProviders() map[string]ai.Provider {
-	return map[string]ai.Provider{
-		ai.ProviderClaudeCLI:     ai.NewClaudeCLIProvider(global.Config.Claude),
-		ai.ProviderClaudeAPI:     ai.NewClaudeAPIProvider(os.Getenv("ANTHROPIC_API_KEY"), global.Config.Anthropic),
-		ai.ProviderClaudeAPIFast: ai.NewClaudeAPIProvider(os.Getenv("ANTHROPIC_API_KEY"), fastAnthropic()),
+func AI() *ai.AIService {
+	return &ai.AIService{
+		Turn: ai.NewClaudeAPIProvider("turn", os.Getenv("ANTHROPIC_API_KEY"), global.Config.Anthropic),
+		Fast: ai.NewClaudeAPIProvider("fast", os.Getenv("ANTHROPIC_API_KEY"), fastAnthropic()),
 	}
 }
 

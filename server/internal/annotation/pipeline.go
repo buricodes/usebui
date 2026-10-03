@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"strings"
+	"sync"
 	"time"
 
 	"server-bui/global"
@@ -22,7 +23,7 @@ const (
 	smallAnchorPx     = 48.0
 )
 
-var ErrNoSteps = errors.New("annotation: no steps produced")
+var errNoSteps = errors.New("annotation: no steps produced")
 
 type PipelineInput struct {
 	Question    string
@@ -31,6 +32,14 @@ type PipelineInput struct {
 	MediaType   string
 	Width       int
 	Height      int
+	inks        func() (*inkMap, bool)
+}
+
+func (in PipelineInput) inkMap() (*inkMap, bool) {
+	if in.inks != nil {
+		return in.inks()
+	}
+	return newInkMap(in.Image)
 }
 
 type PipelineStats struct {
@@ -116,8 +125,9 @@ type explainerStep struct {
 
 func RunPipeline(ctx context.Context, svc *ai.AnnotateService, in PipelineInput, onStep func(Step)) (*Assembler, PipelineStats, error) {
 	start := time.Now()
+	in.inks = sync.OnceValues(func() (*inkMap, bool) { return newInkMap(in.Image) })
 	stats := PipelineStats{FirstStepMs: -1}
-	assembler := NewAssembler(in.Width, in.Height)
+	assembler := newAssembler(in.Width, in.Height)
 	emit := func(step Step) {
 		if stats.FirstStepMs < 0 {
 			stats.FirstStepMs = time.Since(start).Milliseconds()
@@ -229,7 +239,7 @@ func RunPipeline(ctx context.Context, svc *ai.AnnotateService, in PipelineInput,
 		box := boxFor(id)
 		if r.lineEnds() == nil && math.Max(box[2]-box[0], box[3]-box[1]) <= smallAnchorPx {
 			if anchorInk == nil {
-				anchorInk, _ = newInkMap(in.Image)
+				anchorInk, _ = in.inkMap()
 			}
 			if anchorInk != nil {
 				if snapped, ok := snapPoint(anchorInk, box); ok && nearBox(snapped, box) {
@@ -259,7 +269,7 @@ func RunPipeline(ctx context.Context, svc *ai.AnnotateService, in PipelineInput,
 	}, streamSteps(func(step explainerStep) {
 		if step.Sketch != nil && step.Sketch.ID != "" && sketches[step.Sketch.ID] == nil && len(sketches) < maxSketchSpaces {
 			if anchorInk == nil {
-				anchorInk, _ = newInkMap(in.Image)
+				anchorInk, _ = in.inkMap()
 			}
 			var near *[4]float64
 			if t, ok := targetFor(step.Sketch.Near); ok {
@@ -313,7 +323,7 @@ func RunPipeline(ctx context.Context, svc *ai.AnnotateService, in PipelineInput,
 					m.Type, m.Points = "line", trend
 				}
 				if len(m.Fit) >= 2 {
-					fitted, ok := FitLine(m.Fit)
+					fitted, ok := fitLine(m.Fit)
 					if !ok {
 						assembler.Drop(fmt.Sprintf("fit in %s: points do not define a line", m.Frame))
 						continue
@@ -399,7 +409,7 @@ func RunPipeline(ctx context.Context, svc *ai.AnnotateService, in PipelineInput,
 	<-verifyDone
 	stats.Corrections = len(corrections)
 	if assembler.Steps() == 0 {
-		return assembler, stats, errors.Join(ErrNoSteps, openerErr, explainerErr)
+		return assembler, stats, errors.Join(errNoSteps, openerErr, explainerErr)
 	}
 	if explainerErr != nil {
 		global.Logger.Warn("annotate: explainer failed after opener", "error", explainerErr.Error())
@@ -408,7 +418,7 @@ func RunPipeline(ctx context.Context, svc *ai.AnnotateService, in PipelineInput,
 }
 
 func streamSteps(onStep func(explainerStep)) func(string) {
-	tracker := &StepTracker{}
+	tracker := &stepTracker{}
 	return func(delta string) {
 		for _, raw := range tracker.Feed(delta) {
 			var step explainerStep
@@ -454,7 +464,7 @@ func readRegions(ctx context.Context, svc *ai.AnnotateService, in PipelineInput)
 		r.Ends = cleanEnds(r.Kind, r.Ends, in.Width, in.Height)
 		if r.Kind == "point" {
 			if ink == nil {
-				ink, _ = newInkMap(in.Image)
+				ink, _ = in.inkMap()
 			}
 			if ink != nil {
 				if snapped, ok := snapPoint(ink, r.Box); ok {
@@ -464,7 +474,7 @@ func readRegions(ctx context.Context, svc *ai.AnnotateService, in PipelineInput)
 		}
 		if ends := r.lineEnds(); ends != nil {
 			if ink == nil {
-				ink, _ = newInkMap(in.Image)
+				ink, _ = in.inkMap()
 			}
 			snapped := false
 			if ink != nil {
@@ -493,13 +503,13 @@ func readRegions(ctx context.Context, svc *ai.AnnotateService, in PipelineInput)
 
 func verifyRegions(ctx context.Context, svc *ai.AnnotateService, in PipelineInput, regions []region) map[string][]float64 {
 	corrections := map[string][]float64{}
-	numbered := make([]NumberedBox, len(regions))
+	numbered := make([]numberedBox, len(regions))
 	promptRegions := make([]prompt.AnnotateRegion, len(regions))
 	for i, r := range regions {
-		numbered[i] = NumberedBox{Number: i + 1, Box: [4]float64{r.Box[0], r.Box[1], r.Box[2], r.Box[3]}}
+		numbered[i] = numberedBox{Number: i + 1, Box: [4]float64{r.Box[0], r.Box[1], r.Box[2], r.Box[3]}}
 		promptRegions[i] = prompt.AnnotateRegion{ID: r.ID, Label: r.Label}
 	}
-	overlay, err := DrawNumberedBoxes(in.Image, numbered)
+	overlay, err := drawNumberedBoxes(in.Image, numbered)
 	if err != nil {
 		global.Logger.Warn("annotate: placement check skipped", "error", err.Error())
 		return corrections
@@ -535,17 +545,11 @@ func verifyRegions(ctx context.Context, svc *ai.AnnotateService, in PipelineInpu
 }
 
 func decodeModelJSON(content string, dest any) error {
-	extracted := jsonutil.ExtractJSON(content)
-	if extracted == nil {
+	err := jsonutil.DecodeLenient(content, dest)
+	if errors.Is(err, jsonutil.ErrNoJSON) {
 		return fmt.Errorf("annotation: no JSON in model output")
 	}
-	if err := json.Unmarshal(extracted, dest); err == nil {
-		return nil
-	}
-	if err := json.Unmarshal(jsonutil.RepairUnescapedQuotes(extracted), dest); err == nil {
-		return nil
-	}
-	if err := json.Unmarshal(jsonutil.ExtractFirstObject(content), dest); err != nil {
+	if err != nil {
 		return fmt.Errorf("annotation: decoding model output: %w", err)
 	}
 	return nil

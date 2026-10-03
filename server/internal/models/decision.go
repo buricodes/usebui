@@ -4,7 +4,6 @@ type DecideRequest struct {
 	Context         BrowserContext   `json:"context"`
 	UserRequest     string           `json:"userRequest"`
 	UserWords       string           `json:"userWords,omitempty"`
-	Plan            []string         `json:"plan,omitempty"`
 	LastInteraction *LastInteraction `json:"lastInteraction,omitempty"`
 	FocusRefs       []string         `json:"focusRefs,omitempty"`
 	SelectedRefs    []string         `json:"selectedRefs,omitempty"`

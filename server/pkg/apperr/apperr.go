@@ -36,7 +36,6 @@ var (
 const (
 	ProviderElevenLabs = "elevenlabs"
 	ProviderAnthropic  = "anthropic"
-	ProviderClaudeCLI  = "claude-cli"
 	ProviderOpenRouter = "openrouter"
 )
 
@@ -218,7 +217,7 @@ func serviceName(provider string) (name, blocked string) {
 	switch provider {
 	case ProviderElevenLabs:
 		return "My voice service", "listen or talk"
-	case ProviderAnthropic, ProviderClaudeCLI:
+	case ProviderAnthropic:
 		return "My thinking service", "think that through"
 	case ProviderOpenRouter:
 		return "The service I use to work through pages", "work on the page"
@@ -227,6 +226,10 @@ func serviceName(provider string) (name, blocked string) {
 }
 
 const lostVoiceLine = "I've lost my voice for now. Too much chatting, probably. Try me again in a bit?"
+
+func Message(reason Reason) string {
+	return messageFor(reason, "")
+}
 
 func messageFor(reason Reason, provider string) string {
 	if provider == ProviderElevenLabs {

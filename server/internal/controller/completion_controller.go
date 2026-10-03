@@ -40,7 +40,7 @@ func (cc *CompletionController) FieldValue(c *gin.Context) {
 		FieldKind:   req.FieldKind,
 		Values:      req.Values,
 	})
-	content, err := cc.service.Complete(c.Request.Context(), ai.ProviderClaudeAPIFast, prompt.FieldValueSystemInstruction, message, 0, nil, nil)
+	content, err := cc.service.Fast.Complete(c.Request.Context(), prompt.FieldValueSystemInstruction, message, 0, nil, nil)
 	if err != nil {
 		failWith(c, "field-value", err)
 		return

@@ -3,6 +3,7 @@ package ai
 import (
 	"encoding/json"
 	"fmt"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -13,18 +14,24 @@ import (
 
 	"server-bui/global"
 	"server-bui/internal/models"
+	"server-bui/pkg/ttlcache"
 )
 
 var unsafeTraceName = regexp.MustCompile(`[^A-Za-z0-9_-]`)
 
+const (
+	traceStepsTTL        = 2 * time.Hour
+	traceStepsMaxEntries = 512
+)
+
 type jevTracer struct {
 	mu    sync.Mutex
 	dir   string
-	steps map[string]int
+	steps *ttlcache.Cache[string, int]
 }
 
 func newJevTracer(dir string) *jevTracer {
-	return &jevTracer{dir: dir, steps: map[string]int{}}
+	return &jevTracer{dir: dir, steps: ttlcache.New[string, int](traceStepsTTL, traceStepsMaxEntries)}
 }
 
 func (t *jevTracer) path(taskID string) string {
@@ -59,8 +66,10 @@ func (t *jevTracer) write(taskID, text string) {
 func (t *jevTracer) nextStep(taskID string) int {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	t.steps[taskID]++
-	return t.steps[taskID]
+	step, _ := t.steps.Get(taskID)
+	step++
+	t.steps.Put(taskID, step)
+	return step
 }
 
 func (s *JevService) TraceEvent(taskID, event, text string) {
@@ -177,7 +186,7 @@ func (s *JevService) saveDecideFixture(req models.DecideRequest, state string, q
 	if err != nil {
 		return
 	}
-	path := filepath.Join(dir, time.Now().Format("20060102-150405.000")+".json")
+	path := filepath.Join(dir, fmt.Sprintf("%s-%04d.json", time.Now().Format("20060102-150405.000"), rand.IntN(10000)))
 	if err := os.WriteFile(path, payload, 0o644); err != nil {
 		global.Logger.Warn("decide fixture write failed", "error", err.Error())
 	}

@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"os"
 
 	"github.com/gin-gonic/gin"
 
@@ -17,12 +16,13 @@ import (
 )
 
 type WebhookController struct {
-	userService    *user.UserService
-	paymentService *payment_service.PaymentService
+	userService        *user.UserService
+	paymentService     *payment_service.PaymentService
+	clerkSigningSecret string
 }
 
-func NewWebhookController(userService *user.UserService, paymentService *payment_service.PaymentService) *WebhookController {
-	return &WebhookController{userService: userService, paymentService: paymentService}
+func NewWebhookController(userService *user.UserService, paymentService *payment_service.PaymentService, clerkSigningSecret string) *WebhookController {
+	return &WebhookController{userService: userService, paymentService: paymentService, clerkSigningSecret: clerkSigningSecret}
 }
 
 func (wc *WebhookController) ClerkWebhook(c *gin.Context) {
@@ -32,8 +32,7 @@ func (wc *WebhookController) ClerkWebhook(c *gin.Context) {
 		return
 	}
 
-	secret := os.Getenv("CLERK_WEBHOOK_SIGNING_SECRET")
-	err = svix.Verify(payload, c.GetHeader("svix-id"), c.GetHeader("svix-timestamp"), c.GetHeader("svix-signature"), secret)
+	err = svix.Verify(payload, c.GetHeader("svix-id"), c.GetHeader("svix-timestamp"), c.GetHeader("svix-signature"), wc.clerkSigningSecret)
 	if err != nil {
 		global.Logger.Warn("clerk webhook signature verification failed", "error", err)
 		response.Fail(c, http.StatusUnauthorized, "invalid signature")
@@ -46,7 +45,7 @@ func (wc *WebhookController) ClerkWebhook(c *gin.Context) {
 		return
 	}
 
-	if event.Type == "user.created" {
+	if event.Type == "user.created" || event.Type == "user.updated" {
 		if _, err := wc.userService.UpsertFromClerk(c.Request.Context(), event.Data); err != nil {
 			global.Logger.Error("failed to upsert user from clerk webhook", "error", err, "clerkId", event.Data.ID)
 			response.Fail(c, http.StatusInternalServerError, "failed to sync user")

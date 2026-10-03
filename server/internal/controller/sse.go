@@ -7,7 +7,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"server-bui/internal/service/tts"
+	"server-bui/internal/service/elevenlabs"
 )
 
 func startSSE(c *gin.Context) {
@@ -21,9 +21,9 @@ func emitSSE(c *gin.Context, event string, payload any) {
 	c.Writer.Flush()
 }
 
-func synthesizeAudio(ctx context.Context, ttsService *tts.TTSService, provider, text string) (mime, b64 string, ttsMs int64, err error) {
+func synthesizeAudio(ctx context.Context, elevenLabs *elevenlabs.Client, text string) (mime, b64 string, ttsMs int64, err error) {
 	started := time.Now()
-	audio, mime, err := ttsService.Synthesize(ctx, provider, text, "")
+	audio, mime, err := elevenLabs.Synthesize(ctx, text)
 	ttsMs = time.Since(started).Milliseconds()
 	if err != nil {
 		return "", "", ttsMs, err

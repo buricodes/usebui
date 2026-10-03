@@ -9,5 +9,4 @@ import (
 
 func registerHealthRoutes(router *gin.RouterGroup, controllers *controller.Container, middlewares *middlewares.Container) {
 	router.GET("/health", controllers.Health)
-	router.GET("/availability", controllers.Availability)
 }

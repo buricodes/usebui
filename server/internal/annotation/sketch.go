@@ -189,7 +189,7 @@ func (f *Frame) shapeOverhang() float64 {
 	return markerOverhangFrac
 }
 
-func FitLine(points [][2]float64) ([][2]float64, bool) {
+func fitLine(points [][2]float64) ([][2]float64, bool) {
 	if len(points) < 2 {
 		return nil, false
 	}

@@ -2,7 +2,6 @@ package controller
 
 import (
 	"encoding/json"
-	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -12,7 +11,6 @@ import (
 	"server-bui/global"
 	"server-bui/internal/models"
 	"server-bui/pkg/response"
-	"server-bui/pkg/utils"
 )
 
 type turnRequest struct {
@@ -20,15 +18,11 @@ type turnRequest struct {
 	transcript        string
 	clientSttMs       string
 	audioContentType  string
-	aiProvider        string
-	ttsProvider       string
-	sttProvider       string
 	contextRaw        string
 	browserCtx        models.BrowserContext
 	historySummary    string
 	recentTurns       []models.ConversationTurn
 	lastInteraction   *models.LastInteraction
-	plan              []string
 	gestureCandidates []models.GestureCandidate
 	pendingReply      *models.PendingReply
 	activity          models.SpokenActivity
@@ -50,40 +44,19 @@ func parseTurnRequest(c *gin.Context) (req turnRequest, ok bool) {
 	req.clientSttMs = c.PostForm("clientSttMs")
 
 	if !req.proactive && req.transcript == "" {
-		fileHeader, err := c.FormFile("audio")
-		if err != nil {
-			response.Fail(c, http.StatusBadRequest, "missing audio file")
+		audio, ok := readFormFile(c, "audio", 0)
+		if !ok {
 			return req, false
 		}
-		file, err := fileHeader.Open()
-		if err != nil {
-			response.Fail(c, http.StatusBadRequest, "could not open audio file")
-			return req, false
-		}
-		defer file.Close()
-
-		audio, err := io.ReadAll(file)
-		if err != nil {
-			response.Fail(c, http.StatusBadRequest, "could not read audio file")
-			return req, false
-		}
-		req.audio = audio
-		req.audioContentType = fileHeader.Header.Get("Content-Type")
-	}
-
-	req.aiProvider = c.PostForm("aiProvider")
-	if req.aiProvider == "" {
-		req.aiProvider = global.Config.Turn.DefaultAIProvider
-		if req.aiProvider == "" {
-			req.aiProvider = "claude-cli"
-		}
+		req.audio = audio.data
+		req.audioContentType = audio.contentType
 	}
 
 	req.contextRaw = c.PostForm("context")
 	if err := json.Unmarshal([]byte(req.contextRaw), &req.browserCtx); err != nil {
 		global.Logger.Warn("context parse failed",
 			"contextBytes", len(req.contextRaw),
-			"contextPreview", utils.Truncate(req.contextRaw, 200),
+			global.UserPreview("contextPreview", req.contextRaw, 200),
 			"error", err.Error(),
 		)
 		response.Fail(c, http.StatusBadRequest, "context is required and must be valid BrowserContext JSON")
@@ -103,11 +76,6 @@ func parseTurnRequest(c *gin.Context) (req turnRequest, ok bool) {
 		return req, false
 	} else if present {
 		req.lastInteraction = &li
-	}
-
-	if _, err := bindOptionalJSONForm(c, "plan", &req.plan); err != nil {
-		response.Fail(c, http.StatusBadRequest, "plan must be a valid JSON array of strings")
-		return req, false
 	}
 
 	if _, err := bindOptionalJSONForm(c, "gestureCandidates", &req.gestureCandidates); err != nil {
@@ -141,9 +109,6 @@ func parseTurnRequest(c *gin.Context) (req turnRequest, ok bool) {
 		}
 		req.pendingJobID = id
 	}
-
-	req.ttsProvider = c.PostForm("ttsProvider")
-	req.sttProvider = c.PostForm("sttProvider")
 
 	return req, true
 }

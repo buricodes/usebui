@@ -93,9 +93,8 @@ type ConversationTurn struct {
 }
 
 type PendingReply struct {
-	UnspokenText   string `json:"unspokenText"`
-	ExpectedPage   string `json:"expectedPage"`
-	LandingMatched bool   `json:"landingMatched"`
+	UnspokenText string `json:"unspokenText"`
+	PageTitle    string `json:"pageTitle"`
 }
 
 type PendingJob struct {

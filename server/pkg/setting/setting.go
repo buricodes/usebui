@@ -1,13 +1,20 @@
 package setting
 
-type ServerSettings struct {
-	Port int `yaml:"port"`
+type AppSettings struct {
+	Env string `yaml:"-"`
 }
 
-type ClaudeSettings struct {
-	Binary         string `yaml:"binary"`
-	TimeoutSeconds int    `yaml:"timeoutSeconds"`
-	MaxConcurrent  int    `yaml:"maxConcurrent"`
+func (a AppSettings) IsDevelopment() bool {
+	return a.Env == EnvDevelopment
+}
+
+const (
+	EnvDevelopment = "development"
+	EnvProduction  = "production"
+)
+
+type ServerSettings struct {
+	Port int `yaml:"port"`
 }
 
 type AnthropicSettings struct {
@@ -41,10 +48,9 @@ type DBSettings struct {
 }
 
 type TurnSettings struct {
-	FillerDelaySeconds    int    `yaml:"fillerDelaySeconds"`
-	DefaultAIProvider     string `yaml:"defaultAIProvider"`
-	LargeContextWarnBytes int    `yaml:"largeContextWarnBytes"`
-	JourneyBudgetChars    int    `yaml:"journeyBudgetChars"`
+	FillerDelaySeconds    int `yaml:"fillerDelaySeconds"`
+	LargeContextWarnBytes int `yaml:"largeContextWarnBytes"`
+	JourneyBudgetChars    int `yaml:"journeyBudgetChars"`
 }
 
 type AcknowledgmentSettings struct {
@@ -55,7 +61,7 @@ type AcknowledgmentSettings struct {
 
 type JevSettings struct {
 	Model          string `yaml:"model"`
-	Trace          bool   `yaml:"trace"`
+	Trace          bool   `yaml:"-"`
 	TimeoutSeconds int    `yaml:"timeoutSeconds"`
 	MaxConcurrent  int    `yaml:"maxConcurrent"`
 }
@@ -73,15 +79,17 @@ type AnnotateSettings struct {
 	MaxTokens         int    `yaml:"maxTokens"`
 	TimeoutSeconds    int    `yaml:"timeoutSeconds"`
 	MaxConcurrent     int    `yaml:"maxConcurrent"`
+	SaveFixtures      bool   `yaml:"-"`
 }
 
 type LoggingSettings struct {
-	Dir string `yaml:"dir"`
+	Dir         string `yaml:"dir"`
+	UserContent bool   `yaml:"-"`
 }
 
 type Config struct {
+	App            AppSettings            `yaml:"-"`
 	Server         ServerSettings         `yaml:"server"`
-	Claude         ClaudeSettings         `yaml:"claude"`
 	Anthropic      AnthropicSettings      `yaml:"anthropic"`
 	ElevenLabs     ElevenLabsSettings     `yaml:"elevenlabs"`
 	STT            STTSettings            `yaml:"stt"`

@@ -6,7 +6,7 @@ import (
 	"server-bui/internal/uicomponent"
 )
 
-const TurnActionPromptVersion = "v23"
+const TurnActionPromptVersion = "v25"
 
 const TurnActionSystemInstruction = turnSection0Identity +
 	"\n\n" + turnSection1Inputs +
@@ -526,18 +526,19 @@ discussing rather than losing the thread.
 7.3 A reply that got cut off by a navigation
 
 You may be told a page navigation interrupted a reply before it finished: what
-was left unsaid, what page you expected the user to land on next, and whether
-where they actually ended up matches that.
+was left unsaid, and which page that reply was about. Compare that page with
+the page the user is on now.
 
-When it matches, briefly acknowledge the interruption as a natural
-conversational beat rather than a formal apology ("sorry, got cut off there"),
-then continue from the unsaid part, "as I was saying". Never restart the
-explanation from the top.
+If the unsaid part is still about what is on the current page, briefly
+acknowledge the interruption as a natural conversational beat rather than a
+formal apology ("sorry, got cut off there"), then continue from the unsaid
+part, "as I was saying". Never restart the explanation from the top.
 
-When it does not match, do not try to resume that explanation at all. Briefly
-and casually acknowledge that things went differently than expected, no big
-deal, then treat the rest of this turn as a fresh moment grounded in the
-current page.
+Otherwise, or if you are not sure, do not resume that explanation at all.
+Briefly and casually acknowledge the interruption, no big deal, then treat the
+rest of this turn as a fresh moment grounded in the current page. Finishing an
+explanation about a page the user has already left is worse than starting
+fresh.
 
 Either way keep the acknowledgment to one short beat, never a formal correction
 and never a recap of what was missed. This beat is about the interruption

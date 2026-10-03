@@ -1,7 +1,6 @@
 package ai
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -15,14 +14,17 @@ import (
 	"server-bui/internal/models"
 	"server-bui/internal/prompt"
 	"server-bui/pkg/apperr"
+	"server-bui/pkg/httpx"
 	"server-bui/pkg/setting"
+	"server-bui/pkg/slots"
 	"server-bui/pkg/utils"
 )
 
 const jevBaseURL = "https://openrouter.ai/api/v1/systemone"
 
+const jevMaxChoices = 250
+
 const (
-	decideMaxTargets    = 250
 	decideRankingSize   = 10
 	decideMaxLabelChars = 100
 	topChoiceLabelChars = 40
@@ -33,7 +35,6 @@ type JevService struct {
 	model   string
 	timeout time.Duration
 	sem     chan struct{}
-	client  *http.Client
 	tracer  *jevTracer
 }
 
@@ -43,7 +44,6 @@ func NewJevService(apiKey string, cfg setting.JevSettings) *JevService {
 		model:   cfg.Model,
 		timeout: time.Duration(cfg.TimeoutSeconds) * time.Second,
 		sem:     make(chan struct{}, cfg.MaxConcurrent),
-		client:  &http.Client{},
 		tracer:  newTracerIf(cfg.Trace),
 	}
 }
@@ -81,7 +81,7 @@ type jevResponse struct {
 }
 
 func (s *JevService) call(ctx context.Context, state string, questions map[string]jevQuestion) (jevResponse, error) {
-	release, err := acquireSemaphore(ctx, s.sem)
+	release, err := slots.Acquire(ctx, s.sem)
 	if err != nil {
 		return jevResponse{}, err
 	}
@@ -96,24 +96,17 @@ func (s *JevService) call(ctx context.Context, state string, questions map[strin
 		return jevResponse{}, fmt.Errorf("jev: encoding request: %w", err)
 	}
 
-	httpReq, err := http.NewRequestWithContext(timeoutCtx, http.MethodPost, jevBaseURL, bytes.NewReader(payload))
+	resp, err := httpx.Do(timeoutCtx, httpx.Request{
+		Provider: apperr.ProviderOpenRouter,
+		Method:   http.MethodPost,
+		URL:      jevBaseURL,
+		Header:   map[string]string{"Content-Type": "application/json", "Authorization": "Bearer " + s.apiKey},
+		Body:     payload,
+	})
 	if err != nil {
-		return jevResponse{}, fmt.Errorf("jev: building request: %w", err)
-	}
-	httpReq.Header.Set("Content-Type", "application/json")
-	httpReq.Header.Set("Authorization", "Bearer "+s.apiKey)
-
-	resp, err := s.client.Do(httpReq)
-	if err != nil {
-		return jevResponse{}, apperr.Transport(apperr.ProviderOpenRouter, err)
+		return jevResponse{}, err
 	}
 	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		body := new(bytes.Buffer)
-		body.ReadFrom(resp.Body)
-		return jevResponse{}, apperr.Upstream(apperr.ProviderOpenRouter, resp.StatusCode, body.String())
-	}
 
 	var parsed jevResponse
 	if err := json.NewDecoder(resp.Body).Decode(&parsed); err != nil {
@@ -172,9 +165,6 @@ func buildDecisionState(req models.DecideRequest) string {
 		sections = append(sections, "What the user asked for: "+req.UserRequest)
 	}
 	sections = append(sections, prompt.FormatBrowserContext(req.Context))
-	if len(req.Plan) > 0 {
-		sections = append(sections, prompt.FormatPlan(req.Plan))
-	}
 	if req.LastInteraction != nil {
 		sections = append(sections, prompt.FormatLastInteraction(*req.LastInteraction))
 	} else {
@@ -259,12 +249,14 @@ func scopedCandidates(req models.DecideRequest) ([]refCandidate, bool) {
 			focused = true
 		}
 	}
-	if len(candidates) > decideMaxTargets {
-		global.Logger.Warn("decide target list capped", "candidates", len(candidates), "kept", decideMaxTargets)
-		candidates = candidates[:decideMaxTargets]
+	if len(candidates) > jevMaxChoices {
+		global.Logger.Warn("decide target list capped", "candidates", len(candidates), "kept", jevMaxChoices)
+		candidates = candidates[:jevMaxChoices]
 	}
 	return candidates, focused
 }
+
+const decideStepBudgetCalls = 3
 
 func (s *JevService) decide(ctx context.Context, state string, candidates []refCandidate, focused, lastAction bool, selectedRefs []string) (decideOutcome, error) {
 	refDescriptions := make(map[string]string, len(candidates))
@@ -273,6 +265,8 @@ func (s *JevService) decide(ctx context.Context, state string, candidates []refC
 	}
 	questions := buildDecideQuestions(refDescriptions, lastAction, len(candidates) > 0)
 
+	ctx, cancel := context.WithTimeout(ctx, decideStepBudgetCalls*s.timeout)
+	defer cancel()
 	start := time.Now()
 	parsed, err := s.call(ctx, state, questions)
 	if err != nil {
@@ -402,16 +396,16 @@ func logDecideStep(req models.DecideRequest, result models.DecideResult, labels 
 		tripwires = len(req.LastInteraction.Tripwires)
 	}
 	global.Logger.Info("decide step",
-		"goal", req.UserRequest,
-		"userWords", req.UserWords,
-		"page", req.Context.Title,
+		global.UserText("goal", req.UserRequest),
+		global.UserText("userWords", req.UserWords),
+		global.UserText("page", req.Context.Title),
 		"action", result.Action,
 		"actionConfidence", result.Confidence,
 		"target", result.Target,
-		"targetLabel", labels[result.Target],
+		global.UserText("targetLabel", labels[result.Target]),
 		"targetProbability", topProbability,
 		"targetMargin", margin,
-		"targetTop5", topChoices(result.TargetRanking, 5),
+		global.UserValue("targetTop5", topChoices(result.TargetRanking, 5)),
 		"isActionable", result.IsActionable,
 		"goalProbability", result.GoalProbability,
 		"goalDone", result.GoalDone,

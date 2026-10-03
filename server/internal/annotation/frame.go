@@ -248,7 +248,7 @@ func ReadFrames(ctx context.Context, svc *ai.AnnotateService, in PipelineInput) 
 	var frames []*Frame
 	var rejected []string
 	seen := map[string]bool{}
-	ink, inkOK := newInkMap(in.Image)
+	ink, inkOK := in.inkMap()
 	for i, reading := range parsed.Frames {
 		if len(frames) == maxFrames {
 			break
