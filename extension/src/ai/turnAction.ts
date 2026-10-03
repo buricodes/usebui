@@ -1,8 +1,16 @@
 import type { CommonBuiAction } from '@/ai/buiAction'
+import { valuesOf } from '@/lib/valuesOf'
+import type { FinalAction } from '@/types/api/models.generated'
 
-export const FINAL_VERBS = ['send', 'post', 'save', 'delete', 'invite'] as const
+export type FinalVerb = FinalAction
 
-export type FinalVerb = (typeof FINAL_VERBS)[number]
+export const FINAL_VERBS = valuesOf<FinalVerb>({
+  send: true,
+  post: true,
+  save: true,
+  delete: true,
+  invite: true,
+})
 
 export type TurnAction =
   | CommonBuiAction

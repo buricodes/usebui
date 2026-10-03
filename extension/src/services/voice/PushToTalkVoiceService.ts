@@ -1,4 +1,4 @@
-import { playChime } from '@/services/tts'
+import { playChime } from '@/services/speech'
 
 import { openMicrophone, startRecorder, toErrorReason } from './recorder'
 import type { Recorder } from './recorder'

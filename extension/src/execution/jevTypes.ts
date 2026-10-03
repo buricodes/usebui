@@ -1,10 +1,10 @@
 import type { BuiAction, ExecutableAction } from '@/ai/buiAction'
 import type { FinalVerb } from '@/ai/turnAction'
 import type { BackendError } from '@/lib/backendError'
-import type { ObservationEvent } from '@/observation'
+import type { ObservationEvent } from '@/execution/outcome'
 import type { DecideResult } from '@/services/decide'
 import type { LastInteraction } from '@/session/lastInteraction'
-import type { TaskState } from '@/session/taskState'
+import type { DoingTask } from '@/session/doingTask'
 import type { ContextVerification } from '@/types/browserContext'
 
 import type { ExecutionStep, StepExecutor } from './stepTypes'
@@ -75,7 +75,7 @@ export type JevLoopParams = {
   signal: AbortSignal
   startIteration?: number
   rescued?: boolean
-  onCheckpoint?: (task: TaskState) => void
+  onCheckpoint?: (task: DoingTask) => void
 }
 
 export type HistoryEntry = { action: BuiAction; fingerprint?: string }

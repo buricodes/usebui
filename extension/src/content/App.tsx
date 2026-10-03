@@ -5,7 +5,7 @@ import { ClickRipple, Cursor, useCursorTarget, useGestureSketch, useMousePositio
 import type { CursorMode } from '@/cursor'
 import { useBuiConversation } from '@/hooks/useBuiConversation'
 import { useGestureCapture } from '@/hooks/useGestureCapture'
-import type { GestureCandidatePayload } from '@/hooks/useGestureCapture'
+import type { GestureCandidate } from '@/types/api/models.generated'
 import { useGestureShortcut, useHoldSpace, usePageMapShortcut } from '@/hooks/shortcuts'
 import { useElementActions } from '@/browser/actions/useElementActions'
 import { useErrorNotice } from '@/lib/errorNotice'
@@ -16,8 +16,8 @@ import { DiscoveryPanel } from './panels/DiscoveryPanel'
 import { JevPanel } from './panels/JevPanel'
 import { ErrorNote } from './panels/ErrorNote'
 
-const TamboRevealPanel = lazy(() =>
-  import('@/ai/tambo/TamboRevealPanel').then((module) => ({ default: module.TamboRevealPanel })),
+const WorkspacePanel = lazy(() =>
+  import('@/workspace/WorkspacePanel').then((module) => ({ default: module.WorkspacePanel })),
 )
 
 export function App() {
@@ -26,7 +26,7 @@ export function App() {
   const [isAwaitingSpeech, setIsAwaitingSpeech] = useState(false)
   const [isSpeaking, setIsSpeaking] = useState(false)
   const [hasAudioError, setHasAudioError] = useState(false)
-  const gestureCandidatesRef = useRef<GestureCandidatePayload[]>([])
+  const gestureCandidatesRef = useRef<GestureCandidate[]>([])
   const { x, y, isVisible: isMouseVisible } = useMousePosition()
   const { targetX, targetY, isGliding, isDrawing, moveTo, trace } = useCursorTarget(x, y)
   const cursorColor = 'var(--bui-primary)'
@@ -107,7 +107,7 @@ export function App() {
       )}
       {isWorkspaceOpen && (
         <Suspense fallback={null}>
-          <TamboRevealPanel blocks={workspaceBlocks} onDismiss={dismissWorkspace} />
+          <WorkspacePanel blocks={workspaceBlocks} onDismiss={dismissWorkspace} />
         </Suspense>
       )}
     </>

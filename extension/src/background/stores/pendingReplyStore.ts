@@ -1,9 +1,9 @@
-import type { PendingReply } from '@/session/pendingReply'
-
-import { createTabScopedStore } from './tabScopedStore'
+import type { StoredPendingReply } from '@/session/pendingReply'
 import { SESSION_STORAGE_KEYS } from '@/const/storage'
 
-const store = createTabScopedStore<PendingReply>(SESSION_STORAGE_KEYS.pendingReplyPrefix)
+import { createTabScopedStore } from './tabScopedStore'
+
+const store = createTabScopedStore<StoredPendingReply>(SESSION_STORAGE_KEYS.pendingReplyPrefix)
 
 export const savePendingReplyForTab = store.save
 export const loadPendingReplyForTab = store.load

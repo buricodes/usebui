@@ -57,6 +57,18 @@ describe('parseTurnAction', () => {
     expect(parseTurnAction({ ...task, agentName: 'Nobody' })).toBeNull()
   })
 
+  it('keeps a doing or discover action whose text the server left out', () => {
+    expect(parseTurnAction({ type: 'doing', goal: 'open inbox' })).toMatchObject({
+      type: 'doing',
+      text: '',
+      goal: 'open inbox',
+    })
+    expect(parseTurnAction({ type: 'discover', goal: 'billing page' })).toMatchObject({
+      type: 'discover',
+      text: '',
+    })
+  })
+
   it('rejects malformed input', () => {
     expect(parseTurnAction(null)).toBeNull()
     expect(parseTurnAction('reply')).toBeNull()

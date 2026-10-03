@@ -1,12 +1,12 @@
-import { isExpired } from '@/session/taskState'
+import { isExpired } from '@/session/doingTask'
 
-export type PendingReply = {
+export type StoredPendingReply = {
   unspokenText: string
   pageTitle: string
   hostname: string
   updatedAt: number
 }
 
-export function isPendingReplyExpired(pending: PendingReply): boolean {
+export function isPendingReplyExpired(pending: StoredPendingReply): boolean {
   return isExpired(pending.updatedAt)
 }

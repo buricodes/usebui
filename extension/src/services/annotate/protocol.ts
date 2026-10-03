@@ -1,4 +1,7 @@
+import type { BrowserContext } from '@/types/browserContext'
 import type { CaptureMetadata } from '@/types/annotation'
+
+import type { AnnotateEvent } from './annotateEvents'
 
 export const BUI_ANNOTATE_MESSAGE = 'bui/annotate-message'
 export const BUI_ANNOTATE_EVENT_MESSAGE = 'bui/annotate-event-message'
@@ -11,7 +14,7 @@ export type AnnotateMessageRequest = {
   annotateId: string
   question: string
   viewport: AnnotateViewport
-  context: string
+  context: BrowserContext
   reuseCapture: boolean
 }
 
@@ -23,6 +26,4 @@ export type AnnotateAbortRequest = {
 export type AnnotateEventMessage = {
   type: typeof BUI_ANNOTATE_EVENT_MESSAGE
   annotateId: string
-  event: 'capture' | 'step' | 'done' | 'error'
-  data: unknown
-}
+} & AnnotateEvent

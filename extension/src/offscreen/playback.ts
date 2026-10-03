@@ -2,14 +2,14 @@ import { listen } from '@/messaging'
 import { AUDIO_FADE_DURATION_S } from '@/const/voice'
 import { base64ToArrayBuffer } from '@/lib/audioEncoding'
 import { describeException } from '@/lib/backendError'
-import { synthChime } from '@/services/tts/chimes'
+import { synthChime } from '@/services/speech/chimes'
 import {
   BUI_OFFSCREEN_CHIME_MESSAGE,
   BUI_OFFSCREEN_FADE_MESSAGE,
   BUI_OFFSCREEN_PLAY_MESSAGE,
   BUI_OFFSCREEN_STOP_AUDIO_MESSAGE,
-} from '@/services/tts/protocol'
-import type { ClipReply, OffscreenPlayMessage } from '@/services/tts/protocol'
+} from '@/offscreen/protocol'
+import type { ClipReply, OffscreenPlayMessage } from '@/offscreen/protocol'
 
 const context = new AudioContext()
 const master = context.createGain()

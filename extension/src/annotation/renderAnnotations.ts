@@ -418,9 +418,7 @@ function draw(
   return { items, rect }
 }
 
-export function prepareAnnotations(capture: CaptureMetadata, onTrace?: PenTrace): AnnotationSet {
-  const target = ensureAnnotator()
-  const annotations: Annotation[] = []
+function followPen(target: Annotator, onTrace?: PenTrace) {
   target.onPen = ({ g, points, dur, delay, linear }) => {
     penBusyUntil = Math.max(penBusyUntil, performance.now() + delay + dur)
     if (!onTrace) return
@@ -435,17 +433,36 @@ export function prepareAnnotations(capture: CaptureMetadata, onTrace?: PenTrace)
       )
     }, delay)
   }
+}
+
+function createCueDrawer(target: Annotator, capture: CaptureMetadata) {
   const drawn = new Set<string>()
   const ownItems: TrackedItem[] = []
   let keepMode = false
   let replacedOldSketch = false
-  let dismissed = false
   let visibleCue: number | null = null
   let visibleItems: TrackedItem[] = []
   let visibleRects: DOMRect[] = []
 
+  function replaceOldSketch() {
+    replacedOldSketch = true
+    keptSketchItems.forEach((item) => {
+      keptItems.delete(item)
+      target.fade(item)
+    })
+    keptSketchItems.clear()
+  }
+
+  function keepSketch(items: TrackedItem[]) {
+    keepMode = true
+    items.forEach((item) => {
+      keptItems.add(item)
+      keptSketchItems.add(item)
+    })
+    watchKept()
+  }
+
   function drawOne(annotation: Annotation) {
-    if (dismissed || drawn.has(annotation.id) || annotator !== target) return
     drawn.add(annotation.id)
     if (visibleCue !== null && visibleCue !== annotation.cue) {
       visibleItems.forEach((item) => (keepMode ? target.dim(item) : target.fade(item)))
@@ -453,23 +470,11 @@ export function prepareAnnotations(capture: CaptureMetadata, onTrace?: PenTrace)
       visibleRects = []
     }
     visibleCue = annotation.cue
-    if (annotation.space === 'sketch' && !replacedOldSketch) {
-      replacedOldSketch = true
-      keptSketchItems.forEach((item) => {
-        keptItems.delete(item)
-        target.fade(item)
-      })
-      keptSketchItems.clear()
-    }
+    if (annotation.space === 'sketch' && !replacedOldSketch) replaceOldSketch()
     const drawnMark = draw(target, annotation, capture, visibleRects)
     target.underlay = null
     if (annotation.space === 'sketch') {
-      keepMode = true
-      drawnMark.items.forEach((item) => {
-        keptItems.add(item)
-        keptSketchItems.add(item)
-      })
-      watchKept()
+      keepSketch(drawnMark.items)
       return
     }
     visibleItems.push(...drawnMark.items)
@@ -480,6 +485,29 @@ export function prepareAnnotations(capture: CaptureMetadata, onTrace?: PenTrace)
     } else {
       ownItems.push(...drawnMark.items)
     }
+  }
+
+  return {
+    drawOne,
+    hasDrawn: (id: string) => drawn.has(id),
+    isKeeping: () => keepMode,
+    keep: () => {
+      keepMode = true
+    },
+    takeOwnItems: () => ownItems.splice(0),
+  }
+}
+
+export function prepareAnnotations(capture: CaptureMetadata, onTrace?: PenTrace): AnnotationSet {
+  const target = ensureAnnotator()
+  const annotations: Annotation[] = []
+  followPen(target, onTrace)
+  const cues = createCueDrawer(target, capture)
+  let dismissed = false
+
+  function drawOne(annotation: Annotation) {
+    if (dismissed || cues.hasDrawn(annotation.id) || annotator !== target) return
+    cues.drawOne(annotation)
   }
 
   const pending: Annotation[] = []
@@ -494,7 +522,7 @@ export function prepareAnnotations(capture: CaptureMetadata, onTrace?: PenTrace)
   let finishing = false
 
   function scheduleLinger() {
-    if (keepMode) return
+    if (cues.isKeeping()) return
     window.clearTimeout(lingerTimer)
     const penLeft = Math.max(0, penBusyUntil - performance.now())
     lingerTimer = window.setTimeout(dismiss, penLeft + LINGER_AFTER_SPEECH_MS)
@@ -520,7 +548,7 @@ export function prepareAnnotations(capture: CaptureMetadata, onTrace?: PenTrace)
 
   function drawInOrder(list: Annotation[]) {
     for (const annotation of list) {
-      if (!drawn.has(annotation.id) && !pending.includes(annotation)) pending.push(annotation)
+      if (!cues.hasDrawn(annotation.id) && !pending.includes(annotation)) pending.push(annotation)
     }
     pump()
   }
@@ -532,7 +560,7 @@ export function prepareAnnotations(capture: CaptureMetadata, onTrace?: PenTrace)
     window.clearTimeout(pumpTimer)
     pumpTimer = undefined
     if (annotator !== target) return
-    ownItems.splice(0).forEach((item) => target.fade(item, FADE_OUT_MS))
+    cues.takeOwnItems().forEach((item) => target.fade(item, FADE_OUT_MS))
     window.setTimeout(() => {
       if (annotator === target && target.items.length === 0) clearAnnotations()
     }, FADE_OUT_MS + 50)
@@ -549,8 +577,6 @@ export function prepareAnnotations(capture: CaptureMetadata, onTrace?: PenTrace)
       drawInOrder(inDrawOrder(annotations))
     },
     dismiss,
-    keep: () => {
-      keepMode = true
-    },
+    keep: cues.keep,
   }
 }

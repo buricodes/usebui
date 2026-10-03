@@ -67,7 +67,7 @@ export default defineManifest({
   host_permissions: ['<all_urls>', `${CLERK_SYNC_HOST}/*`, `${CLERK_FRONTEND_API}/*`],
   web_accessible_resources: [
     {
-      resources: ['dock.css', 'fonts/*'],
+      resources: ['content.css', 'fonts/*'],
       matches: ['<all_urls>'],
       use_dynamic_url: true,
     },

@@ -1,24 +1,26 @@
+import type { BrowserContext } from '@/types/browserContext'
 import { listen, notify, sendMessage } from '@/messaging'
 import { errorFromCaught, isNonFatalStageError } from '@/lib/backendError'
 
+import type { AnnotateEvent } from './annotateEvents'
 import {
   BUI_ANNOTATE_ABORT_MESSAGE,
   BUI_ANNOTATE_EVENT_MESSAGE,
   BUI_ANNOTATE_MESSAGE,
 } from './protocol'
-import type { AnnotateEventMessage, AnnotateMessageRequest } from './protocol'
+import type { AnnotateMessageRequest } from './protocol'
 
 export function streamAnnotation(
   question: string,
-  page: { context: string; reuseCapture: boolean },
-  onEvent: (event: AnnotateEventMessage['event'], data: unknown) => void,
+  page: { context: BrowserContext; reuseCapture: boolean },
+  onEvent: (event: AnnotateEvent) => void,
   signal: AbortSignal,
 ) {
   const annotateId = crypto.randomUUID()
 
   const stop = listen(BUI_ANNOTATE_EVENT_MESSAGE, (message) => {
     if (message.annotateId !== annotateId) return undefined
-    onEvent(message.event, message.data)
+    onEvent(message)
     if (message.event === 'done') stop()
     if (message.event === 'error' && !isNonFatalStageError(message.data)) stop()
     return undefined
@@ -49,6 +51,6 @@ export function streamAnnotation(
   }
   sendMessage(request).catch((error) => {
     stop()
-    onEvent('error', errorFromCaught('extension', error))
+    onEvent({ event: 'error', data: errorFromCaught('extension', error) })
   })
 }

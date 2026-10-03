@@ -1,6 +1,6 @@
-import type { ObservationEvent } from '@/observation'
+import type { ObservationEvent } from '@/execution/outcome'
 import type { BuiAction, ExecutableAction } from '@/ai/buiAction'
-import type { TaskState } from '@/session/taskState'
+import type { DoingTask } from '@/session/doingTask'
 import type { ContextVerification } from '@/types/browserContext'
 import type { SettleResult } from '@/verification/waitForSettle'
 
@@ -12,7 +12,7 @@ export type StepResult = {
   settle: SettleResult
 }
 
-export type StepExecutor = (action: ExecutableAction, task: TaskState) => Promise<StepResult>
+export type StepExecutor = (action: ExecutableAction, task: DoingTask) => Promise<StepResult>
 
 export type ExecutionStep = {
   action: BuiAction

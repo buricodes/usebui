@@ -1,29 +1,18 @@
-type BackendErrorReason =
-  | 'unauthorized'
-  | 'invalid_request'
-  | 'not_found'
-  | 'conflict'
-  | 'too_large'
-  | 'out_of_credits'
-  | 'rate_limited'
-  | 'upstream_auth'
-  | 'busy'
-  | 'timeout'
-  | 'upstream_unavailable'
-  | 'cancelled'
-  | 'internal'
-  | 'network'
-  | 'extension'
-  | 'microphone'
+import type { Info, Reason } from '@/types/api/apperr.generated'
+import { valuesOf } from '@/lib/valuesOf'
+import { ErrorStageTTS, type ErrorStage } from '@/types/api/models.generated'
 
-export type BackendError = {
+type ClientOnlyReason = 'network' | 'extension' | 'microphone'
+
+type BackendErrorReason = Reason | ClientOnlyReason
+
+const ERROR_STAGES = valuesOf<ErrorStage>({ stt: true, llm: true, tts: true, job: true })
+
+export type BackendError = Omit<Info, 'reason'> & {
   reason: BackendErrorReason
   message: string
-  retryable: boolean
-  provider?: string
-  detail?: string
   status?: number
-  stage?: string
+  stage?: ErrorStage
 }
 
 export type BackendResult<T> = { ok: true; data: T } | { ok: false; error: BackendError }
@@ -48,7 +37,7 @@ const REASONS_BY_STATUS: Record<number, BackendErrorReason> = {
   504: 'timeout',
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
 }
 
@@ -92,7 +81,7 @@ export function parseBackendError(payload: unknown, status?: number): BackendErr
     retryable: typeof info.retryable === 'boolean' ? info.retryable : undefined,
     provider: asString(info.provider),
     detail: asString(info.detail) ?? (classified ? undefined : asString(body.message)),
-    stage: asString(body.stage),
+    stage: stageOf(body.stage),
     status,
   })
 }
@@ -111,8 +100,12 @@ export function describeException(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
+function stageOf(value: unknown): ErrorStage | undefined {
+  return ERROR_STAGES.find((stage) => stage === value)
+}
+
 export function isNonFatalStageError(payload: unknown): boolean {
-  return isRecord(payload) && payload.stage === 'tts'
+  return isRecord(payload) && payload.stage === ErrorStageTTS
 }
 
 export function isVoiceOutage(error: BackendError): boolean {

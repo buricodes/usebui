@@ -1,6 +1,6 @@
 import type { JevLoopOutcome, JevStepRecord } from '@/execution/jevTypes'
 import type { ExecutionStep } from '@/execution/stepTypes'
-import type { ObservationEvent } from '@/observation'
+import type { ObservationEvent } from '@/execution/outcome'
 
 export type NarratedMessage = {
   speech?: string

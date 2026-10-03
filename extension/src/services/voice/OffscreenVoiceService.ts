@@ -1,6 +1,6 @@
 import { listen, notify, trySend } from '@/messaging'
 import { base64ToArrayBuffer } from '@/lib/audioEncoding'
-import { playChime } from '@/services/tts'
+import { playChime } from '@/services/speech'
 
 import {
   BUI_MIC_ACTIVITY_MESSAGE,

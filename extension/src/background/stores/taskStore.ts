@@ -1,9 +1,9 @@
-import type { TaskState } from '@/session/taskState'
-
-import { createTabScopedStore } from './tabScopedStore'
+import type { DoingTask } from '@/session/doingTask'
 import { SESSION_STORAGE_KEYS } from '@/const/storage'
 
-const store = createTabScopedStore<TaskState>(SESSION_STORAGE_KEYS.taskPrefix)
+import { createTabScopedStore } from './tabScopedStore'
+
+const store = createTabScopedStore<DoingTask>(SESSION_STORAGE_KEYS.taskPrefix)
 
 export const saveTask = store.save
 export const loadTask = store.load

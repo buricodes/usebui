@@ -36,6 +36,49 @@ export default tseslint.config(
     },
   },
   {
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: ['src/background/**'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['@/background/*', '@/background/**'],
+              message: 'Background-only code. Send a message to the background instead.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: [
+      'src/background/**',
+      'src/devtools/**',
+      'src/hooks/shortcuts/usePageMapShortcut.ts',
+      'src/messaging/messageMap.ts',
+    ],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['@/background/*', '@/background/**'],
+              message: 'Background-only code. Send a message to the background instead.',
+            },
+            {
+              group: ['@/devtools/*', '@/devtools/**'],
+              message: 'Development-only tools. Import them only from the page map shortcut.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     files: ['vite.config.ts', 'vitest.config.ts', 'manifest.config.ts'],
     languageOptions: {
       globals: globals.node,

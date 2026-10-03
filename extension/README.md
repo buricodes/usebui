@@ -39,7 +39,7 @@ no copy-paste, no breaking your flow.
   chat history and an input box; removed 2026-08-07 in favor of voice-only
   interaction. There's still no typed chat UI or persistent dock — the
   cursor (below) is the on-page indicator of what Bui's doing while
-  listening/thinking. What Bui *shows* (as opposed to how you talk to it) is
+  listening/thinking. What Bui _shows_ (as opposed to how you talk to it) is
   a different story, see the generative UI workspace panel below.
 - **A generative UI workspace panel, for showing structured data Bui talks
   about** — separate from the voice conversation itself, backend can tell
@@ -47,9 +47,9 @@ no copy-paste, no breaking your flow.
   validated component cards (a metric card, a time-series chart, a checklist,
   a "here's where things are on the page" card, a tip, a prose summary) in a
   floating panel. Built on [Tambo](https://tambo.co)'s direct-render path — a
-  registered component list ([`src/ai/tambo/registry.ts`](src/ai/tambo/registry.ts))
+  registered component list ([`src/workspace/registry.ts`](src/workspace/registry.ts))
   with Zod props schemas, validated before render
-  ([`src/ai/tambo/buildComponentContent.ts`](src/ai/tambo/buildComponentContent.ts))
+  ([`src/workspace/buildComponentContent.ts`](src/workspace/buildComponentContent.ts))
   so a malformed or unrecognized instruction fails loud instead of rendering
   garbage. The panel pre-opens empty ("Getting that ready…") the moment
   backend decides to show something, before the first block even arrives.
@@ -57,11 +57,11 @@ no copy-paste, no breaking your flow.
   not a copy of what's spoken aloud — decoupled on purpose, since the voice
   reply stays short/conversational while the panel can say more); cards flow
   left-to-right and share a row when their declared width allows (small/
-  medium/full, one registry: [`src/ai/tambo/componentMeta.ts`](src/ai/tambo/componentMeta.ts)),
+  medium/full, one registry: [`src/workspace/componentMeta.ts`](src/workspace/componentMeta.ts)),
   wrapping to a new row otherwise, with a divider before each new text
   section. Copy and Download (via the existing artifact-document builder)
   are wired for real; Rewrite/Regenerate/Speak are stub icons only so far.
-  Ships as [`src/ai/tambo/TamboRevealPanel.tsx`](src/ai/tambo/TamboRevealPanel.tsx),
+  Ships as [`src/workspace/WorkspacePanel.tsx`](src/workspace/WorkspacePanel.tsx),
   driven by `ui.block`/`ui.reveal` SSE events from the same `/api/v1/turn`
   call voice already uses. Dev tools for iterating on this without a live
   backend: `src/reveal-preview` (feeds the real panel hand-picked or
@@ -145,7 +145,7 @@ no copy-paste, no breaking your flow.
   hidden behind an open form or popup are left out, and at most 250
   choices are sent. Change detection
   ([`src/browser/context/diffContext.ts`](src/browser/context/diffContext.ts))
-  and quick tripwires ([`src/observation/tripwires.ts`](src/observation/tripwires.ts))
+  and quick tripwires ([`src/execution/outcome/tripwires.ts`](src/execution/outcome/tripwires.ts))
   describe each step's effect; changes made while the user is speaking reach
   `/turn` too.
 - **Jev live panel**: hold **Space** anywhere (not in a text field) and a panel
@@ -177,12 +177,12 @@ no copy-paste, no breaking your flow.
   Silence stops it after 1.7 s of quiet and 3 s without clicks, keys, typing
   or scrolling; the limit is 120 s. Bui's voice and chimes play from the same
   offscreen page, so a site cannot mute them
-  ([`src/services/tts/audioOutput.ts`](src/services/tts/audioOutput.ts)); the
+  ([`src/services/speech/clipPlayer.ts`](src/services/speech/clipPlayer.ts)); the
   in page recorder and player stay as a fallback. The audio goes to
   [`server-bui`](../server-bui)'s `POST /api/v1/turn`, one streaming (SSE)
   call that does speech to text, the model call and per sentence text to
   speech, so playback starts on the first sentence
-  ([`src/services/tts/speechQueue.ts`](src/services/tts/speechQueue.ts) keeps
+  ([`src/services/speech/speechQueue.ts`](src/services/speech/speechQueue.ts) keeps
   them in order). Built behind a `VoiceService` abstraction
   ([`src/services/voice`](src/services/voice)); `useBuiConversation.ts` owns
   the turn. Full architecture:
@@ -203,12 +203,12 @@ no copy-paste, no breaking your flow.
   (dialog, drawer, menu, list) is recorded with its full content, changes with
   old and new values, things that close by name; tooltips, spinners, typing
   pauses, content behind a modal and a page finishing loading are filtered
-  out ([`src/observation/pageChangeLog.ts`](src/observation/pageChangeLog.ts)).
+  out ([`src/liveChanges/pageChangeLog.ts`](src/liveChanges/pageChangeLog.ts)).
   Each page or tab you stay on becomes a journey entry
-  ([`src/observation/journeyRecorder.ts`](src/observation/journeyRecorder.ts)):
+  ([`src/liveChanges/journeyRecorder.ts`](src/liveChanges/journeyRecorder.ts)):
   pages left within 3 s with nothing done send only their title, menus and
   sidebars repeated across pages are sent once
-  ([`src/observation/journeyDedupe.ts`](src/observation/journeyDedupe.ts)),
+  ([`src/liveChanges/journeyDedupe.ts`](src/liveChanges/journeyDedupe.ts)),
   and the server shrinks the oldest pages past a budget
   (`turn.journeyBudgetChars`, 80,000 characters). What you did is also kept in
   the conversation memory for follow up questions. Plan and status:
@@ -217,7 +217,7 @@ no copy-paste, no breaking your flow.
   moment you stop talking, so the backend round trip doesn't feel like dead
   air ([`src/services/fillerAudio`](src/services/fillerAudio)), and is cut off
   as soon as the real reply starts. All speech shares one `AudioContext`
-  ([`src/services/tts/playAudio.ts`](src/services/tts/playAudio.ts)).
+  ([`src/services/speech/pagePlayback.ts`](src/services/speech/pagePlayback.ts)).
 - **"Search X"** — _"search for react hooks"_ opens a web search in a new tab;
   a domain shaped query navigates straight there.
 - **Understanding requests, on the backend** — every turn goes to
@@ -250,7 +250,6 @@ no copy-paste, no breaking your flow.
   apps (React Native web) are not supported yet. Details:
   `docs/discovery/deep-discovery.md`.
 
-
 ## Coming next
 
 - Doing tasks, the remaining plan steps (see
@@ -270,9 +269,9 @@ no copy-paste, no breaking your flow.
   repeat questions skip the search, and an eval set
 - More gen UI component types as real use needs them; Rewrite, Regenerate and
   Speak on the panel's action bar are still stubs
-- The `LeftSidebar`'s sections use mock data
-  ([`src/components/overlay/mockData.ts`](src/components/overlay/mockData.ts)),
-  and `AssistantOverlay` with `MainColumn`, `RightSidebar`, `OverlayFooterBar`,
+- The `PanelSidebar`'s sections use mock data
+  ([`src/workspace/cards/mockup/mockData.ts`](src/workspace/cards/mockup/mockData.ts)),
+  and `AssistantOverlay` with `mockup/MainColumn`, `RightSidebar`, `OverlayFooterBar`,
   `StatusMessage` and `TranscriptMessage` is the original design mockup,
   kept on purpose for now
 - Selection aware operations (explain, summarise, rewrite or fix selected
@@ -340,7 +339,7 @@ google google.com
 - Vite + `@crxjs/vite-plugin` (MV3 build pipeline, HMR)
 - Tailwind CSS v4 + shadcn/ui (configured, no components installed yet)
 - [Tambo](https://tambo.co) (`@tambo-ai/react`) + Zod — the gen-UI panel's
-  direct-render path and props validation, see `src/ai/tambo/`
+  direct-render path and props validation, see `src/workspace/`
 - Motion (cursor physics)
 - Lucide React (icons)
 - ESLint + Prettier
@@ -350,7 +349,8 @@ google google.com
 | Command             | Description                                                       |
 | ------------------- | ----------------------------------------------------------------- |
 | `pnpm dev`          | Start dev build with HMR                                          |
-| `pnpm build`        | Type-check and produce a build (load `dist/` into Chrome)         |
+| `pnpm build`        | Regenerate the API types, type-check and build (load `dist/`)     |
+| `pnpm gen:api`      | Regenerate `src/types/api` from the Go structs in `../server-bui` |
 | `pnpm page-audit`   | Rerun the page map and audit on saved pages (`--only <name>`)     |
 | `pnpm page-changes` | Headless tests for what Bui records while the user talks          |
 | `pnpm preview`      | Preview the production build                                      |
@@ -361,15 +361,22 @@ google google.com
 The Jev replay suite lives in server-bui: `go run ./cmd/decide-eval` (see
 [`docs/execution/jev-doing-status.md`](docs/execution/jev-doing-status.md)).
 
+## API types
+
+`src/types/api/*.generated.ts` are generated from the Go structs in
+[`server-bui`](../server-bui) with `tygo` (`server-bui/tygo.yaml`), so the
+extension and the server cannot drift apart. Never edit them: change the Go
+struct, then run `pnpm gen:api` (or `pnpm build`, which does it first when
+`../server-bui` is next to this repo) and fix what tsc reports. `/turn` and
+`/annotate` send one JSON `payload` (`TurnPayload`, `AnnotatePayload`) plus the
+audio or image.
+
 ## Folder structure
 
 ```
 src/
   ai/             turn action parsing: actionSchema.ts (the /turn JSON shape),
                   buiAction.ts, turnAction.ts
-    tambo/        the gen UI panel: registry.ts (components and Zod schemas),
-                  buildComponentContent.ts (validation gate), componentMeta.ts,
-                  WorkspaceFlow.tsx (layout), TamboRevealPanel.tsx
   annotation/     drawing on the page: Annotator.ts (the pen and every stroke
                   type), runAnnotation.ts, renderAnnotations.ts, resolver.ts, ink.ts
   background/     MV3 service worker: every backend relay (index.ts,
@@ -387,37 +394,50 @@ src/
     actions/      finding and acting on elements: elementFinder.ts (text
                   search fallback), elementFiller.ts (pointer click, typing),
                   useElementActions.ts (cursor pacing, click, fill)
-  components/
-    overlay/      gen UI card components plus the kept design mockup tree
+  components/     PlaceholderPage.tsx
   const/          small shared constants
   content/        the content script: index.tsx (mount), App.tsx,
                   discoveryWorker.ts
     panels/       JevPanel.tsx (hold Space), DiscoveryPanel.tsx, ErrorNote.tsx
-  cursor/         Bui's cursor: Cursor, CursorTrail, ClickRipple and their
-                  hooks, exported from index.ts
+  cursor/         Bui's cursor: Cursor, ClickRipple, the gesture sketch and
+                  their hooks, exported from index.ts
   devtools/       development only: pageMapOverlay.ts (Ctrl+Shift), pageAudit.ts,
                   pageCapture.ts, headlessAudit.ts (the headless runner's entry)
   discovery/      page reading for Deep Discovery: extractPage.ts, urls.ts, pageName.ts
-  execution/      the doing loop: jevContinuationLoop.ts, executeStep.ts,
-                  safetyGate.ts, jevOutcome.ts, jevLive.ts (the live panel's store)
-  hooks/          useBuiConversation.ts (owns a turn and a doing task),
-                  useDiscovery.ts, useGestureCapture.ts, useVoiceInput.ts
+  execution/      the doing loop: jevContinuationLoop.ts (JevRun), stepExecutor.ts,
+                  safetyGate.ts, jevSummary.ts, jevLive.ts (the live panel's store)
+    outcome/      what a step did: events.ts, tripwires.ts, observeOutcome
+  hooks/          useBuiConversation.ts (composes a turn), useDiscovery.ts,
+                  useGestureCapture.ts, useVoiceInput.ts
+    conversation/ the turn's parts: turnSession.ts, turnRequest.ts,
+                  useSpeechOutput, useWorkspacePanel, useAgentJobs, useDoingLoop
     shortcuts/    keyboard shortcuts (voice, gesture, hold Space, page map),
                   exported from index.ts
   lib/            framework agnostic helpers: timing.ts (cursor pacing),
-                  backendError.ts and errorNotice.ts (the error system), env.ts
+                  backendError.ts and errorNotice.ts (the error system), env.ts,
+                  geometry.ts, colour.ts, valuesOf.ts
+  liveChanges/    what the user did while speaking: contextChangeWatcher.ts,
+                  pageChangeLog.ts, journeyRecorder.ts, journeyDedupe.ts
+  messaging/      the typed message map and send/listen helpers
   narration/      spoken endings for doing tasks: narrateJev.ts
-  observation/    tripwires.ts, contextChangeWatcher.ts (while the user speaks),
-                  events.ts
   options/        options page entry
+  offscreen/      the offscreen page: mic.ts, playback.ts, streamingTranscriber.ts,
+                  protocol.ts (every bui/offscreen-* message)
   services/       message protocols and clients per feature (turn, decide,
-                  tts, voice, discovery, locate, trace, memory, tasks, ...)
-  session/        task state, conversation memory, last interaction
+                  speech, voice, discovery, locate, trace, memory, tasks, ...)
+  session/        the doing task (doingTask.ts), conversation memory, last interaction
   stubs/          module stubs used by the Vite alias
   styles/         global CSS, Tailwind entry point
   types/          shared types, one file per domain (annotation.ts,
-                  browserContext.ts, discovery.ts, overlay.ts)
+                  browserContext.ts, discovery.ts, overlay.ts); api/ is
+                  generated from server-bui
   verification/   waitForSettle.ts (the settle rule), withVerification.ts
+  workspace/      the card panel: registry.ts (cards and Zod schemas),
+                  buildComponentContent.ts (validation gate), componentMeta.ts,
+                  WorkspaceFlow.tsx (layout), WorkspacePanel.tsx, CardRenderer.tsx
+    cards/        MetricCard, TimeSeriesCard, ProgressStepsCard, PageLocationsCard,
+                  SummaryCard, TipCallout and their parts
+      mockup/     the design mockup pieces and mockData.ts
 scripts/
   page-audit/     run.mjs: bundles the audit and runs it headless on saved pages
 ```

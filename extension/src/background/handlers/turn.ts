@@ -1,27 +1,8 @@
 import { base64ToArrayBuffer } from '@/lib/audioEncoding'
-import {
-  BUI_TURN_ABORT_MESSAGE,
-  BUI_TURN_EVENT_MESSAGE,
-  BUI_TURN_MESSAGE,
-  runTurn,
-} from '@/services/turn'
-import type { TurnMessageRequest } from '@/services/turn'
+import { runTurn } from '@/background/backend/runTurn'
+import { BUI_TURN_ABORT_MESSAGE, BUI_TURN_EVENT_MESSAGE, BUI_TURN_MESSAGE } from '@/services/turn'
+import type { TurnEvent, TurnMessageRequest } from '@/services/turn'
 import { listen, notifyTab } from '@/messaging'
-
-const TURN_FORM_FIELDS = [
-  'transcript',
-  'clientSttMs',
-  'context',
-  'lastInteraction',
-  'gestureCandidates',
-  'journey',
-  'historySummary',
-  'recentTurns',
-  'pendingReply',
-  'pageChanges',
-  'proactive',
-  'pendingJobId',
-] as const
 
 const activeTurns = new Map<number, { turnId: string; controller: AbortController }>()
 
@@ -33,10 +14,7 @@ function turnForm(message: TurnMessageRequest): FormData {
       new Blob([base64ToArrayBuffer(message.audio)], { type: message.contentType }),
     )
   }
-  for (const field of TURN_FORM_FIELDS) {
-    const value = message[field]
-    if (value) formData.set(field, value)
-  }
+  formData.set('payload', JSON.stringify(message.payload))
   return formData
 }
 
@@ -60,15 +38,15 @@ export function registerTurnHandler() {
     const controller = new AbortController()
     activeTurns.set(tabId, { turnId: message.turnId, controller })
 
-    const relay = (event: string, data: unknown) => {
-      notifyTab(tabId, { type: BUI_TURN_EVENT_MESSAGE, turnId: message.turnId, event, data })
+    const relay = (event: TurnEvent) => {
+      notifyTab(tabId, { type: BUI_TURN_EVENT_MESSAGE, turnId: message.turnId, ...event })
     }
 
     void runTurn(turnForm(message), relay, controller.signal).then((outcome) => {
       if (activeTurns.get(tabId)?.turnId === message.turnId) activeTurns.delete(tabId)
       if (outcome.kind === 'done') return
-      if (outcome.error.reason === 'cancelled') relay('turn.cancelled', null)
-      else relay('turn.failed', outcome.error)
+      if (outcome.error.reason === 'cancelled') relay({ event: 'turn.cancelled', data: null })
+      else relay({ event: 'turn.failed', data: outcome.error })
     })
   })
 }

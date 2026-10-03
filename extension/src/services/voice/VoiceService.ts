@@ -8,7 +8,13 @@ export type VoiceRecordingEvent = {
 }
 
 export type VoiceErrorReason =
-  'permission-denied' | 'needs-grant' | 'no-speech' | 'unavailable' | 'aborted' | 'unknown'
+  | 'permission-denied'
+  | 'needs-grant'
+  | 'mic-blocked'
+  | 'no-speech'
+  | 'unavailable'
+  | 'aborted'
+  | 'unknown'
 
 export type VoiceService = {
   startListening: () => void | Promise<void>

@@ -6,7 +6,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "node scripts/gen-api/run.mjs && tsc -b && vite build",
+    "gen:api": "node scripts/gen-api/run.mjs",
     "page-audit": "node scripts/page-audit/run.mjs",
     "preview": "vite preview",
     "lint": "eslint .",

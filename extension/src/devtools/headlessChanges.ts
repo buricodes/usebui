@@ -1,10 +1,10 @@
 import {
   startContextChangeWatcher,
   stopContextChangeWatcher,
-} from '@/observation/contextChangeWatcher'
-import { finishJourneyRecording, startJourneyRecording } from '@/observation/journeyRecorder'
-import type { RecordedTurn } from '@/observation/journeyRecorder'
-import type { PageChange } from '@/observation/pageChangeLog'
+} from '@/liveChanges/contextChangeWatcher'
+import { finishJourneyRecording, startJourneyRecording } from '@/liveChanges/journeyRecorder'
+import type { RecordedTurn } from '@/liveChanges/journeyRecorder'
+import type { PageChange } from '@/liveChanges/pageChangeLog'
 
 declare global {
   interface Window {

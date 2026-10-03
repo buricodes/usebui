@@ -1,19 +1,20 @@
 import { MAX_RECENT_TURNS } from '@/const/voice'
+import type { ConversationTurn } from '@/types/api/models.generated'
 
 import type { TaskOutcome } from './lastInteraction'
 
-export type ConversationExchange = { user: string; bui: string; page: string; did?: string[] }
+export type { ConversationTurn }
 
 export type ConversationMemory = {
   summary: string
-  recentTurns: ConversationExchange[]
+  recentTurns: ConversationTurn[]
   lastTask?: TaskOutcome
 }
 
 export function mergeConversationMemory(
   previous: ConversationMemory | null,
   summary: string | undefined,
-  exchange: ConversationExchange | null,
+  exchange: ConversationTurn | null,
 ): ConversationMemory {
   const nextSummary = summary && summary.trim() !== '' ? summary : (previous?.summary ?? '')
   const previousTurns = previous?.recentTurns ?? []

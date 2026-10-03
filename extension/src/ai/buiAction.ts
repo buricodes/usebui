@@ -1,8 +1,9 @@
 import type { AgentName } from '@/session/agentJob'
+import type { TaskType } from '@/types/api/models.generated'
 
 export type CommonBuiAction =
   | { type: 'reply'; text: string }
-  | { type: 'background_task'; agentName: AgentName; jobId: number; taskType: string }
+  | { type: 'background_task'; agentName: AgentName; jobId: number; taskType: TaskType }
 
 export type BuiAction =
   | { type: 'point'; target: string }

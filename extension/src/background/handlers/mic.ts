@@ -5,29 +5,25 @@ import {
   BUI_MIC_STATE_MESSAGE,
   BUI_MIC_STATUS_MESSAGE,
   BUI_MIC_STOP_MESSAGE,
+  BUI_STT_TOKEN_MESSAGE,
+} from '@/services/voice/protocol'
+import {
   BUI_OFFSCREEN_ACTIVITY_MESSAGE,
   BUI_OFFSCREEN_FINISHED_MESSAGE,
   BUI_OFFSCREEN_HEARTBEAT_MESSAGE,
   BUI_OFFSCREEN_START_MESSAGE,
   BUI_OFFSCREEN_STATUS_MESSAGE,
   BUI_OFFSCREEN_STOP_MESSAGE,
-  BUI_STT_TOKEN_MESSAGE,
-} from '@/services/voice/protocol'
-import type {
-  MicRecordedMessage,
-  MicStartReply,
-  MicStateMessage,
-  OffscreenFinishedMessage,
-  OffscreenStartMessage,
-} from '@/services/voice/protocol'
+} from '@/offscreen/protocol'
+import type { MicRecordedMessage, MicStartReply, MicStateMessage } from '@/services/voice/protocol'
+import type { OffscreenFinishedMessage, OffscreenStartMessage } from '@/offscreen/protocol'
 import { listen, listenFromTab, notifyTab, sendToTab, trySend } from '@/messaging'
+import { MIC_GRANT_PAGE } from '@/services/voice/micPermission'
 import type { AnyRequest, ResponseOf } from '@/messaging'
 
 import { backendJson } from '../backendFetch'
 import { resetJourney } from './journey'
 import { ensureOffscreen } from '../offscreen'
-
-const GRANT_URL = 'src/options/index.html#microphone'
 
 async function toOffscreen<M extends AnyRequest>(
   message: M,
@@ -57,8 +53,8 @@ async function start(tabId: number): Promise<MicStartReply> {
   if (reply.ok) {
     resetJourney()
     void broadcastState(true)
-  } else if (reply.reason === 'needs-grant')
-    void chrome.tabs.create({ url: chrome.runtime.getURL(GRANT_URL) })
+  } else if (reply.reason === 'needs-grant' || reply.reason === 'mic-blocked')
+    void chrome.tabs.create({ url: chrome.runtime.getURL(MIC_GRANT_PAGE) })
   return reply
 }
 
@@ -88,6 +84,11 @@ async function deliver(message: OffscreenFinishedMessage) {
 }
 
 export function registerMicHandlers() {
+  chrome.runtime.onInstalled.addListener(({ reason }) => {
+    if (reason === chrome.runtime.OnInstalledReason.INSTALL) {
+      void chrome.tabs.create({ url: chrome.runtime.getURL(MIC_GRANT_PAGE) })
+    }
+  })
   listenFromTab(BUI_MIC_START_MESSAGE, (_message, tabId) => start(tabId))
   listen(BUI_MIC_STOP_MESSAGE, () =>
     toOffscreen({ type: BUI_OFFSCREEN_STOP_MESSAGE }, { listening: false }),

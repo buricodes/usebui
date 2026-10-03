@@ -6,8 +6,8 @@ import {
 } from '@/devtools/captureProtocol'
 import type { AgentJob } from '@/session/agentJob'
 import type { ConversationMemory } from '@/session/conversationMemory'
-import type { PendingReply } from '@/session/pendingReply'
-import type { TaskState } from '@/session/taskState'
+import type { StoredPendingReply } from '@/session/pendingReply'
+import type { DoingTask } from '@/session/doingTask'
 import type { PageSnapshot } from '@/types/discovery'
 import {
   BUI_ADD_AGENT_JOB_MESSAGE,
@@ -16,7 +16,7 @@ import {
   BUI_REMOVE_AGENT_JOB_MESSAGE,
   type AddAgentJobRequest,
   type FetchJobResultRequest,
-  type JobPayload,
+  type JobStatusResponse,
   type LoadAgentJobsRequest,
   type RemoveAgentJobRequest,
 } from '@/services/agentJobs/protocol'
@@ -88,19 +88,21 @@ import {
 } from '@/services/tasks/protocol'
 import { BUI_TRACE_MESSAGE, type TraceMessageRequest } from '@/services/trace/protocol'
 import {
+  BUI_SPEAK_MESSAGE,
+  type SpeakMessageRequest,
+  type SpeechPayload,
+} from '@/services/speech/protocol'
+import {
   BUI_OFFSCREEN_CHIME_MESSAGE,
   BUI_OFFSCREEN_ENSURE_MESSAGE,
   BUI_OFFSCREEN_FADE_MESSAGE,
   BUI_OFFSCREEN_PLAY_MESSAGE,
   BUI_OFFSCREEN_STOP_AUDIO_MESSAGE,
-  BUI_SPEAK_MESSAGE,
   type ClipReply,
   type OffscreenChimeMessage,
   type OffscreenPlayMessage,
   type OffscreenStopAudioMessage,
-  type SpeakMessageRequest,
-  type SpeechPayload,
-} from '@/services/tts/protocol'
+} from '@/offscreen/protocol'
 import {
   BUI_TURN_ABORT_MESSAGE,
   BUI_TURN_EVENT_MESSAGE,
@@ -116,20 +118,22 @@ import {
   BUI_MIC_STATE_MESSAGE,
   BUI_MIC_STATUS_MESSAGE,
   BUI_MIC_STOP_MESSAGE,
+  BUI_STT_TOKEN_MESSAGE,
+  type MicRecordedMessage,
+  type MicStartReply,
+  type MicStateMessage,
+  type MicStatus,
+} from '@/services/voice/protocol'
+import {
   BUI_OFFSCREEN_ACTIVITY_MESSAGE,
   BUI_OFFSCREEN_FINISHED_MESSAGE,
   BUI_OFFSCREEN_HEARTBEAT_MESSAGE,
   BUI_OFFSCREEN_START_MESSAGE,
   BUI_OFFSCREEN_STATUS_MESSAGE,
   BUI_OFFSCREEN_STOP_MESSAGE,
-  BUI_STT_TOKEN_MESSAGE,
-  type MicRecordedMessage,
-  type MicStartReply,
-  type MicStateMessage,
-  type MicStatus,
   type OffscreenFinishedMessage,
   type OffscreenStartMessage,
-} from '@/services/voice/protocol'
+} from '@/offscreen/protocol'
 
 type Bare<K extends string> = { type: K }
 type Entry<Request, Response = void> = { request: Request; response: Response }
@@ -137,16 +141,16 @@ type Ack = { ok: boolean }
 
 export interface MessageMap {
   [BUI_SAVE_TASK_MESSAGE]: Entry<SaveTaskRequest>
-  [BUI_LOAD_TASK_MESSAGE]: Entry<LoadTaskRequest, TaskState | null>
+  [BUI_LOAD_TASK_MESSAGE]: Entry<LoadTaskRequest, DoingTask | null>
   [BUI_CLEAR_TASK_MESSAGE]: Entry<ClearTaskRequest>
   [BUI_SAVE_MEMORY_MESSAGE]: Entry<SaveMemoryRequest>
   [BUI_LOAD_MEMORY_MESSAGE]: Entry<LoadMemoryRequest, ConversationMemory | null>
   [BUI_SAVE_PENDING_REPLY_MESSAGE]: Entry<SavePendingReplyRequest>
-  [BUI_LOAD_PENDING_REPLY_MESSAGE]: Entry<LoadPendingReplyRequest, PendingReply | null>
+  [BUI_LOAD_PENDING_REPLY_MESSAGE]: Entry<LoadPendingReplyRequest, StoredPendingReply | null>
   [BUI_ADD_AGENT_JOB_MESSAGE]: Entry<AddAgentJobRequest>
   [BUI_LOAD_AGENT_JOBS_MESSAGE]: Entry<LoadAgentJobsRequest, AgentJob[]>
   [BUI_REMOVE_AGENT_JOB_MESSAGE]: Entry<RemoveAgentJobRequest>
-  [BUI_FETCH_JOB_RESULT_MESSAGE]: Entry<FetchJobResultRequest, BackendResult<JobPayload>>
+  [BUI_FETCH_JOB_RESULT_MESSAGE]: Entry<FetchJobResultRequest, BackendResult<JobStatusResponse>>
   [BUI_OPEN_URL_MESSAGE]: Entry<OpenUrlRequest>
 
   [BUI_HAS_SESSION_MESSAGE]: Entry<HasSessionRequest, HasSessionResponse>

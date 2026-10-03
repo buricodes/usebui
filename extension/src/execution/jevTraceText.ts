@@ -1,9 +1,9 @@
 import type { ExecutableAction } from '@/ai/buiAction'
 import type { FinalVerb } from '@/ai/turnAction'
-import type { ObservationEvent } from '@/observation'
+import type { ObservationEvent } from '@/execution/outcome'
 import type { ContextVerification } from '@/types/browserContext'
 
-import { describeJevStep } from './jevOutcome'
+import { describeJevStep } from './jevSummary'
 import type { JevEndingDetail, JevLoopEnding, JevLoopParams, JevStepRecord } from './jevTypes'
 import type { GateVerdict } from './safetyGate'
 

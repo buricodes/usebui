@@ -18,20 +18,20 @@ import {
 import type { ContextChange } from '@/browser/context/diffContext'
 import type { BackendResult } from '@/lib/backendError'
 import { truncate } from '@/lib/text'
-import { diffTripwires, expandedByAction, readTripwires } from '@/observation/tripwires'
-import type { TripwireState } from '@/observation/tripwires'
+import { diffTripwires, expandedByAction, readTripwires } from '@/execution/outcome/tripwires'
+import type { TripwireState } from '@/execution/outcome/tripwires'
 import { requestNextAction } from '@/services/decide'
 import type { DecideResult } from '@/services/decide'
 import { requestLocate } from '@/services/locate/locateClient'
 import type { LocateResult } from '@/services/locate/protocol'
 import { traceJev } from '@/services/trace/traceClient'
 import type { LastInteraction } from '@/session/lastInteraction'
-import { buildCheckpoint } from '@/session/taskState'
-import type { TaskState } from '@/session/taskState'
+import { buildCheckpoint } from '@/session/doingTask'
+import type { DoingTask } from '@/session/doingTask'
 import { waitForSettle } from '@/verification/waitForSettle'
 
 import { buildJevAction } from './buildJevAction'
-import { describeJevStep } from './jevOutcome'
+import { describeJevStep } from './jevSummary'
 import { jevLive } from './jevLive'
 import {
   blockedEnding,
@@ -101,10 +101,16 @@ function visionDecision(located: LocateResult, ref: string, label: string): Deci
     multipleItems: 0,
     candidateCount: 1,
     targetRanking: [{ id: ref, label, probability: 1 }],
+    targetConfidence: 1,
+    focused: false,
+    blockerConfidence: 0,
+    latencyMs: 0,
+    costUsd: 0,
+    inputTokens: 0,
   }
 }
 
-type Observation = {
+type StepObservation = {
   after: ContextSnapshot
   changes: ContextChange[]
   tripwires: string[]
@@ -119,9 +125,9 @@ async function observeStep(
   actedElement: HTMLElement | null,
   result: StepResult,
   signal: AbortSignal,
-): Promise<Observation | null> {
+): Promise<StepObservation | null> {
   let after = uncappedSnapshot()
-  const observation: Observation = {
+  const observation: StepObservation = {
     after: after.snapshot,
     changes: diffContextSnapshots(before, after.snapshot),
     tripwires: diffTripwires(wiresBefore, readTripwires(actedElement)),
@@ -144,48 +150,77 @@ async function observeStep(
   }
 }
 
-export async function runJevContinuationLoop(params: JevLoopParams): Promise<JevLoopOutcome> {
-  const { taskId, userRequest, executeStep, onStep, readRelatedStatus, signal } = params
-  const startedAt = performance.now()
-  let lastInteraction: LastInteraction | undefined = params.lastInteraction
-  let finalDecision: DecideResult | null = null
-  let previousSnapshot: ContextSnapshot | null = null
-  let focusRefs: string[] = []
-  const history: HistoryEntry[] = []
-  if (params.lastInteraction) history.push({ action: params.lastInteraction.action })
-  const steps: JevStepRecord[] = []
-  const tickedItems = new Set<string>()
-  let retriedForField = false
-  let recoveryAttempts = 0
-  let visionUses = 0
-  let pendingVision: DecideResult | null = null
-  const allowedFinalAction = confirmFinalAction(params.finalAction, params.userWords)
+const NEXT = 'next'
 
-  function trace(event: string, text: string) {
-    traceJev(taskId, event, text)
+type IterationResult = JevLoopOutcome | typeof NEXT
+
+class JevRun {
+  private readonly startedAt = performance.now()
+  private lastInteraction: LastInteraction | undefined
+  private finalDecision: DecideResult | null = null
+  private previousSnapshot: ContextSnapshot | null = null
+  private focusRefs: string[] = []
+  private readonly history: HistoryEntry[] = []
+  private readonly steps: JevStepRecord[] = []
+  private readonly tickedItems = new Set<string>()
+  private retriedForField = false
+  private recoveryAttempts = 0
+  private visionUses = 0
+  private pendingVision: DecideResult | null = null
+  private readonly allowedFinalAction: ReturnType<typeof confirmFinalAction>
+
+  constructor(private readonly params: JevLoopParams) {
+    this.lastInteraction = params.lastInteraction
+    if (params.lastInteraction) this.history.push({ action: params.lastInteraction.action })
+    this.allowedFinalAction = confirmFinalAction(params.finalAction, params.userWords)
+  }
+
+  private get signal() {
+    return this.params.signal
+  }
+
+  start() {
+    jevLive.start(this.params.taskId, this.params.userRequest, this.params.userWords ?? '')
+    this.trace('start', startText(this.params, this.allowedFinalAction))
+  }
+
+  trace(event: string, text: string) {
+    traceJev(this.params.taskId, event, text)
     if (event.startsWith('recovery') || LIVE_NOTE_EVENTS.has(event)) {
       jevLive.note(`${event}: ${text.split('.')[0]}`)
     }
   }
 
-  function end(ending: JevLoopEnding, detail?: JevEndingDetail): JevLoopOutcome {
-    const totalMs = Math.round(performance.now() - startedAt)
+  end(ending: JevLoopEnding, detail?: JevEndingDetail): JevLoopOutcome {
+    const totalMs = Math.round(performance.now() - this.startedAt)
     jevLive.end(ending)
-    trace('end', endText(ending, detail, steps, totalMs))
-    return { ending, detail, goal: userRequest, steps, lastInteraction, finalDecision, totalMs }
+    this.trace('end', endText(ending, detail, this.steps, totalMs))
+    return {
+      ending,
+      detail,
+      goal: this.params.userRequest,
+      steps: this.steps,
+      lastInteraction: this.lastInteraction,
+      finalDecision: this.finalDecision,
+      totalMs,
+    }
   }
 
-  async function visionStep(reason: string): Promise<boolean> {
-    if (visionUses >= MAX_VISION_USES || signal.aborted) return false
-    visionUses += 1
-    const located = await requestLocate(userRequest, params.userWords, steps.map(describeJevStep))
-    if (!located || signal.aborted) {
-      trace('vision', `${reason}: vision found nothing to act on`)
+  private async visionStep(reason: string): Promise<boolean> {
+    if (this.visionUses >= MAX_VISION_USES || this.signal.aborted) return false
+    this.visionUses += 1
+    const located = await requestLocate(
+      this.params.userRequest,
+      this.params.userWords,
+      this.steps.map(describeJevStep),
+    )
+    if (!located || this.signal.aborted) {
+      this.trace('vision', `${reason}: vision found nothing to act on`)
       return false
     }
     const element = elementAtScreenshotPoint(located)
     if (!element) {
-      trace(
+      this.trace(
         'vision',
         `${reason}: vision pointed at (${located.x}, ${located.y}) but no element was there`,
       )
@@ -193,52 +228,63 @@ export async function runJevContinuationLoop(params: JevLoopParams): Promise<Jev
     }
     const ref = refForElement(element)
     const label = located.label ?? labelFor(ref)
-    trace(
+    this.trace(
       'vision',
       `${reason}: ${located.action ?? 'click'} "${label}" at (${located.x}, ${located.y}) of ${located.width}x${located.height}, element ${element.tagName.toLowerCase()} given ${ref}. Next step uses this instead of Jev.`,
     )
-    pendingVision = visionDecision(located, ref, label)
+    this.pendingVision = visionDecision(located, ref, label)
     return true
   }
 
-  async function recover(reason: string): Promise<boolean> {
-    if (recoveryAttempts >= MAX_RECOVERY_ATTEMPTS) return false
-    recoveryAttempts += 1
-    const scrolls = recoveryAttempts === MAX_RECOVERY_ATTEMPTS
+  private async recover(reason: string): Promise<boolean> {
+    if (this.recoveryAttempts >= MAX_RECOVERY_ATTEMPTS) return false
+    this.recoveryAttempts += 1
+    const scrolls = this.recoveryAttempts === MAX_RECOVERY_ATTEMPTS
     if (scrolls) {
       window.scrollBy({
         top: Math.round(window.innerHeight * RECOVERY_SCROLL_SHARE),
         behavior: 'smooth',
       })
     }
-    trace(
-      `recovery ${recoveryAttempts}`,
+    this.trace(
+      `recovery ${this.recoveryAttempts}`,
       `${reason}. ${scrolls ? 'Scrolled down 80% and waiting' : 'Waiting for the page to settle'}, then deciding again.`,
     )
     await waitForSettle(window.location.href)
-    return !signal.aborted
+    return !this.signal.aborted
   }
 
-  function decide(): Promise<BackendResult<DecideResult>> {
-    const vision = pendingVision
-    pendingVision = null
+  private async escalate(
+    reason: string,
+    visionReason: string,
+    ending: JevLoopEnding,
+  ): Promise<IterationResult> {
+    if (await this.recover(reason)) return NEXT
+    if (await this.visionStep(visionReason)) return NEXT
+    return this.end(ending)
+  }
+
+  private decide(): Promise<BackendResult<DecideResult>> {
+    const vision = this.pendingVision
+    this.pendingVision = null
     if (vision) return Promise.resolve({ ok: true, data: vision })
     return requestNextAction({
       context: getBrowserContext(),
-      userRequest,
-      lastInteraction,
-      focusRefs,
-      userWords: params.userWords,
-      selectedRefs: Array.from(tickedItems),
-      taskId,
+      userRequest: this.params.userRequest,
+      lastInteraction: this.lastInteraction,
+      focusRefs: this.focusRefs,
+      userWords: this.params.userWords,
+      selectedRefs: Array.from(this.tickedItems),
+      taskId: this.params.taskId,
     })
   }
 
-  function checkpoint(iteration: number, action: ExecutableAction): TaskState {
+  private checkpoint(iteration: number, action: ExecutableAction): DoingTask {
+    const { params } = this
     return buildCheckpoint({
-      taskId,
-      userRequest,
-      lastInteraction,
+      taskId: params.taskId,
+      userRequest: params.userRequest,
+      lastInteraction: this.lastInteraction,
       iterationCount: iteration,
       userWords: params.userWords,
       values: params.values,
@@ -250,132 +296,203 @@ export async function runJevContinuationLoop(params: JevLoopParams): Promise<Jev
     })
   }
 
-  jevLive.start(taskId, userRequest, params.userWords ?? '')
-  trace('start', startText(params, allowedFinalAction))
-
-  for (let iteration = params.startIteration ?? 0; iteration < MAX_ITERATIONS; iteration++) {
-    if (signal.aborted) return end('aborted')
+  async iteration(iteration: number): Promise<IterationResult> {
+    if (this.signal.aborted) return this.end('aborted')
 
     const decideStartedAt = performance.now()
-    const fromVision = pendingVision !== null
-    const decided = await decide()
-    if (signal.aborted) return end('aborted')
-    if (!decided.ok) return end('request-failed', { error: decided.error })
+    const fromVision = this.pendingVision !== null
+    const decided = await this.decide()
+    if (this.signal.aborted) return this.end('aborted')
+    if (!decided.ok) return this.end('request-failed', { error: decided.error })
     const decision = decided.data
     const decideMs = Math.round(performance.now() - decideStartedAt)
-    finalDecision = decision
+    this.finalDecision = decision
     jevLive.decided(decision)
 
-    const blocked = blockedEnding(decision)
-    if (blocked) return end(blocked.ending, blocked.detail)
-    if (
-      !fromVision &&
-      decision.action !== 'done' &&
-      (decision.candidateCount ?? THIN_PAGE_CANDIDATES) < THIN_PAGE_CANDIDATES &&
-      (await visionStep('almost nothing on the page to choose from'))
-    ) {
-      continue
-    }
-    const done = doneEnding(decision, history, steps)
-    if (done) return end(done.ending)
-    if (decision.stuckProbability >= STUCK_PROBABILITY_THRESHOLD) {
-      if (await recover('stuck score high')) continue
-      if (await visionStep('stuck after recovery')) continue
-      return end('stuck')
-    }
-    const targetStop = targetEnding(decision)
-    if (targetStop) return end(targetStop.ending, targetStop.detail)
-
-    if (decision.action === 'fill' && decision.target && !isTextField(decision.target)) {
-      if (!retriedForField) {
-        retriedForField = true
-        trace(
-          'field retry',
-          `Jev chose to type into ${decision.target}, which is not a text field. Waiting for the page to settle and deciding again.`,
-        )
-        await waitForSettle(window.location.href)
-        continue
-      }
-      if (await visionStep('no text field to type into')) continue
-      return end('no-field')
-    }
+    const stop = await this.checkDecision(decision, fromVision)
+    if (stop) return stop
 
     const valueStartedAt = performance.now()
-    const built = await buildJevAction(decision, params)
+    const built = await buildJevAction(decision, this.params)
     const valueMs = Math.round(performance.now() - valueStartedAt)
-    if (signal.aborted) return end('aborted')
-    if (!built.ok) return end('request-failed', { error: built.error })
+    if (this.signal.aborted) return this.end('aborted')
+    if (!built.ok) return this.end('request-failed', { error: built.error })
     const action = built.data
     if (!action) {
-      if (await recover('no action could be built')) continue
-      if (await visionStep('no action after recovery')) continue
-      return end('no-action')
+      return this.escalate('no action could be built', 'no action after recovery', 'no-action')
     }
 
     const target = actionTarget(action)
     const fingerprint = target ? fingerprintOfRef(toRef(target)) : undefined
-    if (lastInteraction && history.some((prior) => isRepeat(action, fingerprint, prior))) {
-      const succeeded = await repeatedOutcome(action, lastInteraction, readRelatedStatus)
-      if (succeeded && goalScoreOf(decision) >= REPEAT_DONE_GOAL && lastStepConfirmed(steps)) {
-        return end('repeated-done')
-      }
-      if (await recover('repeated a step that did not work')) continue
-      if (await visionStep('repeating after recovery')) continue
-      return end('repeated-stuck')
+    if (
+      this.lastInteraction &&
+      this.history.some((prior) => isRepeat(action, fingerprint, prior))
+    ) {
+      return this.handleRepeat(action, decision)
     }
 
     const targetLabel = target ? labelFor(target) : undefined
     const actedElement = target ? resolveByRef(toRef(target)) : null
+    const refused = this.passSafetyGate(action, actedElement, iteration, {
+      fromVision,
+      target,
+      targetLabel,
+    })
+    if (refused) return refused
+
+    const task = this.checkpoint(iteration, action)
+    this.params.onCheckpoint?.(task)
+    return this.act(iteration, action, task, decision, {
+      actedElement,
+      targetLabel,
+      target,
+      fingerprint,
+      decideMs,
+      valueMs,
+    })
+  }
+
+  private async checkDecision(
+    decision: DecideResult,
+    fromVision: boolean,
+  ): Promise<IterationResult | null> {
+    const blocked = blockedEnding(decision)
+    if (blocked) return this.end(blocked.ending, blocked.detail)
+    if (
+      !fromVision &&
+      decision.action !== 'done' &&
+      (decision.candidateCount ?? THIN_PAGE_CANDIDATES) < THIN_PAGE_CANDIDATES &&
+      (await this.visionStep('almost nothing on the page to choose from'))
+    ) {
+      return NEXT
+    }
+    const done = doneEnding(decision, this.history, this.steps)
+    if (done) return this.end(done.ending)
+    if (decision.stuckProbability >= STUCK_PROBABILITY_THRESHOLD) {
+      return this.escalate('stuck score high', 'stuck after recovery', 'stuck')
+    }
+    const targetStop = targetEnding(decision)
+    if (targetStop) return this.end(targetStop.ending, targetStop.detail)
+
+    if (decision.action === 'fill' && decision.target && !isTextField(decision.target)) {
+      if (!this.retriedForField) {
+        this.retriedForField = true
+        this.trace(
+          'field retry',
+          `Jev chose to type into ${decision.target}, which is not a text field. Waiting for the page to settle and deciding again.`,
+        )
+        await waitForSettle(window.location.href)
+        return NEXT
+      }
+      if (await this.visionStep('no text field to type into')) return NEXT
+      return this.end('no-field')
+    }
+    return null
+  }
+
+  private async handleRepeat(
+    action: ExecutableAction,
+    decision: DecideResult,
+  ): Promise<IterationResult> {
+    const succeeded = await repeatedOutcome(
+      action,
+      this.lastInteraction!,
+      this.params.readRelatedStatus,
+    )
+    if (succeeded && goalScoreOf(decision) >= REPEAT_DONE_GOAL && lastStepConfirmed(this.steps)) {
+      return this.end('repeated-done')
+    }
+    return this.escalate(
+      'repeated a step that did not work',
+      'repeating after recovery',
+      'repeated-stuck',
+    )
+  }
+
+  private passSafetyGate(
+    action: ExecutableAction,
+    actedElement: HTMLElement | null,
+    iteration: number,
+    about: { fromVision: boolean; target?: string; targetLabel?: string },
+  ): JevLoopOutcome | null {
     const verdict = checkAction(action, actedElement)
+    const { mode } = this.params
     const finalAllowed =
-      verdict.kind === 'final' && verdict.verb === allowedFinalAction && params.mode !== 'demo'
+      verdict.kind === 'final' && verdict.verb === this.allowedFinalAction && mode !== 'demo'
     jevLive.acting({
       index: iteration,
       action: action.type,
-      targetLabel,
+      targetLabel: about.targetLabel,
       value:
         action.type === 'fill' ? action.value : action.type === 'search' ? action.query : undefined,
-      fromVision,
+      fromVision: about.fromVision,
       gate:
         verdict.kind === 'final'
           ? `${verdict.verb}${finalAllowed ? ' allowed' : ' stopped'}`
           : verdict.kind,
     })
-    trace(
+    this.trace(
       'action',
-      actionText(action, fromVision, target, targetLabel, !!actedElement, verdict, finalAllowed),
+      actionText(
+        action,
+        about.fromVision,
+        about.target,
+        about.targetLabel,
+        !!actedElement,
+        verdict,
+        finalAllowed,
+      ),
     )
     if (verdict.kind === 'blocked') {
-      return end('refused', { label: verdict.label, reason: verdict.reason })
+      return this.end('refused', { label: verdict.label, reason: verdict.reason })
     }
-    if (verdict.kind === 'final' && params.mode === 'demo') {
-      return end('demo-stopped', { label: verdict.label, verb: verdict.verb })
+    if (verdict.kind === 'final' && mode === 'demo') {
+      return this.end('demo-stopped', { label: verdict.label, verb: verdict.verb })
     }
-    if (verdict.kind === 'final' && allowedFinalAction !== verdict.verb) {
-      return end('needs-consent', { label: verdict.label, verb: verdict.verb })
+    if (verdict.kind === 'final' && this.allowedFinalAction !== verdict.verb) {
+      return this.end('needs-consent', { label: verdict.label, verb: verdict.verb })
     }
+    return null
+  }
 
-    const task = checkpoint(iteration, action)
-    params.onCheckpoint?.(task)
-
+  private async act(
+    iteration: number,
+    action: ExecutableAction,
+    task: DoingTask,
+    decision: DecideResult,
+    about: {
+      actedElement: HTMLElement | null
+      targetLabel?: string
+      target?: string
+      fingerprint?: string
+      decideMs: number
+      valueMs: number
+    },
+  ): Promise<IterationResult> {
     const before = uncappedSnapshot()
-    const lateChanges = previousSnapshot
-      ? diffContextSnapshots(previousSnapshot, before.snapshot)
+    const lateChanges = this.previousSnapshot
+      ? diffContextSnapshots(this.previousSnapshot, before.snapshot)
       : []
-    const wiresBefore = readTripwires(actedElement)
+    const wiresBefore = readTripwires(about.actedElement)
 
     const actStartedAt = performance.now()
     let result: StepResult
     try {
-      result = await executeStep(action, task)
+      result = await this.params.executeStep(action, task)
     } catch {
-      return end(signal.aborted ? 'aborted' : 'error')
+      return this.end(this.signal.aborted ? 'aborted' : 'error')
     }
     const actMs = Math.round(performance.now() - actStartedAt)
-    if (signal.aborted) return end('aborted')
+    if (this.signal.aborted) return this.end('aborted')
 
-    const observed = await observeStep(before.snapshot, wiresBefore, actedElement, result, signal)
-    if (!observed) return end('aborted')
+    const observed = await observeStep(
+      before.snapshot,
+      wiresBefore,
+      about.actedElement,
+      result,
+      this.signal,
+    )
+    if (!observed) return this.end('aborted')
     const { changes, tripwires, path } = observed
 
     const changeLines = [
@@ -383,10 +500,10 @@ export async function runJevContinuationLoop(params: JevLoopParams): Promise<Jev
       ...formatChangesForModel(lateChanges).map((line) => LATE_CHANGE_PREFIX + line),
     ]
     const { verification, events } = result
-    steps.push({
+    this.steps.push({
       index: iteration,
       action,
-      targetLabel,
+      targetLabel: about.targetLabel,
       verification,
       events,
       changes: changeLines,
@@ -394,15 +511,15 @@ export async function runJevContinuationLoop(params: JevLoopParams): Promise<Jev
       path,
     })
     jevLive.result(changeLines, tripwires, path, actMs)
-    trace(
+    this.trace(
       'result',
       resultText(
         verification,
         events,
         path,
         {
-          decideMs,
-          valueMs,
+          decideMs: about.decideMs,
+          valueMs: about.valueMs,
           actMs,
           settleMs: observed.settleMs,
           snapshotMs: before.ms + observed.snapshotMs,
@@ -411,10 +528,10 @@ export async function runJevContinuationLoop(params: JevLoopParams): Promise<Jev
         tripwires,
       ),
     )
-    onStep({ action, verification, events })
+    this.params.onStep({ action, verification, events })
 
-    lastInteraction = {
-      userRequest,
+    this.lastInteraction = {
+      userRequest: this.params.userRequest,
       action,
       verification,
       events,
@@ -422,12 +539,21 @@ export async function runJevContinuationLoop(params: JevLoopParams): Promise<Jev
       tripwires,
       expected: decision.expected,
     }
-    if (decision.stage === 'controls' && lastStepConfirmed(steps)) return end('done')
-    history.push({ action, fingerprint })
-    if (target) trackTickedItem(tickedItems, toRef(target), tripwires)
-    previousSnapshot = observed.after
-    focusRefs = findFocusRefs(changes, expandedByAction(tripwires))
+    if (decision.stage === 'controls' && lastStepConfirmed(this.steps)) return this.end('done')
+    this.history.push({ action, fingerprint: about.fingerprint })
+    if (about.target) trackTickedItem(this.tickedItems, toRef(about.target), tripwires)
+    this.previousSnapshot = observed.after
+    this.focusRefs = findFocusRefs(changes, expandedByAction(tripwires))
+    return NEXT
   }
+}
 
-  return end(signal.aborted ? 'aborted' : 'capped')
+export async function runJevContinuationLoop(params: JevLoopParams): Promise<JevLoopOutcome> {
+  const run = new JevRun(params)
+  run.start()
+  for (let iteration = params.startIteration ?? 0; iteration < MAX_ITERATIONS; iteration++) {
+    const result = await run.iteration(iteration)
+    if (result !== NEXT) return result
+  }
+  return run.end(params.signal.aborted ? 'aborted' : 'capped')
 }

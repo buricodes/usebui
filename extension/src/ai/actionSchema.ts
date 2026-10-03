@@ -30,10 +30,10 @@ export function parseTurnAction(parsed: unknown): TurnAction | null {
   ) {
     return { type: 'background_task', agentName, jobId, taskType }
   }
-  if (type === 'doing' && typeof text === 'string' && typeof goal === 'string') {
+  if (type === 'doing' && typeof goal === 'string') {
     return {
       type: 'doing',
-      text,
+      text: typeof text === 'string' ? text : '',
       goal,
       values: parseValues(values),
       finalAction: isOneOf(FINAL_VERBS, finalAction) ? finalAction : undefined,
@@ -43,11 +43,11 @@ export function parseTurnAction(parsed: unknown): TurnAction | null {
   if (type === 'annotate' && typeof goal === 'string') {
     return { type: 'annotate', text: typeof text === 'string' ? text : '', goal }
   }
-  if (type === 'discover' && typeof text === 'string' && typeof goal === 'string') {
+  if (type === 'discover' && typeof goal === 'string') {
     const names = Array.isArray(synonyms)
       ? synonyms.filter((name): name is string => typeof name === 'string')
       : []
-    return { type: 'discover', text, goal, synonyms: names }
+    return { type: 'discover', text: typeof text === 'string' ? text : '', goal, synonyms: names }
   }
   return null
 }

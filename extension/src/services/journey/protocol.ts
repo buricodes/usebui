@@ -1,4 +1,4 @@
-import type { PageChange } from '@/observation/pageChangeLog'
+import type { PageChange } from '@/liveChanges/pageChangeLog'
 import type { ContextNode } from '@/types/browserContext'
 
 export const BUI_JOURNEY_PAGE_MESSAGE = 'bui/journey-page'

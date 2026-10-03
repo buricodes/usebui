@@ -1,6 +1,6 @@
 import { HEADING_SELECTOR } from '@/browser/dom/selectors'
 import { JEV_MAX_CHOICES } from '@/const/jev'
-import type { DiscoveryLandmark, PageHeading, PageLink, PageSnapshot } from '@/types/discovery'
+import type { Landmark, DiscoverHeading, DiscoverLink, PageSnapshot } from '@/types/discovery'
 
 import { isCrawlable, normalizeUrl } from './urls'
 
@@ -26,7 +26,7 @@ const TOGGLE_SELECTOR = 'button, summary, [aria-expanded]'
 const SIDEBAR_HINT = /^[\w-]*(sidebar|sidenav|side-nav)[\w-]*$/i
 const NAV_CONTAINER_SELECTOR =
   'aside, nav, header, footer, [role="navigation"], [role="complementary"], [role="banner"], [role="contentinfo"]'
-const LANDMARK_RANK: Record<DiscoveryLandmark, number> = {
+const LANDMARK_RANK: Record<Landmark, number> = {
   sidebar: 0,
   'top nav': 1,
   body: 2,
@@ -52,7 +52,7 @@ function hasSidebarHint(element: Element): boolean {
   return false
 }
 
-function landmarkOf(element: Element): DiscoveryLandmark {
+function landmarkOf(element: Element): Landmark {
   if (element.closest('footer, [role="contentinfo"]')) return 'footer'
   if (element.closest('aside, [role="complementary"]') || hasSidebarHint(element)) {
     return 'sidebar'
@@ -143,8 +143,8 @@ export function extractPage(doc: Document, pageUrl: string): PageSnapshot {
   const origin = new URL(pageUrl).origin
   const selfUrl = normalizeUrl(pageUrl)
 
-  const headings: PageHeading[] = []
-  const linksByUrl = new Map<string, PageLink>()
+  const headings: DiscoverHeading[] = []
+  const linksByUrl = new Map<string, DiscoverLink>()
   let currentHeading: string | undefined
   let location: string[] | undefined
   let locationIsCurrent = false

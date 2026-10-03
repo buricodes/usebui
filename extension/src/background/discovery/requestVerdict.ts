@@ -1,5 +1,5 @@
 import type { BackendResult } from '@/lib/backendError'
-import type { DiscoveryVerdict, PageSnapshot } from '@/types/discovery'
+import type { DiscoverStepResult, PageSnapshot } from '@/types/discovery'
 
 import { backendJson } from '../backendFetch'
 
@@ -8,8 +8,8 @@ export function requestVerdict(
   synonyms: string[],
   page: PageSnapshot,
   signal: AbortSignal,
-): Promise<BackendResult<DiscoveryVerdict>> {
-  return backendJson<DiscoveryVerdict>('/api/v1/discover/step', {
+): Promise<BackendResult<DiscoverStepResult>> {
+  return backendJson<DiscoverStepResult>('/api/v1/discover/step', {
     json: { goal, synonyms, page },
     signal,
   })

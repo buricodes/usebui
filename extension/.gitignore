@@ -36,3 +36,4 @@ src/dev-preview/
 .claude/
 
 /docs/*
+.vitest

@@ -1,4 +1,5 @@
 import { notify, trySend } from '@/messaging'
+import { isRecord } from '@/lib/backendError'
 import type { BackendResult } from '@/lib/backendError'
 import { requestFromBackground } from '@/lib/backgroundRequest'
 import type { AgentJob } from '@/session/agentJob'
@@ -9,7 +10,7 @@ import {
   BUI_LOAD_AGENT_JOBS_MESSAGE,
   BUI_REMOVE_AGENT_JOB_MESSAGE,
   type FetchJobResultResponse,
-  type JobPayload,
+  type JobStatusResponse,
 } from './protocol'
 
 export function addAgentJob(job: AgentJob): void {
@@ -24,7 +25,7 @@ export function removeAgentJob(jobId: number): void {
   notify({ type: BUI_REMOVE_AGENT_JOB_MESSAGE, jobId })
 }
 
-function toJobResultResponse(result: BackendResult<JobPayload>): FetchJobResultResponse {
+function toJobResultResponse(result: BackendResult<JobStatusResponse>): FetchJobResultResponse {
   if (!result.ok) {
     return result.error.reason === 'unauthorized'
       ? { kind: 'unauthorized' }
@@ -32,10 +33,14 @@ function toJobResultResponse(result: BackendResult<JobPayload>): FetchJobResultR
   }
   const data = result.data
   if (data?.status === 'succeeded') {
-    return { kind: 'succeeded', jobType: data.type ?? '', result: data.result ?? {} }
+    return {
+      kind: 'succeeded',
+      jobType: data.type,
+      result: isRecord(data.result) ? data.result : {},
+    }
   }
-  if (data?.status === 'failed') return { kind: 'failed', error: data.error ?? '' }
-  const stage = data?.progress?.stage
+  if (data?.status === 'failed') return { kind: 'failed', error: data.error }
+  const stage = isRecord(data?.progress) ? data.progress.stage : undefined
   return { kind: 'not-ready', stage: typeof stage === 'string' ? stage : undefined }
 }
 

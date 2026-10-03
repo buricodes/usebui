@@ -1,0 +1,7 @@
+export { arrayBufferToBase64 } from '@/lib/audioEncoding'
+export { BUI_SPEAK_MESSAGE } from './protocol'
+export type { SpeakMessageRequest } from './protocol'
+export { fadeOutAudio, playChime } from './clipPlayer'
+export { unlockAudioContext, watchAudioContextLifecycle } from './pagePlayback'
+export { createSpeechQueue } from './speechQueue'
+export type { SpeechItem, SpeechQueue } from './speechQueue'

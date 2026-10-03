@@ -1,4 +1,4 @@
-import { startStreamingTranscriber } from '@/services/voice/streamingTranscriber'
+import { startStreamingTranscriber } from '@/offscreen/streamingTranscriber'
 
 declare global {
   interface Window {

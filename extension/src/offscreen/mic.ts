@@ -1,9 +1,11 @@
 import { listen, notify, trySend } from '@/messaging'
 import { arrayBufferToBase64 } from '@/lib/audioEncoding'
+import { micPermission } from '@/services/voice/micPermission'
 import { openMicrophone, startRecorder, toErrorReason } from '@/services/voice/recorder'
 import type { Recorder } from '@/services/voice/recorder'
-import { startStreamingTranscriber } from '@/services/voice/streamingTranscriber'
-import type { StreamingTranscriber } from '@/services/voice/streamingTranscriber'
+import { startStreamingTranscriber } from '@/offscreen/streamingTranscriber'
+import type { StreamingTranscriber } from '@/offscreen/streamingTranscriber'
+import { BUI_STT_TOKEN_MESSAGE } from '@/services/voice/protocol'
 import {
   BUI_OFFSCREEN_ACTIVITY_MESSAGE,
   BUI_OFFSCREEN_FINISHED_MESSAGE,
@@ -11,9 +13,9 @@ import {
   BUI_OFFSCREEN_START_MESSAGE,
   BUI_OFFSCREEN_STATUS_MESSAGE,
   BUI_OFFSCREEN_STOP_MESSAGE,
-  BUI_STT_TOKEN_MESSAGE,
-} from '@/services/voice/protocol'
-import type { MicStartReply, MicStatus, OffscreenFinishedMessage } from '@/services/voice/protocol'
+} from '@/offscreen/protocol'
+import type { MicStartReply, MicStatus } from '@/services/voice/protocol'
+import type { OffscreenFinishedMessage } from '@/offscreen/protocol'
 import type { VoiceRecordingEvent } from '@/services/voice/VoiceService'
 
 const HEARTBEAT_MS = 20000
@@ -48,8 +50,15 @@ async function finish(startTabId: number, recording: VoiceRecordingEvent | null)
   notify(message)
 }
 
+async function refusal(error: unknown): Promise<MicStartReply> {
+  const reason = toErrorReason(error)
+  if (reason !== 'permission-denied') return { ok: false, reason }
+  return { ok: false, reason: (await micPermission()) === 'denied' ? 'mic-blocked' : 'needs-grant' }
+}
+
 async function start(tabId: number): Promise<MicStartReply> {
   if (recorder) return { ok: true }
+  if ((await micPermission()) === 'denied') return { ok: false, reason: 'mic-blocked' }
   let stream: MediaStream | null = null
   try {
     stream = await openMicrophone()
@@ -60,8 +69,7 @@ async function start(tabId: number): Promise<MicStartReply> {
     transcriber?.cancel()
     transcriber = null
     recorder = null
-    const reason = toErrorReason(error)
-    return { ok: false, reason: reason === 'permission-denied' ? 'needs-grant' : reason }
+    return refusal(error)
   }
   heartbeat = setInterval(() => notify({ type: BUI_OFFSCREEN_HEARTBEAT_MESSAGE }), HEARTBEAT_MS)
   return { ok: true }

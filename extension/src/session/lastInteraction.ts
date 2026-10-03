@@ -1,5 +1,5 @@
 import type { BuiAction } from '@/ai/buiAction'
-import type { ObservationEvent } from '@/observation'
+import type { ObservationEvent } from '@/execution/outcome'
 import type { ContextVerification } from '@/types/browserContext'
 
 export type LastInteraction = {

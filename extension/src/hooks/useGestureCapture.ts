@@ -4,28 +4,32 @@ import type { MotionValue } from 'motion/react'
 import { classifyGesture } from '@/browser/gesture/classifyGesture'
 import type { GesturePoint } from '@/browser/gesture/classifyGesture'
 import { describeElementSnapshot } from '@/browser/gesture/describeElementSnapshot'
-import type { ElementSnapshot } from '@/browser/gesture/describeElementSnapshot'
 import { resolveGestureTarget } from '@/browser/gesture/resolveGestureTarget'
-import type { GestureCandidate } from '@/browser/gesture/resolveGestureTarget'
-import { playChime } from '@/services/tts'
+import type { GestureHit } from '@/browser/gesture/resolveGestureTarget'
+import { playChime } from '@/services/speech'
 import { distance } from '@/lib/geometry'
+import type { GestureCandidate } from '@/types/api/models.generated'
 
 const MIN_POINT_SPACING = 2
 
-export type GestureCandidatePayload = ElementSnapshot & { score: number }
-
-function toPayload(candidates: GestureCandidate[]): GestureCandidatePayload[] {
-  return candidates.map((candidate) => ({
-    score: Number(candidate.score.toFixed(3)),
-    ...describeElementSnapshot(candidate.element),
-  }))
+function toPayload(hits: GestureHit[]): GestureCandidate[] {
+  return hits.map((hit) => {
+    const { role, value, url, ...snapshot } = describeElementSnapshot(hit.element)
+    return {
+      ...snapshot,
+      score: Number(hit.score.toFixed(3)),
+      role: role ?? undefined,
+      value: value ?? undefined,
+      url: url ?? undefined,
+    }
+  })
 }
 
 export function useGestureCapture(
   x: MotionValue<number>,
   y: MotionValue<number>,
   isHeld: boolean,
-  onResolved: (candidates: GestureCandidatePayload[]) => void,
+  onResolved: (candidates: GestureCandidate[]) => void,
 ) {
   const pointsRef = useRef<GesturePoint[]>([])
   const onResolvedRef = useRef(onResolved)

@@ -1,19 +1,17 @@
+import type { AnnotatePayload } from '@/types/api/models.generated'
+import { parseAnnotateStreamEvent } from '@/services/annotate/annotateEvents'
+import type { AnnotateEvent } from '@/services/annotate/annotateEvents'
 import { listen, notifyTab } from '@/messaging'
 import { ANNOTATE_IMAGE_MAX_EDGE, ANNOTATE_IMAGE_QUALITY } from '@/const/ai'
-import {
-  errorFromCaught,
-  isNonFatalStageError,
-  makeBackendError,
-  parseBackendError,
-} from '@/lib/backendError'
+import { errorFromCaught, isNonFatalStageError, makeBackendError } from '@/lib/backendError'
 import {
   BUI_ANNOTATE_ABORT_MESSAGE,
   BUI_ANNOTATE_EVENT_MESSAGE,
   BUI_ANNOTATE_MESSAGE,
 } from '@/services/annotate'
-import type { AnnotateEventMessage, AnnotateMessageRequest } from '@/services/annotate'
+import type { AnnotateMessageRequest } from '@/services/annotate'
 import { relativeLuminance } from '@/lib/colour'
-import { iterateSseEvents } from '@/services/turn/sseStream'
+import { iterateSseEvents } from '@/background/backend/sseStream'
 import type { CaptureMetadata, LuminanceGrid } from '@/types/annotation'
 
 import { backendResponse } from './backendFetch'
@@ -68,7 +66,7 @@ async function streamAnnotate(
   message: AnnotateMessageRequest,
   tabId: number,
   windowId: number,
-  relay: (event: AnnotateEventMessage['event'], data: unknown) => void,
+  relay: (event: AnnotateEvent) => void,
   signal: AbortSignal,
 ) {
   const stored = message.reuseCapture ? lastCaptureByTab.get(tabId) : undefined
@@ -81,34 +79,45 @@ async function streamAnnotate(
     reused: Boolean(stored),
     luminance: image.luminance,
   }
-  relay('capture', capture)
+  relay({ event: 'capture', data: capture })
 
+  const payload: AnnotatePayload = {
+    question: message.question,
+    context: message.context,
+    imageWidth: image.width,
+    imageHeight: image.height,
+  }
   const form = new FormData()
-  form.append('question', message.question)
-  form.append('context', message.context)
-  form.append('imageWidth', String(image.width))
-  form.append('imageHeight', String(image.height))
+  form.append('payload', JSON.stringify(payload))
   form.append('image', image.blob, 'viewport.jpg')
 
   const result = await backendResponse('/api/v1/annotate', { form, signal })
   if (!result.ok) {
-    if (result.error.reason !== 'cancelled') relay('error', result.error)
+    if (result.error.reason !== 'cancelled') relay({ event: 'error', data: result.error })
     return
   }
   const response = result.data
   if (!response.body) {
-    relay('error', makeBackendError('internal', { detail: 'empty annotate stream' }))
+    relay({
+      event: 'error',
+      data: makeBackendError('internal', { detail: 'empty annotate stream' }),
+    })
     return
   }
 
   let finished = false
   for await (const { event, data } of iterateSseEvents(response.body)) {
-    if (event === 'step' || event === 'done') relay(event, data)
-    if (event === 'error') relay(event, parseBackendError(data))
-    if (event === 'done' || (event === 'error' && !isNonFatalStageError(data))) finished = true
+    const parsed = parseAnnotateStreamEvent(event, data)
+    if (!parsed) continue
+    relay(parsed)
+    if (parsed.event === 'done') finished = true
+    if (parsed.event === 'error' && !isNonFatalStageError(parsed.data)) finished = true
   }
   if (!finished && !signal.aborted) {
-    relay('error', makeBackendError('network', { detail: 'annotate stream ended early' }))
+    relay({
+      event: 'error',
+      data: makeBackendError('network', { detail: 'annotate stream ended early' }),
+    })
   }
 }
 
@@ -131,20 +140,18 @@ export function registerAnnotateHandler() {
 
     const controller = new AbortController()
     activeStreams.set(message.annotateId, controller)
-    const relay = (event: AnnotateEventMessage['event'], data: unknown) => {
-      const payload: AnnotateEventMessage = {
+    const relay = (event: AnnotateEvent) => {
+      notifyTab(tabId, {
         type: BUI_ANNOTATE_EVENT_MESSAGE,
         annotateId: message.annotateId,
-        event,
-        data,
-      }
-      notifyTab(tabId, payload)
+        ...event,
+      })
     }
 
     streamAnnotate(message, tabId, windowId, relay, controller.signal)
       .catch((error) => {
         if (controller.signal.aborted) return
-        relay('error', errorFromCaught('internal', error))
+        relay({ event: 'error', data: errorFromCaught('internal', error) })
       })
       .finally(() => activeStreams.delete(message.annotateId))
     return true

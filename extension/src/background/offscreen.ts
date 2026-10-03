@@ -1,4 +1,4 @@
-import { BUI_OFFSCREEN_ENSURE_MESSAGE } from '@/services/tts/protocol'
+import { BUI_OFFSCREEN_ENSURE_MESSAGE } from '@/offscreen/protocol'
 import { listen } from '@/messaging'
 
 const OFFSCREEN_URL = 'src/offscreen/index.html'

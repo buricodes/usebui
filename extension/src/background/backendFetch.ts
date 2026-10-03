@@ -1,3 +1,4 @@
+import type { Body } from '@/types/api/response.generated'
 import { getAuthHeaders } from '@/background/clerkAuth'
 import { errorFromException, makeBackendError, readErrorResponse } from '@/lib/backendError'
 import type { BackendError, BackendResult } from '@/lib/backendError'
@@ -41,7 +42,7 @@ export async function backendJson<T>(
   if (!result.ok) return result
 
   try {
-    const envelope = await result.data.json()
+    const envelope = (await result.data.json()) as Body | null
     return { ok: true, data: envelope?.data as T }
   } catch (error) {
     return fail(makeBackendError('internal', { detail: `unreadable response: ${String(error)}` }))

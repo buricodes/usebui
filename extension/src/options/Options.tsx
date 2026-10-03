@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react'
 
 import { PlaceholderPage } from '@/components/PlaceholderPage'
-import { describeException } from '@/lib/backendError'
 import { LOCAL_STORAGE_KEYS } from '@/const/storage'
+import { describeException } from '@/lib/backendError'
+import { micPermission, micSettingsUrl } from '@/services/voice/micPermission'
+
+type GrantStep = 'checking' | 'ask' | 'allowed' | 'blocked'
 
 const GRANT_HASH = '#microphone'
 const GRANTED_BEFORE_KEY = LOCAL_STORAGE_KEYS.micGrantedBefore
-const CLOSE_AFTER_GRANT_MS = 1500
 const IS_BRAVE = 'brave' in navigator
 const KEEP_IT = IS_BRAVE
   ? 'set "Remember my decision" to "forever", then press Allow'
@@ -24,44 +26,99 @@ async function closeThisTab() {
   if (tab?.id !== undefined) await chrome.tabs.remove(tab.id)
 }
 
-async function requestMicrophone(returnToPage: boolean): Promise<string> {
+async function openMicSettings(): Promise<boolean> {
+  try {
+    await chrome.tabs.create({ url: micSettingsUrl() })
+    return true
+  } catch {
+    return false
+  }
+}
+
+async function requestMicrophone(): Promise<string | null> {
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
     stream.getTracks().forEach((track) => track.stop())
     await chrome.storage.local.set({ [GRANTED_BEFORE_KEY]: true })
-    if (!returnToPage) return 'Microphone allowed for Bui on every site.'
-    setTimeout(() => void closeThisTab(), CLOSE_AFTER_GRANT_MS)
-    return 'Microphone allowed. Taking you back to your page.'
+    return null
   } catch (error) {
-    return `Microphone not allowed: ${describeException(error)}`
+    return describeException(error)
   }
 }
 
-function MicrophoneGrant() {
-  const [hint, setHint] = useState(FIRST_ASK)
-  const [status, setStatus] = useState('')
+async function currentStep(): Promise<GrantStep> {
+  const state = await micPermission()
+  if (state === 'granted') return 'allowed'
+  if (state === 'denied') return 'blocked'
+  return 'ask'
+}
 
-  function allow() {
-    void requestMicrophone(false).then(setStatus)
+function BlockedHelp() {
+  const [settingsFailed, setSettingsFailed] = useState(false)
+
+  function open() {
+    void openMicSettings().then((opened) => setSettingsFailed(!opened))
+  }
+
+  return (
+    <>
+      <p>
+        Your browser is blocking the microphone for Bui. Open its settings and set Microphone to
+        Allow, then come back and talk to Bui.
+      </p>
+      <button className="rounded-md bg-black px-3 py-1.5 text-white" onClick={open}>
+        Open microphone settings
+      </button>
+      {settingsFailed && (
+        <p className="break-all">Copy this into the address bar: {micSettingsUrl()}</p>
+      )}
+    </>
+  )
+}
+
+function MicrophoneGrant() {
+  const [step, setStep] = useState<GrantStep>('checking')
+  const [hint, setHint] = useState(FIRST_ASK)
+  const [error, setError] = useState('')
+
+  async function ask() {
+    const failure = await requestMicrophone()
+    setError(failure ?? '')
+    setStep(await currentStep())
   }
 
   useEffect(() => {
-    if (window.location.hash !== GRANT_HASH) return
-    void grantedBefore()
-      .then((before) => {
-        setHint(before ? ASK_AGAIN : FIRST_ASK)
-        return requestMicrophone(true)
-      })
-      .then(setStatus)
+    void (async () => {
+      setHint((await grantedBefore()) ? ASK_AGAIN : FIRST_ASK)
+      const found = await currentStep()
+      setStep(found)
+      if (found === 'ask' && window.location.hash === GRANT_HASH) await ask()
+    })()
   }, [])
 
   return (
     <div className="fixed bottom-6 left-1/2 flex w-[min(560px,90vw)] -translate-x-1/2 flex-col items-center gap-2 text-center text-sm">
-      <p>{hint}</p>
-      <button className="rounded-md bg-black px-3 py-1.5 text-white" onClick={allow}>
-        Allow microphone
-      </button>
-      {status && <p>{status}</p>}
+      {step === 'ask' && (
+        <>
+          <p>{hint}</p>
+          <button className="rounded-md bg-black px-3 py-1.5 text-white" onClick={() => void ask()}>
+            Allow microphone
+          </button>
+        </>
+      )}
+      {step === 'allowed' && (
+        <>
+          <p>Bui can use the microphone. Go back to your page and talk to Bui.</p>
+          <button
+            className="rounded-md bg-black px-3 py-1.5 text-white"
+            onClick={() => void closeThisTab()}
+          >
+            Back to my page
+          </button>
+        </>
+      )}
+      {step === 'blocked' && <BlockedHelp />}
+      {error && step !== 'allowed' && <p>Microphone not allowed: {error}</p>}
     </div>
   )
 }
