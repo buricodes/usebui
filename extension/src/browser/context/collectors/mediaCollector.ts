@@ -1,4 +1,5 @@
 import type { MediaSurface } from '@/types/browserContext'
+import { overlapArea, viewportBox } from '@/lib/geometry'
 
 const MEDIA_SELECTOR = 'video, canvas, iframe, embed, object, img'
 const MIN_VIEWPORT_SHARE = 0.15
@@ -18,15 +19,13 @@ function kindOf(element: Element): MediaSurface['kind'] {
 }
 
 function visibleShare(element: Element): number {
-  const r = element.getBoundingClientRect()
-  const width = Math.min(r.right, window.innerWidth) - Math.max(r.left, 0)
-  const height = Math.min(r.bottom, window.innerHeight) - Math.max(r.top, 0)
-  if (width <= 0 || height <= 0) return 0
+  const visible = overlapArea(element.getBoundingClientRect(), viewportBox())
+  if (visible === 0) return 0
   const style = getComputedStyle(element)
   if (style.visibility === 'hidden' || style.display === 'none' || Number(style.opacity) === 0) {
     return 0
   }
-  return (width * height) / (window.innerWidth * window.innerHeight)
+  return visible / (window.innerWidth * window.innerHeight)
 }
 
 function labelOf(element: Element): string | undefined {

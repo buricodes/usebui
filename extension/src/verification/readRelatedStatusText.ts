@@ -7,7 +7,11 @@ function textOf(element: Element | null | undefined): string | undefined {
 export function readRelatedStatusText(target: HTMLElement): string | undefined {
   const describedBy = target.getAttribute('aria-describedby')
   if (describedBy) {
-    const described = textOf(document.getElementById(describedBy))
+    const described = describedBy
+      .split(/\s+/)
+      .map((id) => textOf(document.getElementById(id)))
+      .filter(Boolean)
+      .join(' ')
     if (described) return described
   }
 

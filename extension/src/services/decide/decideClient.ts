@@ -4,7 +4,7 @@ import type { BackendResult } from '@/lib/backendError'
 import { BUI_DECIDE_MESSAGE } from './protocol'
 import type { DecideMessageRequest, DecideResult } from './protocol'
 
-export type DecideQuestion = Omit<DecideMessageRequest, 'type'>
+type DecideQuestion = Omit<DecideMessageRequest, 'type'>
 
 function nonEmpty(list: string[] | undefined): string[] | undefined {
   return list && list.length > 0 ? list : undefined
@@ -18,5 +18,5 @@ export function requestNextAction(question: DecideQuestion): Promise<BackendResu
     focusRefs: nonEmpty(question.focusRefs),
     selectedRefs: nonEmpty(question.selectedRefs),
   }
-  return requestFromBackground<DecideResult>(request)
+  return requestFromBackground(request)
 }

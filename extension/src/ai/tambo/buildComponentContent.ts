@@ -1,7 +1,5 @@
 import type { TamboComponentContent } from '@tambo-ai/react'
 
-import { pushDebugLogs } from '@/lib/debugLog'
-
 import { tamboComponents } from './registry'
 
 export type TamboRenderInstruction = {
@@ -34,7 +32,6 @@ export function buildTamboComponentContent(instruction: TamboRenderInstruction):
 
   if (!registered) {
     const reason = `"${instruction.component}" is not a registered Tambo component`
-    pushDebugLogs([`[tambo] ${reason}`])
     return { ok: false, reason }
   }
 
@@ -54,20 +51,17 @@ export function buildTamboComponentContent(instruction: TamboRenderInstruction):
 
   if (!isStandardSchemaLike(schema)) {
     const reason = `"${instruction.component}" is registered with a raw JSON Schema, which this validation gate doesn't check yet`
-    pushDebugLogs([`[tambo] ${reason}`])
     return { ok: false, reason }
   }
 
   const result = schema['~standard'].validate(instruction.data)
   if (result instanceof Promise) {
     const reason = `"${instruction.component}"'s schema validates asynchronously, which isn't supported here`
-    pushDebugLogs([`[tambo] ${reason}`])
     return { ok: false, reason }
   }
 
   if (result.issues) {
     const reason = `data for "${instruction.component}" doesn't match its schema: ${result.issues.map((issue) => issue.message).join('; ')}`
-    pushDebugLogs([`[tambo] ${reason}`])
     return { ok: false, reason }
   }
 

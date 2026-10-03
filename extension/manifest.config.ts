@@ -5,10 +5,15 @@ import pkg from './package.json'
 
 const env = loadEnv(process.env.NODE_ENV ?? 'development', process.cwd())
 
-function clerkFrontendApiFromPublishableKey(publishableKey: string): string {
+function clerkFrontendApiFromPublishableKey(publishableKey: string | undefined): string {
+  if (!publishableKey) throw new Error('VITE_CLERK_PUBLISHABLE_KEY is missing from .env')
   const encodedHost = publishableKey.replace(/^pk_(test|live)_/, '')
   const host = Buffer.from(encodedHost, 'base64').toString('utf-8').replace(/\$$/, '')
   return `https://${host}`
+}
+
+for (const required of ['VITE_BUI_BACKEND_URL', 'VITE_CLERK_SYNC_HOST']) {
+  if (!env[required]) throw new Error(`${required} is missing from .env`)
 }
 
 const CLERK_SYNC_HOST = env.VITE_CLERK_SYNC_HOST
@@ -50,32 +55,21 @@ export default defineManifest({
       js: ['src/content/index.tsx'],
       run_at: 'document_idle',
     },
-    {
-      matches: ['<all_urls>'],
-      js: ['src/content/mainWorldDebug.ts'],
-      run_at: 'document_idle',
-      world: 'MAIN',
-    },
   ],
   permissions: [
     'storage',
     'tabs',
-    'activeTab',
     'cookies',
     'declarativeNetRequestWithHostAccess',
     'offscreen',
     ...(IS_DEVELOPMENT ? ['pageCapture', 'downloads'] : []),
   ],
-  host_permissions: [
-    '<all_urls>',
-    'http://localhost:8787/*',
-    `${CLERK_SYNC_HOST}/*`,
-    `${CLERK_FRONTEND_API}/*`,
-  ],
+  host_permissions: ['<all_urls>', `${CLERK_SYNC_HOST}/*`, `${CLERK_FRONTEND_API}/*`],
   web_accessible_resources: [
     {
-      resources: ['dock.css', 'selection-lookup.gif', 'audio/*', 'fonts/*'],
+      resources: ['dock.css', 'fonts/*'],
       matches: ['<all_urls>'],
+      use_dynamic_url: true,
     },
   ],
 })

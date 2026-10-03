@@ -4,7 +4,8 @@ import {
   isDisabled,
   isNativeCheckable,
   isRenderable,
-} from '@/browser/actions/elementFinder'
+  isSecretField,
+} from '@/browser/dom'
 import { refOf } from '@/browser/context/domTree'
 import { truncate } from '@/lib/text'
 
@@ -43,8 +44,9 @@ function readChecked(element: HTMLElement): string | null {
 }
 
 function readValue(element: HTMLElement): string | null {
+  if (isSecretField(element)) return null
   if (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement) {
-    return element.type === 'password' ? null : clip(element.value)
+    return clip(element.value)
   }
   if (element instanceof HTMLSelectElement) return clip(element.value)
   if (element.isContentEditable) return clip(element.innerText)

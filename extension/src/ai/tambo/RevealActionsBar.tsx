@@ -2,7 +2,6 @@ import type { ReactNode } from 'react'
 
 import { useClipboardNotice } from '@/hooks/useClipboardNotice'
 import { buildArtifactDocument } from '@/lib/buildArtifactDocument'
-import { pushDebugLogs } from '@/lib/debugLog'
 
 import { extractInstructionText, titleFor } from './componentMeta'
 import type { WorkspaceBlock } from './workspaceBlock'
@@ -75,9 +74,7 @@ export function RevealActionsBar({ blocks }: RevealActionsBarProps) {
     downloadHtml(html, `bui-workspace-${blocks[0]?.id ?? Date.now()}.html`)
   }
 
-  function stub(label: string) {
-    pushDebugLogs([`[tambo] "${label}" clicked — not wired to a real action yet`])
-  }
+  function stub() {}
 
   return (
     <div className="mt-6 flex-none border-t border-white/10 pt-2.5">
@@ -86,7 +83,7 @@ export function RevealActionsBar({ blocks }: RevealActionsBarProps) {
           type="button"
           title="Rewrite"
           aria-label="Rewrite"
-          onClick={() => stub('Rewrite')}
+          onClick={stub}
           className="grid h-7 w-7 cursor-pointer place-items-center rounded-md border-none bg-transparent text-white/50 hover:bg-white/8 hover:text-white/90"
         >
           <ActionIcon>
@@ -98,7 +95,7 @@ export function RevealActionsBar({ blocks }: RevealActionsBarProps) {
           type="button"
           title="Regenerate"
           aria-label="Regenerate"
-          onClick={() => stub('Regenerate')}
+          onClick={stub}
           className="grid h-7 w-7 cursor-pointer place-items-center rounded-md border-none bg-transparent text-white/50 hover:bg-white/8 hover:text-white/90"
         >
           <ActionIcon>
@@ -141,7 +138,7 @@ export function RevealActionsBar({ blocks }: RevealActionsBarProps) {
           type="button"
           title="Speak"
           aria-label="Speak"
-          onClick={() => stub('Speak')}
+          onClick={stub}
           className="grid h-7 w-7 cursor-pointer place-items-center rounded-md border-none bg-transparent text-white/50 hover:bg-white/8 hover:text-white/90"
         >
           <ActionIcon>

@@ -8,7 +8,6 @@ export { deriveObservationEvents } from './events'
 
 export type Observation = {
   succeeded: boolean
-  // INFO: 'weak' means only the generic page-diff fallback fired — no action-specific confirmation exists.
   confidence: 'strong' | 'weak'
 }
 

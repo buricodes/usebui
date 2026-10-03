@@ -1,4 +1,4 @@
-const settle = (page) => new Promise((resolve) => setTimeout(resolve, 900))
+const settle = () => new Promise((resolve) => setTimeout(resolve, 900))
 
 export const scenarios = [
   {
@@ -107,6 +107,20 @@ export const scenarios = [
         /current page changes:/,
       ],
       absent: [/page 2/, /disappeared/],
+    },
+  },
+  {
+    name: 'text that changes in place',
+    fixture: 'settings.html',
+    async steps(page) {
+      await page.evaluate(() => {
+        document.querySelector('main > p').firstChild.data = 'You have 4 unread invoices.'
+      })
+      await settle(page)
+    },
+    expect: {
+      inOrder: [/4 unread invoices/],
+      absent: [],
     },
   },
   {

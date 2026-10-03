@@ -1,5 +1,4 @@
 export const AWAITING_SPEECH_TIMEOUT_MS = 12000
-export const STT_PROVIDER = 'elevenlabs'
 
 export const MAX_RECENT_TURNS = 4
 export const MAX_ANNOTATE_MEMORY_CHARS = 600

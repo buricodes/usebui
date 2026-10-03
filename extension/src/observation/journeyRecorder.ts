@@ -1,13 +1,9 @@
+import { notify, trySend } from '@/messaging'
 import { buildContextSnapshot } from '@/browser/context/domTree'
 import { truncate } from '@/lib/text'
 import { BUI_JOURNEY_PAGE_MESSAGE, BUI_JOURNEY_TAKE_MESSAGE } from '@/services/journey/protocol'
 import type { ContextNode } from '@/types/browserContext'
-import type {
-  JourneyPage,
-  JourneyPageMessage,
-  RecordedJourney,
-  RecordedPage,
-} from '@/services/journey/protocol'
+import type { JourneyPage, RecordedPage } from '@/services/journey/protocol'
 
 import {
   currentPageChanges,
@@ -29,14 +25,9 @@ let recording = false
 let page: RecordedPage | null = null
 let settleTimer: ReturnType<typeof setTimeout> | null = null
 
-function send(message: { type: string }) {
-  return chrome.runtime.sendMessage(message).catch(() => undefined)
-}
-
 function report() {
   if (!page) return
-  const message: JourneyPageMessage = { type: BUI_JOURNEY_PAGE_MESSAGE, page }
-  void send(message)
+  notify({ type: BUI_JOURNEY_PAGE_MESSAGE, page })
 }
 
 function pageContent(): ContextNode | undefined {
@@ -98,8 +89,7 @@ function endPage(): RecordedPage | null {
   if (!ended) return null
   ended.changes = stopContextChangeWatcher()
   page = null
-  const message: JourneyPageMessage = { type: BUI_JOURNEY_PAGE_MESSAGE, page: ended }
-  void send(message)
+  notify({ type: BUI_JOURNEY_PAGE_MESSAGE, page: ended })
   return ended
 }
 
@@ -163,7 +153,7 @@ export async function finishJourneyRecording(): Promise<RecordedTurn> {
   page = null
   recording = false
   watchFocus(false)
-  const recorded = (await send({ type: BUI_JOURNEY_TAKE_MESSAGE })) as RecordedJourney | undefined
+  const recorded = await trySend({ type: BUI_JOURNEY_TAKE_MESSAGE })
   if (!recorded || !current) return { pageChanges, journey: [] }
   const offset = current.arrivedAt - recorded.startedAt
   const earlier = recorded.pages

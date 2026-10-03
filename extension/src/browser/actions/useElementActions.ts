@@ -6,7 +6,6 @@ import {
   fillElementValue,
   readElementValue,
 } from '@/browser/actions/elementFiller'
-import { resolveElementByText, resolveFillableField } from '@/browser/actions/elementFinder'
 import { resolveByRef } from '@/browser/context'
 import { toRef } from '@/browser/context/domTree'
 import { readRelatedStatusText } from '@/verification/readRelatedStatusText'
@@ -16,12 +15,11 @@ const SCROLL_POLL_MS = 50
 const CLICK_PRESS_DURATION = 80
 const RIPPLE_DURATION = 500
 const FILL_CONFIRM_DELAY_MS = 100
-const PRONOUN_TARGETS = ['it', 'that', 'this']
-// Accepts a bare numeric target too — the backend sometimes drops the leading "#".
 const REF_TARGET_PATTERN = /^#?\d+$/
 
-function isPronounTarget(target: string): boolean {
-  return PRONOUN_TARGETS.includes(target.trim().toLowerCase())
+function resolveTarget(target: string): HTMLElement | null {
+  const trimmed = target.trim()
+  return REF_TARGET_PATTERN.test(trimmed) ? resolveByRef(toRef(trimmed)) : null
 }
 
 export type FillResult = { found: boolean; valueConfirmed: boolean }
@@ -33,7 +31,7 @@ type LocateResult =
 
 type Point = { x: number; y: number }
 
-function isFullyInView(rect: DOMRect): boolean {
+function isFullyOnScreen(rect: DOMRect): boolean {
   return (
     rect.top >= 0 &&
     rect.left >= 0 &&
@@ -57,7 +55,6 @@ export function useElementActions(moveTo: (x: number, y: number) => number) {
   const [cursorPressed, setCursorPressed] = useState(false)
   const [isAnticipating, setIsAnticipating] = useState(false)
   const latestRequest = useRef(0)
-  const lastElement = useRef<HTMLElement | null>(null)
 
   async function anticipate() {
     setIsAnticipating(true)
@@ -65,29 +62,8 @@ export function useElementActions(moveTo: (x: number, y: number) => number) {
     setIsAnticipating(false)
   }
 
-  function resolveWithPronoun(
-    target: string,
-    findByQuery: (query: string) => HTMLElement | null,
-  ): HTMLElement | null {
-    const trimmed = target.trim()
-    if (REF_TARGET_PATTERN.test(trimmed)) return resolveByRef(toRef(trimmed)) ?? findByQuery(target)
-
-    const normalized = trimmed.toLowerCase()
-    if (isPronounTarget(normalized)) return lastElement.current
-
-    return findByQuery(target)
-  }
-
-  function resolveElement(target: string): HTMLElement | null {
-    return resolveWithPronoun(target, resolveElementByText)
-  }
-
-  function resolveFillTarget(target: string): HTMLElement | null {
-    return resolveWithPronoun(target, resolveFillableField)
-  }
-
   async function readRelatedStatus(target: string): Promise<string | undefined> {
-    const element = resolveElement(target)
+    const element = resolveTarget(target)
     return element ? readRelatedStatusText(element) : undefined
   }
 
@@ -100,7 +76,7 @@ export function useElementActions(moveTo: (x: number, y: number) => number) {
     element: HTMLElement,
     requestId: number,
   ): Promise<{ status: 'settled'; rect: DOMRect } | { status: 'stale' } | { status: 'not-found' }> {
-    if (!isFullyInView(element.getBoundingClientRect())) {
+    if (!isFullyOnScreen(element.getBoundingClientRect())) {
       element.scrollIntoView({ behavior: 'smooth', block: 'center' })
       await waitForScrollToStop(element)
     }
@@ -113,19 +89,15 @@ export function useElementActions(moveTo: (x: number, y: number) => number) {
     return { status: 'settled', rect }
   }
 
-  async function locateAndSettle(
-    target: string,
-    resolve: (target: string) => HTMLElement | null = resolveElement,
-  ): Promise<LocateResult> {
+  async function locateAndSettle(target: string): Promise<LocateResult> {
     const requestId = ++latestRequest.current
 
-    const element = resolve(target)
+    const element = resolveTarget(target)
     if (!element) return { status: 'not-found' }
 
     const settled = await settleOnElement(element, requestId)
     if (settled.status !== 'settled') return settled
 
-    lastElement.current = element
     return { status: 'found', requestId, element, rect: settled.rect }
   }
 
@@ -154,23 +126,8 @@ export function useElementActions(moveTo: (x: number, y: number) => number) {
   }
 
   async function scrollToElement(target: string): Promise<boolean> {
-    const normalized = target.trim().toLowerCase()
-
-    if (normalized === 'top') {
-      window.scrollTo({ top: 0, behavior: 'smooth' })
-      return true
-    }
-
-    if (normalized === 'bottom') {
-      window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'smooth' })
-      return true
-    }
-
     const located = await locateAndSettle(target)
-    if (located.status === 'not-found') return false
-    if (located.status === 'stale') return true
-
-    return true
+    return located.status !== 'not-found'
   }
 
   async function clickResult(located: LocateResult): Promise<boolean> {
@@ -199,7 +156,7 @@ export function useElementActions(moveTo: (x: number, y: number) => number) {
   }
 
   async function fillElement(target: string, value: string): Promise<FillResult> {
-    const located = await locateAndSettle(target, resolveFillTarget)
+    const located = await locateAndSettle(target)
     if (located.status === 'not-found') return { found: false, valueConfirmed: false }
     if (located.status === 'stale') return { found: true, valueConfirmed: false }
 

@@ -21,6 +21,7 @@
     "noUncheckedSideEffectImports": true,
     "noImplicitOverride": true,
     "noUncheckedIndexedAccess": true,
+    "noImplicitReturns": true,
 
     "paths": {
       "@/*": ["./src/*"]
@@ -28,5 +29,6 @@
 
     "types": ["chrome"]
   },
-  "include": ["src"]
+  "include": ["src"],
+  "exclude": ["src/dev-preview"]
 }

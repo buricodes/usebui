@@ -1,13 +1,12 @@
 import { arrayBufferToBase64 } from '@/lib/audioEncoding'
-import { describeException, errorFromCaught, mapResult } from '@/lib/backendError'
+import { errorFromCaught, mapResult } from '@/lib/backendError'
 import type { BackendResult } from '@/lib/backendError'
-import { pushDebugLogs } from '@/lib/debugLog'
 import { BUI_LOCATE_MESSAGE } from '@/services/locate/protocol'
 import type { LocateMessageRequest, LocateResult } from '@/services/locate/protocol'
+import { listen } from '@/messaging'
 
 import { captureViewport } from './annotateCapture'
 import { backendJson } from './backendFetch'
-import { onMessage } from './messaging'
 
 async function locate(
   message: LocateMessageRequest,
@@ -16,7 +15,6 @@ async function locate(
   const image = await captureViewport(windowId)
   const { width, height } = image
   const result = await backendJson<Omit<LocateResult, 'width' | 'height'> | undefined>(
-    'locate',
     '/api/v1/locate',
     {
       json: {
@@ -31,11 +29,10 @@ async function locate(
 }
 
 export function registerLocateHandler() {
-  onMessage<LocateMessageRequest>(BUI_LOCATE_MESSAGE, (message, sender) => {
+  listen(BUI_LOCATE_MESSAGE, (message, sender) => {
     const windowId = sender.tab?.windowId
     if (windowId === undefined) return
     return locate(message, windowId).catch((error) => {
-      pushDebugLogs([`[locate] failed: ${describeException(error)}`])
       return { ok: false, error: errorFromCaught('extension', error) }
     })
   })

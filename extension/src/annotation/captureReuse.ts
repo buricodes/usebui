@@ -1,7 +1,7 @@
 import { compareContexts } from '@/verification/compareContexts'
 import type { BrowserContext } from '@/types/browserContext'
 
-export type CaptureSignature = {
+type CaptureSignature = {
   context: BrowserContext
   scrollX: number
   scrollY: number

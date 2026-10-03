@@ -1,17 +1,20 @@
 export const BUI_TURN_MESSAGE = 'bui/turn-message'
 export const BUI_TURN_EVENT_MESSAGE = 'bui/turn-event-message'
+export const BUI_TURN_ABORT_MESSAGE = 'bui/turn-abort-message'
+
+export type TurnAbortMessageRequest = {
+  type: typeof BUI_TURN_ABORT_MESSAGE
+}
 
 export type TurnMessageRequest = {
   type: typeof BUI_TURN_MESSAGE
   turnId: string
   audio?: string
   contentType?: string
-  sttProvider?: string
   transcript?: string
   clientSttMs?: string
   context: string
   lastInteraction?: string
-  plan?: string
   gestureCandidates?: string
   historySummary?: string
   recentTurns?: string

@@ -14,9 +14,9 @@ export type AnnotationPrimitive =
 
 export type AnnotationEmphasis = 'primary' | 'secondary' | 'muted'
 
-export type AnnotationBox = { x: number; y: number; w: number; h: number }
+type AnnotationBox = { x: number; y: number; w: number; h: number }
 
-export type AnnotationPoint = { x: number; y: number }
+type AnnotationPoint = { x: number; y: number }
 
 export type Annotation = {
   id: string

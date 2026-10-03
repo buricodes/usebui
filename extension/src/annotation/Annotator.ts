@@ -1,3 +1,5 @@
+import { markAsBuiUi } from '@/browser/dom'
+import { clamp, overlapArea } from '@/lib/geometry'
 const NS = 'http://www.w3.org/2000/svg'
 const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches
 
@@ -16,19 +18,19 @@ const PEN_HEAD_MS = 200
 const PEN_FLICK_MS = 170
 
 export type AnnotatorCorner = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right'
-export type AnnotatorTexture = 'marker' | 'pencil' | 'clean'
+type AnnotatorTexture = 'marker' | 'clean'
 
 export interface AnnotatorAnchor {
   rect(): DOMRect | null
 }
 
-export type AnnotatorTarget = Element | AnnotatorAnchor
+type AnnotatorTarget = Element | AnnotatorAnchor
 
 export function rectOf(target: AnnotatorTarget): DOMRect | null {
   return target instanceof Element ? target.getBoundingClientRect() : target.rect()
 }
 
-export interface AnnotatorOptions {
+interface AnnotatorOptions {
   colour?: string
   texture?: AnnotatorTexture
   zIndex?: number
@@ -50,7 +52,7 @@ interface StrokeOptions {
 
 export type PenPoint = { x: number; y: number }
 
-export type PenStroke = {
+type PenStroke = {
   g: SVGGElement
   points: PenPoint[]
   dur: number
@@ -58,27 +60,27 @@ export type PenStroke = {
   linear?: boolean
 }
 
-export interface OutlineOptions extends StrokeOptions {
+interface OutlineOptions extends StrokeOptions {
   jitter?: number
   pad?: number
   radius?: number
 }
 
-export interface HighlightOptions extends StrokeOptions {
+interface HighlightOptions extends StrokeOptions {
   pad?: number
 }
 
-export interface UnderlineOptions extends StrokeOptions {
+interface UnderlineOptions extends StrokeOptions {
   jitter?: number
   gap?: number
 }
 
-export interface ArrowOptions extends StrokeOptions {
+interface ArrowOptions extends StrokeOptions {
   from?: AnnotatorCorner
   len?: number
 }
 
-export interface BurstOptions extends StrokeOptions {
+interface BurstOptions extends StrokeOptions {
   corner?: AnnotatorCorner
   bow?: number
   count?: number
@@ -88,24 +90,17 @@ export interface BurstOptions extends StrokeOptions {
   stagger?: number
 }
 
-export interface CornersOptions extends StrokeOptions {
-  jitter?: number
-  pad?: number
-  arm?: number
-  stagger?: number
-}
-
-export interface LoopOptions extends StrokeOptions {
+interface LoopOptions extends StrokeOptions {
   pad?: number
   turns?: number
 }
 
-export interface BracketOptions extends StrokeOptions {
+interface BracketOptions extends StrokeOptions {
   gap?: number
   depth?: number
 }
 
-export interface NoteOptions {
+interface NoteOptions {
   text?: string
   fontSize?: number
   delay?: number
@@ -116,7 +111,7 @@ export interface NoteOptions {
   avoid?: DOMRect[]
 }
 
-export interface WriteOptions {
+interface WriteOptions {
   text?: string
   delay?: number
   charsPerSecond?: number
@@ -125,7 +120,7 @@ export interface WriteOptions {
   tilt?: number
 }
 
-export interface PolylineOptions extends StrokeOptions {
+interface PolylineOptions extends StrokeOptions {
   points: PenPoint[]
   smooth?: boolean
   dashed?: boolean
@@ -144,20 +139,6 @@ const NOTE_PLACEMENTS: NotePlacement[] = [
 const NOTE_GAP_X = 56
 const NOTE_MARGIN = 8
 const NOTE_TILT_JITTER = 3
-
-export interface TooltipOptions {
-  text?: string
-  delay?: number
-  offset?: number
-  icon?: string
-}
-
-export interface RunOptions {
-  text?: string
-  underlineTarget?: Element | null
-  corner?: AnnotatorCorner
-  from?: AnnotatorCorner
-}
 
 interface AnnotatorTip extends HTMLDivElement {
   _dx: number
@@ -194,26 +175,11 @@ const DEFS = `
   <feColorMatrix in="g" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0.3 0 0 0 0.78" result="ga"/>
   <feComposite in="r" in2="ga" operator="in"/>
 </filter>
-
-<filter id="anno-pencil" x="-12%" y="-12%" width="124%" height="124%">
-  <feTurbulence type="fractalNoise" baseFrequency="0.045" numOctaves="2" seed="11" result="w"/>
-  <feDisplacementMap in="SourceGraphic" in2="w" scale="1.4" xChannelSelector="R" yChannelSelector="G" result="r"/>
-  <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="3" seed="2" result="g"/>
-  <feColorMatrix in="g" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0.55 0 0 0 0.55" result="ga"/>
-  <feComposite in="r" in2="ga" operator="in"/>
-</filter>
 `
 
 const FILTER_FOR: Record<AnnotatorTexture, string | null> = {
   clean: null,
   marker: 'anno-ink',
-  pencil: 'anno-pencil',
-}
-
-function overlapArea(a: DOMRect, b: DOMRect): number {
-  const w = Math.min(a.right, b.right) - Math.max(a.left, b.left)
-  const h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top)
-  return w > 0 && h > 0 ? w * h : 0
 }
 
 let dashCounter = 0
@@ -281,6 +247,7 @@ export class Annotator {
     this.texture = texture
 
     this.host = document.createElement('div')
+    markAsBuiUi(this.host)
     this.host.style.cssText = `position:fixed;inset:0;z-index:${zIndex};pointer-events:none`
 
     this.shadow = this.host.attachShadow({ mode: 'open' })
@@ -289,16 +256,6 @@ export class Annotator {
     style.textContent = `
       :host { all: initial }
       svg { position:absolute; inset:0; width:100%; height:100%; overflow:visible }
-      .anno-tip {
-        position:absolute; display:flex; align-items:center; gap:6px;
-        font:16px/1.35 'Patrick Hand', -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
-        padding:6px 10px; border-radius:9px; border:2px solid transparent; max-width:230px;
-      }
-      .anno-tip i { font-style:normal; opacity:.7 }
-      .anno-tip::after {
-        content:''; position:absolute; left:14px; top:100%;
-        border:6px solid transparent; border-top-color:inherit;
-      }
       .anno-note {
         position:absolute; white-space:nowrap; overflow:hidden; padding:4px 6px;
         transform-origin:left bottom;
@@ -427,14 +384,7 @@ export class Annotator {
       colour = this.colour,
     } = o
 
-    const passes =
-      texture === 'pencil'
-        ? [
-            { w: width * 0.64, op: 0.46, dx: 0, dy: 0, d: 0 },
-            { w: width * 0.52, op: 0.34, dx: 0.8, dy: -0.6, d: 60 },
-            { w: width * 0.44, op: 0.28, dx: -0.7, dy: 0.7, d: 120 },
-          ]
-        : [{ w: width, op: 1, dx: 0, dy: 0, d: 0 }]
+    const passes = [{ w: width, op: 1, dx: 0, dy: 0, d: 0 }]
 
     const underlay = g.getAttribute('data-underlay')
     if (underlay) {
@@ -448,10 +398,10 @@ export class Annotator {
       })
       outline.setAttribute('opacity', String(UNDERLAY_OPACITY * opacity))
       g.append(outline)
-      if (animate) drawIn(outline, { dur, delay, ease })
+      if (animate) void drawIn(outline, { dur, delay, ease })
     }
 
-    return Promise.all(
+    void Promise.all(
       passes.map((p, i) => {
         const path = svgEl('path', {
           d,
@@ -490,14 +440,14 @@ export class Annotator {
     this.defs.append(probe)
     const length = probe.getTotalLength()
     probe.remove()
-    const natural = Math.min(PEN_MAX_MS, Math.max(PEN_MIN_MS, (length / PEN_SPEED_PX_PER_S) * 1000))
+    const natural = clamp((length / PEN_SPEED_PX_PER_S) * 1000, PEN_MIN_MS, PEN_MAX_MS)
     return natural / this.penScale
   }
 
   private emitPen(g: SVGGElement, path: SVGPathElement, dur: number, delay: number) {
     if (!this.onPen || REDUCED) return
     const L = path.getTotalLength()
-    const steps = Math.max(8, Math.min(90, Math.round(L / 10)))
+    const steps = clamp(Math.round(L / 10), 8, 90)
     const points = Array.from({ length: steps + 1 }, (_, k) => {
       const p = path.getPointAtLength((L * k) / steps)
       return { x: p.x, y: p.y }
@@ -733,90 +683,6 @@ export class Annotator {
         })
       }
     })
-  }
-
-  corners(target: AnnotatorTarget, o: CornersOptions = {}): TrackedItem {
-    const { jitter = 2, pad = 9, arm = 22, stagger = 70 } = o
-    return this.track(target, (g, r, first) => {
-      const x = -pad
-      const y = -pad
-      const W = r.width + pad * 2
-      const H = r.height + pad * 2
-      const marks: [[number, number], [number, number], [number, number]][] = [
-        [
-          [x + arm, y],
-          [x, y],
-          [x, y + arm],
-        ],
-        [
-          [x + W - arm, y],
-          [x + W, y],
-          [x + W, y + arm],
-        ],
-        [
-          [x + W, y + H - arm],
-          [x + W, y + H],
-          [x + W - arm, y + H],
-        ],
-        [
-          [x, y + H - arm],
-          [x, y + H],
-          [x + arm, y + H],
-        ],
-      ]
-      marks.forEach(([a, b, c], i) => {
-        const d =
-          `M${f(a[0] + rnd(jitter))} ${f(a[1] + rnd(jitter))}` +
-          ` Q${f(b[0])} ${f(b[1])} ${f(c[0] + rnd(jitter))} ${f(c[1] + rnd(jitter))}`
-        this.stroke(g, d, {
-          ...o,
-          width: o.width || 3,
-          dur: 260,
-          delay: i * stagger,
-          animate: first,
-        })
-      })
-    })
-  }
-
-  tooltip(target: AnnotatorTarget, o: TooltipOptions = {}): TrackedItem {
-    const { text = '', delay = 0, offset = 15, icon = '+' } = o
-
-    const tip = document.createElement('div') as AnnotatorTip
-    tip.className = 'anno-tip'
-    tip.style.background = 'transparent'
-    tip.style.color = this.colour
-    tip.style.borderColor = this.colour
-    tip._dx = 0
-    tip._dy = 0
-    const i = document.createElement('i')
-    i.textContent = icon
-    const span = document.createElement('span')
-    span.textContent = text
-    tip.append(i, span)
-    this.tipLayer.append(tip)
-
-    const item = this.track(target, () => {})
-    item.tips.push(tip)
-
-    requestAnimationFrame(() => {
-      tip._dx = -4
-      tip._dy = -(tip.offsetHeight + offset)
-      this.sync(item)
-      tip.animate(
-        [
-          { opacity: 0, transform: 'translateY(7px) scale(.92)' },
-          { opacity: 1, transform: 'none' },
-        ],
-        {
-          duration: REDUCED ? 1 : 260,
-          delay: REDUCED ? 0 : delay,
-          easing: 'cubic-bezier(.2,.9,.3,1.2)',
-          fill: 'backwards',
-        },
-      )
-    })
-    return item
   }
 
   loop(target: AnnotatorTarget, o: LoopOptions = {}): TrackedItem {
@@ -1061,6 +927,21 @@ export class Annotator {
     return item
   }
 
+  liveStroke(): { item: TrackedItem; update: (points: PenPoint[]) => void } {
+    let d = ''
+    const viewport = { rect: () => new DOMRect(0, 0, innerWidth, innerHeight) }
+    const item = this.track(viewport, (g) => {
+      if (d) this.stroke(g, d, { animate: false })
+    })
+    const update = (points: PenPoint[]) => {
+      if (points.length < 2) return
+      d = smoothPath(points)
+      item.g.textContent = ''
+      this.stroke(item.g, d, { animate: false })
+    }
+    return { item, update }
+  }
+
   polyline(target: AnnotatorTarget, o: PolylineOptions): TrackedItem {
     const { points, smooth = false, dashed = false, jitter = 1.2 } = o
     return this.track(target, (g, r, first) => {
@@ -1102,7 +983,7 @@ export class Annotator {
         'stroke-linecap': 'round',
       })
       mask.append(reveal)
-      this.defs.append(mask)
+      g.append(mask)
       const underlay = g.getAttribute('data-underlay')
       if (underlay) {
         const outline = svgEl('path', {
@@ -1131,7 +1012,7 @@ export class Annotator {
       g.append(visible)
       if (first) {
         this.emitPen(g, reveal, dur, o.delay ?? 0)
-        drawIn(reveal, { dur, delay: o.delay ?? 0, ease: PEN_EASE_CSS })
+        void drawIn(reveal, { dur, delay: o.delay ?? 0, ease: PEN_EASE_CSS })
       }
       if (o.arrow) {
         const head = this.openHead(
@@ -1144,7 +1025,7 @@ export class Annotator {
         )
         if (first) {
           this.emitPen(g, head, PEN_HEAD_MS / this.penScale, (o.delay ?? 0) + dur)
-          drawIn(head, {
+          void drawIn(head, {
             dur: PEN_HEAD_MS / this.penScale,
             delay: (o.delay ?? 0) + dur,
             ease: PEN_EASE_CSS,
@@ -1225,34 +1106,5 @@ export class Annotator {
         pen: true,
       })
     })
-  }
-
-  async reveal(target: Element) {
-    target.scrollIntoView({ block: 'center', behavior: REDUCED ? 'auto' : 'smooth' })
-    let last: number | null = null
-    let still = 0
-    while (still < 3) {
-      await new Promise((r) => requestAnimationFrame(r))
-      const y = target.getBoundingClientRect().top
-      still = last !== null && Math.abs(y - last) < 0.5 ? still + 1 : 0
-      last = y
-    }
-  }
-
-  run(
-    target: Element,
-    {
-      text = '',
-      underlineTarget = null,
-      corner = 'top-right',
-      from = 'bottom-right',
-    }: RunOptions = {},
-  ) {
-    this.clear()
-    this.outline(target)
-    this.burst(target, { corner, delay: 320 })
-    if (text) this.tooltip(target, { text, delay: 640 })
-    setTimeout(() => this.arrow(target, { from }), 720)
-    if (underlineTarget) setTimeout(() => this.underline(underlineTarget), 1160)
   }
 }

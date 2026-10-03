@@ -5,7 +5,7 @@ import {
   getFieldLabel,
   isSecretField,
   readFieldText,
-} from '@/browser/actions/elementFinder'
+} from '@/browser/dom'
 import type { BuiAction } from '@/ai/buiAction'
 import type { FinalVerb } from '@/ai/turnAction'
 import { truncate } from '@/lib/text'

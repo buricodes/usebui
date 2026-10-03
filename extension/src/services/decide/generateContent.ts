@@ -15,7 +15,7 @@ function looksLikeConfusedReply(value: string): boolean {
   return CONFUSED_REPLY_PATTERNS.some((pattern) => pattern.test(value))
 }
 
-export type FieldValueQuestion = {
+type FieldValueQuestion = {
   goal: string
   userWords?: string
   fieldLabel: string
@@ -31,7 +31,7 @@ export async function generateFieldContent(
     type: BUI_GENERATE_CONTENT_MESSAGE,
     ...question,
   }
-  const result = await requestFromBackground<string>(request)
+  const result = await requestFromBackground(request)
   if (!result.ok) return result
   const value = typeof result.data === 'string' ? result.data.trim() : ''
   return { ok: true, data: value && !looksLikeConfusedReply(value) ? value : '' }

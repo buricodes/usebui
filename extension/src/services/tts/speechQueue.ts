@@ -1,6 +1,4 @@
 import { SPEECH_QUEUE_DEFAULT_PRIORITY } from '@/const/voice'
-import { describeBackendError, describeException, isBackendError } from '@/lib/backendError'
-import { pushDebugLogs } from '@/lib/debugLog'
 
 import { playClip } from './audioOutput'
 import type { PlayingClip } from './audioOutput'
@@ -51,7 +49,7 @@ export function createSpeechQueue(): SpeechQueue {
 
   function finishAndAdvance() {
     current = null
-    playNext()
+    void playNext()
   }
 
   async function playNext() {
@@ -64,9 +62,6 @@ export function createSpeechQueue(): SpeechQueue {
     try {
       buffer = await resolveAudio(item)
     } catch (error) {
-      pushDebugLogs([
-        `[speechQueue] "${item.id}" synthesis failed: ${isBackendError(error) ? describeBackendError(error) : describeException(error)}`,
-      ])
       if (token.cancelled) return
       item.onError?.(error)
       finishAndAdvance()
@@ -85,7 +80,6 @@ export function createSpeechQueue(): SpeechQueue {
     try {
       clip = await playClip(item.id, buffer, () => token.cancelled)
     } catch (error) {
-      pushDebugLogs([`[speechQueue] "${item.id}" playback failed: ${describeException(error)}`])
       if (token.cancelled) return
       item.onError?.(error)
       finishAndAdvance()
@@ -102,7 +96,6 @@ export function createSpeechQueue(): SpeechQueue {
 
     token.stop = clip.stop
     item.onStart?.()
-    pushDebugLogs([`[speechQueue] "${item.id}" started, ${clip.durationS.toFixed(2)}s`])
     void clip.ended.then(() => {
       if (token.cancelled) return
       item.onEnd?.()
@@ -112,7 +105,7 @@ export function createSpeechQueue(): SpeechQueue {
 
   function enqueue(item: SpeechItem) {
     sortedInsert(item)
-    playNext()
+    void playNext()
   }
 
   function interrupt() {

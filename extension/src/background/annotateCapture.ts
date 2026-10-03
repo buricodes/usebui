@@ -1,35 +1,26 @@
+import { listen, notifyTab } from '@/messaging'
 import { ANNOTATE_IMAGE_MAX_EDGE, ANNOTATE_IMAGE_QUALITY } from '@/const/ai'
 import {
-  describeException,
   errorFromCaught,
   isNonFatalStageError,
   makeBackendError,
   parseBackendError,
 } from '@/lib/backendError'
-import { pushDebugLogs } from '@/lib/debugLog'
 import {
   BUI_ANNOTATE_ABORT_MESSAGE,
   BUI_ANNOTATE_EVENT_MESSAGE,
   BUI_ANNOTATE_MESSAGE,
 } from '@/services/annotate'
-import type {
-  AnnotateAbortRequest,
-  AnnotateEventMessage,
-  AnnotateMessageRequest,
-} from '@/services/annotate'
+import type { AnnotateEventMessage, AnnotateMessageRequest } from '@/services/annotate'
+import { relativeLuminance } from '@/lib/colour'
 import { iterateSseEvents } from '@/services/turn/sseStream'
+import type { CaptureMetadata, LuminanceGrid } from '@/types/annotation'
 
 import { backendResponse } from './backendFetch'
-import type { CaptureMetadata, LuminanceGrid } from '@/types/annotation'
 
 type CapturedImage = { blob: Blob; width: number; height: number; luminance: LuminanceGrid }
 
 const LUMINANCE_COLS = 48
-
-function channel(c: number): number {
-  const v = c / 255
-  return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4
-}
 
 function luminanceGrid(bitmap: ImageBitmap): LuminanceGrid {
   const cols = LUMINANCE_COLS
@@ -40,8 +31,7 @@ function luminanceGrid(bitmap: ImageBitmap): LuminanceGrid {
   const { data } = context.getImageData(0, 0, cols, rows)
   const values: number[] = []
   for (let i = 0; i < data.length; i += 4) {
-    const l =
-      0.2126 * channel(data[i]!) + 0.7152 * channel(data[i + 1]!) + 0.0722 * channel(data[i + 2]!)
+    const l = relativeLuminance(data[i]!, data[i + 1]!, data[i + 2]!)
     values.push(Math.round(l * 1000))
   }
   return { cols, rows, values }
@@ -81,11 +71,9 @@ async function streamAnnotate(
   relay: (event: AnnotateEventMessage['event'], data: unknown) => void,
   signal: AbortSignal,
 ) {
-  const started = performance.now()
   const stored = message.reuseCapture ? lastCaptureByTab.get(tabId) : undefined
   const image = stored ?? (await captureViewport(windowId))
   if (!stored) lastCaptureByTab.set(tabId, image)
-  const captureMs = Math.round(performance.now() - started)
   const capture: CaptureMetadata = {
     ...message.viewport,
     imageWidth: image.width,
@@ -102,7 +90,7 @@ async function streamAnnotate(
   form.append('imageHeight', String(image.height))
   form.append('image', image.blob, 'viewport.jpg')
 
-  const result = await backendResponse('annotate', '/api/v1/annotate', { form, signal })
+  const result = await backendResponse('/api/v1/annotate', { form, signal })
   if (!result.ok) {
     if (result.error.reason !== 'cancelled') relay('error', result.error)
     return
@@ -113,24 +101,15 @@ async function streamAnnotate(
     return
   }
 
-  let firstStepMs: number | null = null
   let finished = false
   for await (const { event, data } of iterateSseEvents(response.body)) {
-    if (event === 'step' && firstStepMs === null) {
-      firstStepMs = Math.round(performance.now() - started)
-    }
     if (event === 'step' || event === 'done') relay(event, data)
     if (event === 'error') relay(event, parseBackendError(data))
     if (event === 'done' || (event === 'error' && !isNonFatalStageError(data))) finished = true
-    if (event === '__malformed__') pushDebugLogs([`[annotate] malformed event: ${String(data)}`])
   }
   if (!finished && !signal.aborted) {
     relay('error', makeBackendError('network', { detail: 'annotate stream ended early' }))
   }
-
-  pushDebugLogs([
-    `[annotate] ${image.width}x${image.height} ${Math.round(image.blob.size / 1024)}KB, ${stored ? 'reused capture' : `capture ${captureMs}ms`}, first step ${firstStepMs ?? '-'}ms, total ${Math.round(performance.now() - started)}ms`,
-  ])
 }
 
 export function registerAnnotateHandler() {
@@ -139,43 +118,35 @@ export function registerAnnotateHandler() {
     if (change.url || change.status === 'loading') lastCaptureByTab.delete(tabId)
   })
 
-  chrome.runtime.onMessage.addListener(
-    (message: AnnotateMessageRequest | AnnotateAbortRequest, sender, sendResponse) => {
-      if (message?.type === BUI_ANNOTATE_ABORT_MESSAGE) {
-        activeStreams.get(message.annotateId)?.abort()
-        activeStreams.delete(message.annotateId)
-        return undefined
-      }
-      if (message?.type !== BUI_ANNOTATE_MESSAGE) return undefined
+  listen(BUI_ANNOTATE_ABORT_MESSAGE, (message) => {
+    activeStreams.get(message.annotateId)?.abort()
+    activeStreams.delete(message.annotateId)
+    return undefined
+  })
 
-      const tabId = sender.tab?.id
-      const windowId = sender.tab?.windowId
-      if (tabId === undefined || windowId === undefined) {
-        sendResponse(false)
-        return undefined
-      }
+  listen(BUI_ANNOTATE_MESSAGE, (message, sender) => {
+    const tabId = sender.tab?.id
+    const windowId = sender.tab?.windowId
+    if (tabId === undefined || windowId === undefined) return false
 
-      const controller = new AbortController()
-      activeStreams.set(message.annotateId, controller)
-      const relay = (event: AnnotateEventMessage['event'], data: unknown) => {
-        const payload: AnnotateEventMessage = {
-          type: BUI_ANNOTATE_EVENT_MESSAGE,
-          annotateId: message.annotateId,
-          event,
-          data,
-        }
-        chrome.tabs.sendMessage(tabId, payload).catch(() => {})
+    const controller = new AbortController()
+    activeStreams.set(message.annotateId, controller)
+    const relay = (event: AnnotateEventMessage['event'], data: unknown) => {
+      const payload: AnnotateEventMessage = {
+        type: BUI_ANNOTATE_EVENT_MESSAGE,
+        annotateId: message.annotateId,
+        event,
+        data,
       }
+      notifyTab(tabId, payload)
+    }
 
-      streamAnnotate(message, tabId, windowId, relay, controller.signal)
-        .catch((error) => {
-          if (controller.signal.aborted) return
-          pushDebugLogs([`[annotate] failed: ${describeException(error)}`])
-          relay('error', errorFromCaught('internal', error))
-        })
-        .finally(() => activeStreams.delete(message.annotateId))
-      sendResponse(true)
-      return undefined
-    },
-  )
+    streamAnnotate(message, tabId, windowId, relay, controller.signal)
+      .catch((error) => {
+        if (controller.signal.aborted) return
+        relay('error', errorFromCaught('internal', error))
+      })
+      .finally(() => activeStreams.delete(message.annotateId))
+    return true
+  })
 }

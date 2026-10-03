@@ -3,7 +3,7 @@ import { makeBackendError } from '@/lib/backendError'
 import type { BackendResult } from '@/lib/backendError'
 import { BUI_BACKEND_URL } from '@/lib/env'
 
-export type SynthesizedSpeech = { buffer: ArrayBuffer; contentType: string }
+type SynthesizedSpeech = { buffer: ArrayBuffer; contentType: string }
 
 export async function synthesizeSpeech(text: string): Promise<BackendResult<SynthesizedSpeech>> {
   if (!BUI_BACKEND_URL) {
@@ -13,7 +13,7 @@ export async function synthesizeSpeech(text: string): Promise<BackendResult<Synt
     }
   }
 
-  const result = await backendResponse('speech', '/api/v1/speech', { json: { text } })
+  const result = await backendResponse('/api/v1/speech', { json: { text } })
   if (!result.ok) return result
 
   const buffer = await result.data.arrayBuffer()

@@ -1,3 +1,4 @@
+import { listen, notify, sendMessage } from '@/messaging'
 import { errorFromCaught, isNonFatalStageError } from '@/lib/backendError'
 
 import {
@@ -5,7 +6,7 @@ import {
   BUI_ANNOTATE_EVENT_MESSAGE,
   BUI_ANNOTATE_MESSAGE,
 } from './protocol'
-import type { AnnotateAbortRequest, AnnotateEventMessage, AnnotateMessageRequest } from './protocol'
+import type { AnnotateEventMessage, AnnotateMessageRequest } from './protocol'
 
 export function streamAnnotation(
   question: string,
@@ -15,24 +16,19 @@ export function streamAnnotation(
 ) {
   const annotateId = crypto.randomUUID()
 
-  function listener(message: AnnotateEventMessage) {
-    if (message?.type !== BUI_ANNOTATE_EVENT_MESSAGE || message.annotateId !== annotateId) return
+  const stop = listen(BUI_ANNOTATE_EVENT_MESSAGE, (message) => {
+    if (message.annotateId !== annotateId) return undefined
     onEvent(message.event, message.data)
     if (message.event === 'done') stop()
     if (message.event === 'error' && !isNonFatalStageError(message.data)) stop()
-  }
+    return undefined
+  })
 
-  function stop() {
-    chrome.runtime.onMessage.removeListener(listener)
-  }
-
-  chrome.runtime.onMessage.addListener(listener)
   signal.addEventListener(
     'abort',
     () => {
       stop()
-      const abort: AnnotateAbortRequest = { type: BUI_ANNOTATE_ABORT_MESSAGE, annotateId }
-      chrome.runtime.sendMessage(abort).catch(() => {})
+      notify({ type: BUI_ANNOTATE_ABORT_MESSAGE, annotateId })
     },
     { once: true },
   )
@@ -51,7 +47,7 @@ export function streamAnnotation(
       devicePixelRatio: window.devicePixelRatio,
     },
   }
-  chrome.runtime.sendMessage(request).catch((error) => {
+  sendMessage(request).catch((error) => {
     stop()
     onEvent('error', errorFromCaught('extension', error))
   })

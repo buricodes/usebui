@@ -1,4 +1,5 @@
-import { isNativeCheckable, isSecretField } from '@/browser/actions/elementFinder'
+import { sendMessage } from '@/messaging'
+import { isNativeCheckable, isSecretField } from '@/browser/dom'
 import { buildContextSnapshot } from '@/browser/context/domTree'
 
 import { BUI_CAPTURE_PAGE_MESSAGE, CAPTURE_STAMPS } from './captureProtocol'
@@ -65,7 +66,7 @@ export async function capturePage(rawName: string): Promise<CapturePageResponse>
   }
   const unstamp = stampPage()
   try {
-    return await chrome.runtime.sendMessage<CapturePageRequest, CapturePageResponse>(request)
+    return (await sendMessage(request)) ?? { ok: false, error: 'no response from background' }
   } finally {
     unstamp()
   }

@@ -9,7 +9,7 @@ export function requestVerdict(
   page: PageSnapshot,
   signal: AbortSignal,
 ): Promise<BackendResult<DiscoveryVerdict>> {
-  return backendJson<DiscoveryVerdict>('discovery', '/api/v1/discover/step', {
+  return backendJson<DiscoveryVerdict>('/api/v1/discover/step', {
     json: { goal, synonyms, page },
     signal,
   })

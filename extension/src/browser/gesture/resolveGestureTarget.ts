@@ -1,8 +1,9 @@
-import { getAccessibleText, isVisible } from '@/browser/actions/elementFinder'
+import { getAccessibleText, isVisible } from '@/browser/dom'
 import { readElementValue } from '@/browser/actions/elementFiller'
 
 import type { GestureClassification, GesturePoint } from './classifyGesture'
-import { getBackgroundImageUrl, hasIconGlyph } from './visualSignal'
+import { getBackgroundImageUrl, hasIconGlyph } from './signals'
+import { boxArea } from '@/lib/geometry'
 
 export type GestureCandidate = { element: HTMLElement; score: number }
 
@@ -114,8 +115,7 @@ function interiorGridPoints(
 }
 
 function areaOf(element: HTMLElement): number {
-  const rect = element.getBoundingClientRect()
-  return rect.width * rect.height
+  return boxArea(element.getBoundingClientRect())
 }
 
 function findRoot(parent: number[], index: number): number {

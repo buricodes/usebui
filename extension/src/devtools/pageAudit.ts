@@ -1,9 +1,4 @@
-import {
-  collapseWhitespace,
-  FILLABLE_SELECTOR,
-  isSecretField,
-  readFieldText,
-} from '@/browser/actions/elementFinder'
+import { collapseWhitespace, FILLABLE_SELECTOR, isSecretField, readFieldText } from '@/browser/dom'
 import { collectPrimaryContent } from '@/browser/context/collectors/primaryContentCollector'
 import {
   buildContextSnapshot,
@@ -16,6 +11,7 @@ import {
 } from '@/browser/context/domTree'
 import type { ContextSnapshot } from '@/browser/context/domTree'
 import type { ContextNode } from '@/types/browserContext'
+import { boxArea, centreOf } from '@/lib/geometry'
 
 const SAMPLE_STEP_PX = 16
 const MAX_TEXT_SAMPLE_CHARS = 60
@@ -65,7 +61,7 @@ const ICON_MAX_PX = 48
 const MAX_CONTROL_TEXT = 40
 const MAX_ICON_TEXT = 3
 
-export type AuditElement = {
+type AuditElement = {
   tag: string
   role?: string
   text: string
@@ -92,7 +88,7 @@ export type PageAudit = {
   missingText: string[]
 }
 
-export type DetailedAudit = {
+type DetailedAudit = {
   audit: PageAudit
   missingElements: HTMLElement[]
   coveredElements: HTMLElement[]
@@ -128,10 +124,6 @@ function describe(element: HTMLElement): AuditElement {
   }
 }
 
-function area(rect: DOMRect): number {
-  return rect.width * rect.height
-}
-
 function looksClickable(element: HTMLElement): boolean {
   if (element.matches(CLICKABLE_SELECTOR)) return true
   const tabIndex = element.getAttribute('tabindex')
@@ -144,8 +136,8 @@ function looksClickable(element: HTMLElement): boolean {
 function isNestedControl(element: HTMLElement, mapped: HTMLElement): boolean {
   const rect = element.getBoundingClientRect()
   if (rect.width < MIN_CONTROL_PX || rect.height < MIN_CONTROL_PX) return false
-  const mappedArea = area(mapped.getBoundingClientRect())
-  if (mappedArea > 0 && area(rect) >= mappedArea * SAME_TARGET_AREA) return false
+  const mappedArea = boxArea(mapped.getBoundingClientRect())
+  if (mappedArea > 0 && boxArea(rect) >= mappedArea * SAME_TARGET_AREA) return false
   const tag = element.tagName.toLowerCase()
   const role = element.getAttribute('role') ?? ''
   if (tag === 'td' || tag === 'th' || ROW_PART_ROLES.has(role)) return false
@@ -254,8 +246,7 @@ function findCoveredRefs(sentRefs: RefEntry[]) {
   for (const { node, element } of sentRefs) {
     const rect = element.getBoundingClientRect()
     if (rect.width < MIN_HIT_PX || rect.height < MIN_HIT_PX) continue
-    const cx = rect.left + rect.width / 2
-    const cy = rect.top + rect.height / 2
+    const { x: cx, y: cy } = centreOf(rect)
     if (cx < 0 || cy < 0 || cx > window.innerWidth || cy > window.innerHeight) continue
     inViewport++
     const top = elementAtPoint(cx, cy)

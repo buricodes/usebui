@@ -1,4 +1,4 @@
-import { collapseWhitespace, isVisible } from '@/browser/actions/elementFinder'
+import { collapseWhitespace, isVisible } from '@/browser/dom'
 
 import { capUniqueTexts, prioritizeByViewport } from '../collectorUtils'
 

@@ -6,7 +6,7 @@ import { CAPTURE_STAMPS } from './captureProtocol'
 import { runDetailedPageAudit } from './pageAudit'
 import type { PageAudit } from './pageAudit'
 
-export type HeadlessAuditResult = {
+type HeadlessAuditResult = {
   map: ContextNode
   primaryContent?: string
   audit: PageAudit

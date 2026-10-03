@@ -1,4 +1,4 @@
-import { playWakeChime } from '@/services/fillerAudio'
+import { playChime } from '@/services/tts'
 
 import { openMicrophone, startRecorder, toErrorReason } from './recorder'
 import type { Recorder } from './recorder'
@@ -11,7 +11,7 @@ export function createPushToTalkVoiceService(): VoiceService {
 
   function handleFinished(recording: VoiceRecordingEvent | null) {
     recorder = null
-    playWakeChime()
+    void playChime('wake')
     if (!recording) {
       events.emitError('no-speech')
       events.setState('idle')
@@ -22,7 +22,7 @@ export function createPushToTalkVoiceService(): VoiceService {
   }
 
   async function startListening() {
-    playWakeChime()
+    void playChime('wake')
     try {
       recorder = startRecorder(await openMicrophone(), handleFinished)
     } catch (error) {

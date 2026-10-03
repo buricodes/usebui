@@ -2,7 +2,7 @@ import { isExpired } from '@/session/taskState'
 
 export type PendingReply = {
   unspokenText: string
-  expectedPage: string
+  pageTitle: string
   hostname: string
   updatedAt: number
 }

@@ -5,9 +5,9 @@ import { truncate } from '@/lib/text'
 import { flattenTree } from './domTree'
 import type { ContextSnapshot } from './domTree'
 
-export type ContextChangeKind = 'added' | 'removed' | 'changed'
+type ContextChangeKind = 'added' | 'removed' | 'changed'
 
-export type ContextChangeAnchor = {
+type ContextChangeAnchor = {
   role: string
   name?: string
   expanded?: boolean
@@ -18,8 +18,6 @@ export type ContextChange = {
   anchor: ContextChangeAnchor | null
   node: ContextNode
   previous?: ContextNode
-  descendantCount: number
-  description: string
 }
 
 function invertElements(elements: Map<ContextNode, HTMLElement>): Map<HTMLElement, ContextNode> {
@@ -43,8 +41,6 @@ export function describeNodeLabel(node: ContextChangeAnchor | ContextNode): stri
   return node.name ? `${node.role} "${node.name}"` : node.role
 }
 
-const PREVIEW_LIMIT = 5
-
 function collectNamedDescendants(node: ContextNode, limit: number, names: string[] = []): string[] {
   if (names.length >= limit) return names
   if (node.role !== 'group' && node.role !== 'root' && node.name) names.push(node.name)
@@ -63,39 +59,6 @@ function previewNames(node: ContextNode, limit: number): { shown: string[]; rema
   }
   const shown = names.filter((name) => name !== node.name).slice(0, limit)
   return { shown, remaining: countMeaningfulDescendants(node) - shown.length }
-}
-
-function describePreview(node: ContextNode): string {
-  if (node.role !== 'group' && node.role !== 'dialog') return ''
-  const { shown, remaining } = previewNames(node, PREVIEW_LIMIT)
-  if (shown.length === 0) return ''
-  return remaining > 0 ? ` (${shown.join(', ')}, +${remaining} more)` : ` (${shown.join(', ')})`
-}
-
-function describeAdded(node: ContextNode, anchor: ContextChangeAnchor | null): string {
-  const count = countMeaningfulDescendants(node)
-  const items = count === 1 ? 'item' : 'items'
-  const preview = describePreview(node)
-  if (anchor?.expanded) {
-    return `${describeNodeLabel(anchor)} expanded, revealing ${count} new ${items}: ${describeNodeLabel(node)}${preview}`
-  }
-  if (anchor) {
-    return `${describeNodeLabel(anchor)} revealed ${count} new ${items}: ${describeNodeLabel(node)}${preview}`
-  }
-  return `${count} new ${items} appeared on the page: ${describeNodeLabel(node)}${preview}`
-}
-
-function describeRemoved(node: ContextNode, anchor: ContextChangeAnchor | null): string {
-  const count = countMeaningfulDescendants(node)
-  const items = count === 1 ? 'item' : 'items'
-  const preview = describePreview(node)
-  if (anchor && anchor.expanded === false) {
-    return `${describeNodeLabel(anchor)} collapsed, hiding ${count} ${items}: ${describeNodeLabel(node)}${preview}`
-  }
-  if (anchor) {
-    return `${describeNodeLabel(anchor)} hid ${count} ${items}: ${describeNodeLabel(node)}${preview}`
-  }
-  return `${count} ${items} disappeared from the page: ${describeNodeLabel(node)}${preview}`
 }
 
 function transition(
@@ -141,21 +104,6 @@ export function describeChanged(
   return `${describeNodeLabel(before)} ${fragments.join(', ')}`
 }
 
-function fieldsEqual(before: ContextNode, after: ContextNode): boolean {
-  return (
-    before.name === after.name &&
-    !!before.selected === !!after.selected &&
-    !!before.current === !!after.current &&
-    !!before.expanded === !!after.expanded &&
-    !!before.checked === !!after.checked &&
-    !!before.pressed === !!after.pressed &&
-    !!before.required === !!after.required &&
-    !!before.disabled === !!after.disabled &&
-    before.placeholder === after.placeholder &&
-    before.value === after.value
-  )
-}
-
 function collectAdditionsOrChanges(
   node: ContextNode,
   anchor: ContextNode | null,
@@ -167,18 +115,8 @@ function collectAdditionsOrChanges(
   const beforeNode = element ? elementToBeforeNode.get(element) : undefined
 
   if (beforeNode) {
-    if (!fieldsEqual(beforeNode, node)) {
-      const description = describeChanged(beforeNode, node)
-      if (description) {
-        changes.push({
-          kind: 'changed',
-          anchor: toAnchor(anchor),
-          node,
-          previous: beforeNode,
-          descendantCount: 0,
-          description,
-        })
-      }
+    if (describeChanged(beforeNode, node)) {
+      changes.push({ kind: 'changed', anchor: toAnchor(anchor), node, previous: beforeNode })
     }
     for (const child of node.children ?? []) {
       collectAdditionsOrChanges(child, node, afterElements, elementToBeforeNode, changes)
@@ -186,14 +124,7 @@ function collectAdditionsOrChanges(
     return
   }
 
-  const anchorRef = toAnchor(anchor)
-  changes.push({
-    kind: 'added',
-    anchor: anchorRef,
-    node,
-    descendantCount: countMeaningfulDescendants(node),
-    description: describeAdded(node, anchorRef),
-  })
+  changes.push({ kind: 'added', anchor: toAnchor(anchor), node })
 }
 
 function collectRemovals(
@@ -213,14 +144,7 @@ function collectRemovals(
     return
   }
 
-  const anchorRef = toAnchor(anchor)
-  changes.push({
-    kind: 'removed',
-    anchor: anchorRef,
-    node,
-    descendantCount: countMeaningfulDescendants(node),
-    description: describeRemoved(node, anchorRef),
-  })
+  changes.push({ kind: 'removed', anchor: toAnchor(anchor), node })
 }
 
 export function diffContextSnapshots(
@@ -261,7 +185,7 @@ function describeAnchorForModel(anchor: ContextChangeAnchor | null): string {
 function describeChangeForModel(change: ContextChange): string {
   const line =
     change.kind === 'changed'
-      ? `changed: ${change.description}${change.node.ref ? ` (${change.node.ref})` : ''}`
+      ? `changed: ${change.previous ? describeChanged(change.previous, change.node) : describeNodeLabel(change.node)}${change.node.ref ? ` (${change.node.ref})` : ''}`
       : `${change.kind}${describeAnchorForModel(change.anchor)}: ${describeContainerForModel(change.node)}`
   return line.length > MODEL_MAX_LINE_CHARS ? truncate(line, MODEL_MAX_LINE_CHARS - 1) : line
 }

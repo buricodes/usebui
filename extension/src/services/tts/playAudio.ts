@@ -1,5 +1,4 @@
 import { AUDIO_FADE_DURATION_S } from '@/const/voice'
-import { pushDebugLogs } from '@/lib/debugLog'
 
 let audioContext: AudioContext | null = null
 let masterGain: GainNode | null = null
@@ -18,8 +17,9 @@ export function getMasterGain(): GainNode {
 }
 
 export function fadeOutPageAudio(): void {
-  const context = getSharedAudioContext()
-  const gain = getMasterGain()
+  if (!audioContext || !masterGain) return
+  const context = audioContext
+  const gain = masterGain
   const now = context.currentTime
   gain.gain.cancelScheduledValues(now)
   gain.gain.setValueAtTime(gain.gain.value, now)
@@ -27,8 +27,9 @@ export function fadeOutPageAudio(): void {
 }
 
 function restoreAudioVolume(): void {
-  const context = getSharedAudioContext()
-  const gain = getMasterGain()
+  if (!audioContext || !masterGain) return
+  const context = audioContext
+  const gain = masterGain
   const now = context.currentTime
   gain.gain.cancelScheduledValues(now)
   gain.gain.setValueAtTime(gain.gain.value, now)
@@ -37,19 +38,9 @@ function restoreAudioVolume(): void {
 
 export function unlockAudioContext(): void {
   const context = getSharedAudioContext()
-  pushDebugLogs([`[audio] unlock called, context state: ${context.state}`])
   if (context.state !== 'suspended') return
 
-  context
-    .resume()
-    .then(() =>
-      pushDebugLogs([`[audio] unlock resume() resolved, context state: ${context.state}`]),
-    )
-    .catch((error) =>
-      pushDebugLogs([
-        `[audio] unlock resume() rejected: ${error instanceof Error ? error.message : String(error)}`,
-      ]),
-    )
+  context.resume().catch(() => undefined)
 }
 
 export function watchAudioContextLifecycle(): void {

@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 
+import { listen } from '@/messaging'
+import { isEditableTarget } from '@/browser/dom'
 import { extractPage } from '@/discovery/extractPage'
 import { shortTitle } from '@/discovery/pageName'
 import {
@@ -8,7 +10,7 @@ import {
   cancelDiscovery,
   startDiscovery,
 } from '@/services/discovery'
-import type { DiscoveryEventMessage, DiscoveryParseRequest } from '@/services/discovery'
+import type { DiscoveryEventMessage } from '@/services/discovery'
 import { showErrorNotice } from '@/lib/errorNotice'
 import type { DiscoveryCandidate, DiscoveryUpdate } from '@/types/discovery'
 
@@ -75,11 +77,6 @@ function describeOutcome(update: DiscoveryUpdate): string | null {
   }
 }
 
-function isEditableTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false
-  return target.isContentEditable || target.matches('input, textarea, select')
-}
-
 export function useDiscovery({ announce }: UseDiscoveryOptions) {
   const [discovery, setDiscovery] = useState<DiscoveryUpdate | null>(null)
   const jobIdRef = useRef<string | null>(null)
@@ -94,7 +91,6 @@ export function useDiscovery({ announce }: UseDiscoveryOptions) {
 
   useEffect(() => {
     function handleMessage(message: DiscoveryEventMessage) {
-      if (message?.type !== BUI_DISCOVERY_EVENT_MESSAGE) return
       if (message.update.jobId !== jobIdRef.current) return
       setDiscovery(message.update)
       latestRef.current = message.update
@@ -107,25 +103,21 @@ export function useDiscovery({ announce }: UseDiscoveryOptions) {
         onSettled(message.update)
       }
     }
-    chrome.runtime.onMessage.addListener(handleMessage)
-    return () => chrome.runtime.onMessage.removeListener(handleMessage)
+    return listen(BUI_DISCOVERY_EVENT_MESSAGE, (message) => {
+      handleMessage(message)
+      return undefined
+    })
   }, [])
 
-  useEffect(() => {
-    function handleParse(
-      message: DiscoveryParseRequest,
-      _sender: chrome.runtime.MessageSender,
-      sendResponse: (response: unknown) => void,
-    ) {
-      if (message?.type !== BUI_DISCOVERY_PARSE_MESSAGE) return undefined
-      if (message.jobId !== jobIdRef.current) return undefined
-      const doc = new DOMParser().parseFromString(message.html, 'text/html')
-      sendResponse(extractPage(doc, message.url))
-      return undefined
-    }
-    chrome.runtime.onMessage.addListener(handleParse)
-    return () => chrome.runtime.onMessage.removeListener(handleParse)
-  }, [])
+  useEffect(
+    () =>
+      listen(BUI_DISCOVERY_PARSE_MESSAGE, (message) => {
+        if (message.jobId !== jobIdRef.current) return undefined
+        const doc = new DOMParser().parseFromString(message.html, 'text/html')
+        return extractPage(doc, message.url)
+      }),
+    [],
+  )
 
   function start(goal: string, synonyms: string[], onSettled?: (update: DiscoveryUpdate) => void) {
     if (jobIdRef.current) cancelDiscovery(jobIdRef.current)

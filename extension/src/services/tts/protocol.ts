@@ -7,6 +7,8 @@ export type SpeakMessageRequest = {
   text: string
 }
 
+export type SpeechPayload = { audio: string; contentType: string }
+
 export const BUI_OFFSCREEN_ENSURE_MESSAGE = 'bui/offscreen-ensure'
 export const BUI_OFFSCREEN_PLAY_MESSAGE = 'bui/offscreen-audio-play'
 export const BUI_OFFSCREEN_STOP_AUDIO_MESSAGE = 'bui/offscreen-audio-stop'

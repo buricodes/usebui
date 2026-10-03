@@ -1,6 +1,5 @@
 import { BUI_OFFSCREEN_ENSURE_MESSAGE } from '@/services/tts/protocol'
-
-import { onMessage } from './messaging'
+import { listen } from '@/messaging'
 
 const OFFSCREEN_URL = 'src/offscreen/index.html'
 
@@ -21,7 +20,7 @@ export async function ensureOffscreen() {
 }
 
 export function registerOffscreenHandler() {
-  onMessage<{ type: typeof BUI_OFFSCREEN_ENSURE_MESSAGE }>(BUI_OFFSCREEN_ENSURE_MESSAGE, () =>
+  listen(BUI_OFFSCREEN_ENSURE_MESSAGE, () =>
     ensureOffscreen().then(
       () => ({ ok: true }),
       () => ({ ok: false }),

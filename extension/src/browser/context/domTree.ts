@@ -8,14 +8,17 @@ import {
   isSecretField,
   isVisible,
   readFieldText,
-} from '@/browser/actions/elementFinder'
-import { DOCK_HOST_ID, PAGE_MAP_OVERLAY_ID } from '@/const/dom'
+  DIALOG_SELECTOR,
+  HEADING_SELECTOR,
+  isBuiElement,
+  labelledByText,
+} from '@/browser/dom'
+import { JEV_MAX_CHOICES } from '@/const/jev'
 import { truncate } from '@/lib/text'
 import type { ContextNode } from '@/types/browserContext'
 
 import { prioritizeByViewport } from './collectorUtils'
 
-const HEADING_SELECTOR = 'h1, h2, h3, h4, h5, h6, [role="heading"]'
 const BUTTON_SELECTOR = [
   'button',
   '[role="button"]',
@@ -24,7 +27,6 @@ const BUTTON_SELECTOR = [
   'summary',
 ].join(', ')
 const LINK_SELECTOR = 'a[href]'
-const DIALOG_SELECTOR = '[role="dialog"], [role="alertdialog"], dialog[open]'
 const SWITCH_SELECTOR = '[role="switch"]'
 const CHECKABLE_SELECTOR =
   'input[type="checkbox"], input[type="radio"], [role="checkbox"], [role="radio"], [role="menuitemcheckbox"], [role="menuitemradio"]'
@@ -58,10 +60,7 @@ const MAX_FIELD_VALUE_CHARS = 80
 const MIN_HIT_PX = 2
 const UNNAMED_CONTROL = 'unlabeled'
 const UNNAMED_FIELD = 'unlabeled field'
-const OVERLAY_HOST_IDS = new Set([DOCK_HOST_ID, PAGE_MAP_OVERLAY_ID])
 const NON_RENDERING_TAGS = new Set(['script', 'style', 'template', 'noscript', 'svg'])
-// Jev's "target" choice question caps at 255 options, one per ref — keep well under that.
-const MAX_LEAF_NODES = 250
 
 export const TEXT_ROLE = 'statictext'
 export const FIELD_ROLES = new Set([
@@ -157,13 +156,6 @@ function isPointerControl(
   return text.length > 0 && text.length <= MAX_POINTER_CONTROL_TEXT
 }
 
-export function isOverlayHost(element: Element): boolean {
-  for (let node: Element | null = element; node; node = node.parentElement) {
-    if (OVERLAY_HOST_IDS.has(node.id)) return true
-  }
-  return false
-}
-
 function isOwnDecoration(element: HTMLElement, top: Element): boolean {
   let scope: HTMLElement | null = element
   for (let hop = 0; scope && hop < DECORATION_HOPS; hop++) scope = scope.parentElement
@@ -198,7 +190,7 @@ function isCovered(target: HTMLElement): boolean {
   const x = rect.left + rect.width / 2
   const y = rect.top + rect.height / 2
   if (x < 0 || y < 0 || x >= window.innerWidth || y >= window.innerHeight) return false
-  const top = document.elementsFromPoint(x, y).find((hit) => !isOverlayHost(hit))
+  const top = document.elementsFromPoint(x, y).find((hit) => !isBuiElement(hit))
   if (!top || element.contains(top) || top.contains(element)) return false
   if (isOwnDecoration(element, top)) return false
   const labels = element instanceof HTMLInputElement ? element.labels : null
@@ -263,7 +255,6 @@ function describeNode(element: HTMLElement, role: string): ContextNode {
       name: label?.trim() || heading?.textContent?.trim() || 'Untitled dialog',
     }
   }
-  // fillable field (input/textarea/contenteditable variants)
   const label = getFieldLabel(element)
   return {
     role,
@@ -276,17 +267,6 @@ function describeNode(element: HTMLElement, role: string): ContextNode {
         element instanceof HTMLSelectElement) &&
       element.required,
   }
-}
-
-function labelledByText(element: HTMLElement): string | undefined {
-  const labelledBy = element.getAttribute('aria-labelledby')
-  if (!labelledBy) return undefined
-  const text = labelledBy
-    .split(/\s+/)
-    .map((refId) => document.getElementById(refId)?.innerText?.trim())
-    .filter(Boolean)
-    .join(' ')
-  return text ? collapseWhitespace(text) : undefined
 }
 
 function deriveGroupName(element: HTMLElement, children: ContextNode[]): string | undefined {
@@ -338,6 +318,14 @@ export function describeRefTarget(ref: string): string {
   return getFieldLabel(element) || getAccessibleText(element) || ref
 }
 
+function forgetDetachedRefs() {
+  for (const [ref, element] of refToElement) {
+    if (element.isConnected) continue
+    refToElement.delete(ref)
+    elementRefs.delete(element)
+  }
+}
+
 export function resolveByRef(ref: string): HTMLElement | null {
   return refToElement.get(ref) ?? null
 }
@@ -386,6 +374,7 @@ export function buildContextTree(): ContextNode {
 export function buildContextSnapshot({
   capLeaves = true,
 }: { capLeaves?: boolean } = {}): ContextSnapshot {
+  forgetDetachedRefs()
   const state: WalkState = {
     nodeElements: new Map(),
     dialogLeaves: new Map(),
@@ -549,9 +538,9 @@ function capText(state: WalkState, tree: ContextNode) {
 }
 
 function capLeafCount(state: WalkState, tree: ContextNode) {
-  if (state.dialogLeaves.size + state.backgroundLeaves.size <= MAX_LEAF_NODES) return
-  const dialog = keepNearest(state.dialogLeaves, MAX_LEAF_NODES, () => 1)
-  const background = keepNearest(state.backgroundLeaves, MAX_LEAF_NODES - dialog.used, () => 1)
+  if (state.dialogLeaves.size + state.backgroundLeaves.size <= JEV_MAX_CHOICES) return
+  const dialog = keepNearest(state.dialogLeaves, JEV_MAX_CHOICES, () => 1)
+  const background = keepNearest(state.backgroundLeaves, JEV_MAX_CHOICES - dialog.used, () => 1)
   tree.children = pruneTree(
     tree.children ?? [],
     (node) => node.role === TEXT_ROLE || dialog.kept.has(node) || background.kept.has(node),
@@ -621,7 +610,7 @@ function withChildren(node: ContextNode, children: ContextNode[], state: WalkSta
 export function elementAtPoint(x: number, y: number): HTMLElement | null {
   const hit = document
     .elementsFromPoint(x, y)
-    .find((element) => element instanceof HTMLElement && !isOverlayHost(element))
+    .find((element) => element instanceof HTMLElement && !isBuiElement(element))
   return hit instanceof HTMLElement ? hit : null
 }
 

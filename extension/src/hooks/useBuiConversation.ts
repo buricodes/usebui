@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
+import type { RefObject } from 'react'
 
+import { listen, sendMessage } from '@/messaging'
 import type { GestureCandidatePayload } from '@/hooks/useGestureCapture'
 import { useVoiceInput } from '@/hooks/useVoiceInput'
-import { useVoiceShortcut } from '@/hooks/shortcuts'
+import { useVoiceShortcut, VOICE_SHORTCUT_WORDS } from '@/hooks/shortcuts'
 import { createStepExecutor } from '@/execution/executeStep'
 import type { ActionHandlers } from '@/execution/executeStep'
 import { runJevContinuationLoop } from '@/execution/jevContinuationLoop'
@@ -37,7 +39,7 @@ import { narrateJevCrash, narrateJevEnding, narrateJevRescue, narrateJevStep } f
 import type { NarratedMessage } from '@/narration'
 import { createSpeechQueue, fadeOutAudio, unlockAudioContext } from '@/services/tts'
 import type { SpeechItem, SpeechQueue } from '@/services/tts'
-import { BUI_TURN_EVENT_MESSAGE, BUI_TURN_MESSAGE } from '@/services/turn'
+import { abortActiveTurn, BUI_TURN_EVENT_MESSAGE, BUI_TURN_MESSAGE } from '@/services/turn'
 import type { TurnEventMessage, TurnMessageRequest } from '@/services/turn'
 import type { WorkspaceBlock } from '@/ai/tambo/workspaceBlock'
 import { parseTurnAction } from '@/ai/actionSchema'
@@ -45,7 +47,6 @@ import { getBrowserContext } from '@/browser/context'
 import {
   AWAITING_SPEECH_TIMEOUT_MS,
   MAX_ANNOTATE_MEMORY_CHARS,
-  STT_PROVIDER,
   TASK_MEMORY_WAIT_MS,
 } from '@/const/voice'
 import {
@@ -56,10 +57,7 @@ import {
 } from '@/observation/journeyRecorder'
 import type { RecordedTurn } from '@/observation/journeyRecorder'
 import { arrayBufferToBase64, base64ToArrayBuffer } from '@/lib/audioEncoding'
-import { pushDebugLogs } from '@/lib/debugLog'
 import {
-  describeBackendError,
-  describeException,
   errorFromCaught,
   isBackendError,
   isVoiceOutage,
@@ -83,8 +81,12 @@ const RESUME_WINDOW_MS = 20_000
 
 const RESCUE_ENDINGS = new Set<JevLoopEnding>(['stuck', 'repeated-stuck', 'capped', 'no-action'])
 
-type PendingSpeech = { unspokenText: string; expectedPage: string; finished: boolean }
-type PendingReplyToSend = { unspokenText: string; expectedPage: string; landingMatched: boolean }
+type PendingSpeech = {
+  replyText: string
+  unsaid: { id: string; text: string }[]
+  finished: boolean
+}
+type PendingReplyToSend = { unspokenText: string; pageTitle: string }
 
 type BuiConversationHandlers = ActionHandlers & {
   onReadRelatedStatus: (target: string) => Promise<string | undefined>
@@ -94,8 +96,7 @@ type BuiConversationHandlers = ActionHandlers & {
   onAwaitingSpeechChange?: (waiting: boolean) => void
   onSpeakingChange?: (speaking: boolean) => void
   onAudioErrorChange?: (hasError: boolean) => void
-  gestureCandidates: GestureCandidatePayload[]
-  onGestureCandidatesUsed: () => void
+  gestureCandidatesRef: RefObject<GestureCandidatePayload[]>
 }
 
 export function useBuiConversation({
@@ -110,8 +111,7 @@ export function useBuiConversation({
   onAwaitingSpeechChange,
   onSpeakingChange,
   onAudioErrorChange,
-  gestureCandidates,
-  onGestureCandidatesUsed,
+  gestureCandidatesRef,
 }: BuiConversationHandlers) {
   const [isAwaitingSpeech, setIsAwaitingSpeechState] = useState(false)
   const [activeJobs, setActiveJobs] = useState<AgentJob[]>([])
@@ -206,7 +206,7 @@ export function useBuiConversation({
   function describeVoiceError(reason: VoiceErrorReason): string | null {
     switch (reason) {
       case 'permission-denied':
-        return "Mic permission isn't granted on this site, so I can't hear you. If it keeps happening, allow the mic in the address bar and press ⌘ + Control to try again."
+        return `Mic permission isn't granted on this site, so I can't hear you. If it keeps happening, allow the mic in the address bar and press ${VOICE_SHORTCUT_WORDS} to try again.`
       case 'needs-grant':
         return "I need your okay to use the microphone. I've opened a page for it, allow the mic there and try again."
       case 'no-speech':
@@ -230,8 +230,7 @@ export function useBuiConversation({
   async function runDoingLoop(run: DoingRun, signal: AbortSignal) {
     try {
       await runDoingLoopUnsafe(run, signal)
-    } catch (error) {
-      pushDebugLogs([`[jev] doing loop crashed: ${describeException(error)}`])
+    } catch {
       onThinkingChange?.(false)
       applyNarration(narrateJevCrash())
     }
@@ -317,6 +316,7 @@ export function useBuiConversation({
     const turnId = crypto.randomUUID()
     activeTurnIdRef.current = turnId
     beginTurn()
+    let stopListening = () => {}
 
     const memory = await loadConversationMemory()
     const lastTask = memory?.lastTask
@@ -327,7 +327,7 @@ export function useBuiConversation({
     })
     const jobIdToCheck = pendingJobOverride?.jobId ?? activeJobs[0]?.jobId
 
-    pendingSpeechRef.current = { unspokenText: '', expectedPage: '', finished: false }
+    pendingSpeechRef.current = { replyText: '', unsaid: [], finished: false }
     pendingBlocksRef.current.clear()
 
     let sentenceText = ''
@@ -346,16 +346,19 @@ export function useBuiConversation({
       if (turnStreamDone && turnAudioEnded >= turnAudioEnqueued) onSpeakingChange?.(false)
     }
 
-    function onTurnAudioError(id: string, error: unknown) {
-      pushDebugLogs([
-        `[turn] "${id}" degraded: ${error instanceof Error ? error.message : String(error)}`,
-      ])
-    }
-
     function appendSpokenText(text: string) {
       sentenceText = sentenceText ? `${sentenceText} ${text}` : text
-      if (pendingSpeechRef.current) pendingSpeechRef.current.unspokenText = sentenceText
+      if (pendingSpeechRef.current) pendingSpeechRef.current.replyText = sentenceText
       if (voiceFailed) setUnspokenText(sentenceText)
+    }
+
+    function noteUnsaid(id: string, text: string) {
+      pendingSpeechRef.current?.unsaid.push({ id, text })
+    }
+
+    function markSaid(id: string) {
+      const pending = pendingSpeechRef.current
+      if (pending) pending.unsaid = pending.unsaid.filter((sentence) => sentence.id !== id)
     }
 
     function enqueueTurnAudio(id: string, text: string, b64: string) {
@@ -365,14 +368,16 @@ export function useBuiConversation({
         text,
         audio: base64ToArrayBuffer(b64),
         onStart: onTurnAudioStart,
-        onEnd: onTurnAudioEnd,
-        onError: (error) => onTurnAudioError(id, error),
+        onEnd: () => {
+          markSaid(id)
+          onTurnAudioEnd()
+        },
       })
     }
 
     function finish(error?: { reason: VoiceErrorReason }) {
-      if (pendingSpeechRef.current) pendingSpeechRef.current.finished = true
-      chrome.runtime.onMessage.removeListener(handleMessage)
+      if (error && pendingSpeechRef.current) pendingSpeechRef.current.finished = true
+      stopListening()
       if (error) {
         stopAllAudio()
         onSpeakingChange?.(false)
@@ -424,7 +429,7 @@ export function useBuiConversation({
         return
       }
 
-      if (pendingSpeechRef.current) pendingSpeechRef.current.unspokenText = resolved.text
+      if (pendingSpeechRef.current) pendingSpeechRef.current.replyText = resolved.text
       if (!sentenceText) applyNarration({ speech: resolved.text })
 
       if (resolved.type === 'discover') {
@@ -432,13 +437,7 @@ export function useBuiConversation({
         return
       }
 
-      if (activeTurnIdRef.current !== turnId) {
-        console.warn(
-          '[jev] doing action arrived after a newer turn started, ignored',
-          resolved.goal,
-        )
-        return
-      }
+      if (activeTurnIdRef.current !== turnId) return
       jevLoopControllerRef.current?.abort()
       const controller = new AbortController()
       jevLoopControllerRef.current = controller
@@ -465,25 +464,25 @@ export function useBuiConversation({
     }
 
     function handleMessage(message: TurnEventMessage) {
-      if (message?.type !== BUI_TURN_EVENT_MESSAGE || message.turnId !== turnId) return
+      if (message.turnId !== turnId) return
+      if (activeTurnIdRef.current !== turnId) {
+        stopListening()
+        return
+      }
 
       switch (message.event) {
         case 'transcript.final': {
           const { text } = message.data as { text: string }
           transcriptText = text
-          console.log(
-            '%c🎙 YOU SAID',
-            'background:#0f766e;color:#fff;padding:1px 6px;border-radius:3px;font-weight:bold',
-            text,
-          )
           break
         }
         case 'action':
           handleAction(message.data)
           break
         case 'reply.sentence': {
-          const { text } = message.data as { index: number; text: string }
+          const { index, text } = message.data as { index: number; text: string }
           appendSpokenText(text)
+          noteUnsaid(`${turnId}-sentence-${index}`, text)
           break
         }
         case 'audio.chunk': {
@@ -521,7 +520,6 @@ export function useBuiConversation({
                 }
           pendingBlocksRef.current.set(raw.id, block)
           setIsWorkspaceOpen(true)
-          pushDebugLogs([`[turn] ui.block held: id=${raw.id} kind=${raw.kind}`])
           break
         }
         case 'ui.reveal': {
@@ -530,15 +528,11 @@ export function useBuiConversation({
           if (pending) {
             setWorkspaceBlocks((blocks) => [...blocks, pending])
             pendingBlocksRef.current.delete(id)
-            pushDebugLogs([`[turn] ui.reveal matched id=${id}, revealing ${pending.kind}`])
-          } else {
-            pushDebugLogs([`[turn] ui.reveal id=${id} did not match any held block — ignored`])
           }
           break
         }
         case 'error': {
           const error = parseBackendError(message.data)
-          pushDebugLogs([`[turn] ${describeBackendError(error)}`])
           if (error.stage === 'tts') {
             voiceFailed = true
             showErrorNotice(error, sentenceText || undefined)
@@ -553,7 +547,7 @@ export function useBuiConversation({
             summary?: string
             pendingJob?: { jobId: number; status: PendingJobStatus }
           }
-          const buiReplyText = pendingSpeechRef.current?.unspokenText ?? ''
+          const buiReplyText = pendingSpeechRef.current?.replyText ?? ''
           const exchange =
             transcriptText && buiReplyText
               ? withActivity({ user: transcriptText, bui: buiReplyText, page: turnPageTitle })
@@ -584,15 +578,18 @@ export function useBuiConversation({
           finish()
           break
         }
+        case 'turn.cancelled':
+          finish()
+          break
         default:
-          pushDebugLogs([
-            `[turn] unrecognized event "${message.event}": ${JSON.stringify(message.data)}`,
-          ])
           break
       }
     }
 
-    chrome.runtime.onMessage.addListener(handleMessage)
+    stopListening = listen(BUI_TURN_EVENT_MESSAGE, (message) => {
+      handleMessage(message)
+      return undefined
+    })
 
     const browserContext = getBrowserContext()
     turnPageTitle = browserContext.title
@@ -603,6 +600,8 @@ export function useBuiConversation({
       turnActivity = describeRecordedTurn(recorded)
     }
 
+    const gestureCandidates = gestureCandidatesRef.current
+    gestureCandidatesRef.current = []
     const baseRequest = {
       type: BUI_TURN_MESSAGE as typeof BUI_TURN_MESSAGE,
       turnId,
@@ -635,15 +634,16 @@ export function useBuiConversation({
               ...baseRequest,
               audio: arrayBufferToBase64(await source.recording.blob.arrayBuffer()),
               contentType: source.recording.contentType,
-              sttProvider: STT_PROVIDER,
             }
 
-    chrome.runtime.sendMessage(request).catch((error) => {
-      if (activeTurnIdRef.current !== turnId) return
+    sendMessage(request).catch((error) => {
+      if (activeTurnIdRef.current !== turnId) {
+        stopListening()
+        return
+      }
       failTurn(errorFromCaught('extension', error))
       finish()
     })
-    if (gestureCandidates.length > 0) onGestureCandidatesUsed()
   }
 
   async function startVoiceTurn(recording: VoiceRecordingEvent) {
@@ -664,7 +664,7 @@ export function useBuiConversation({
   useEffect(() => {
     let cancelled = false
 
-    hasSession().then((ok) => {
+    void hasSession().then((ok) => {
       if (!cancelled) setIsUnauthenticated(!ok)
     })
 
@@ -677,7 +677,7 @@ export function useBuiConversation({
     onThinkingChange?.(false)
     let cancelled = false
 
-    loadTaskState().then(async (task) => {
+    void loadTaskState().then(async (task) => {
       if (cancelled || !task || task.status !== 'active') return
       await clearTaskState()
       if (Date.now() - task.updatedAt > RESUME_WINDOW_MS) return
@@ -727,19 +727,13 @@ export function useBuiConversation({
   useEffect(() => {
     let cancelled = false
 
-    loadPendingReply().then((pending) => {
+    void loadPendingReply().then((pending) => {
       if (cancelled || !pending) return
       if (isPendingReplyExpired(pending) || pending.hostname !== window.location.hostname) return
 
-      const expected = pending.expectedPage.trim().toLowerCase()
-      const landingMatched =
-        expected !== '' &&
-        `${document.title} ${window.location.href}`.toLowerCase().includes(expected)
-
-      startProactiveTurn({
+      void startProactiveTurn({
         unspokenText: pending.unspokenText,
-        expectedPage: pending.expectedPage,
-        landingMatched,
+        pageTitle: pending.pageTitle ?? '',
       })
     })
 
@@ -752,7 +746,7 @@ export function useBuiConversation({
   useEffect(() => {
     let cancelled = false
 
-    loadAgentJobs().then(async (jobs) => {
+    void loadAgentJobs().then(async (jobs) => {
       if (jobs.length === 0 || cancelled) return
 
       const reconciled = await Promise.all(
@@ -774,7 +768,6 @@ export function useBuiConversation({
           sawUnauthorized = true
         } else if (
           (response.kind === 'succeeded' || response.kind === 'failed') &&
-          response.deliveredAt === null &&
           claimJobResolution(job.jobId)
         ) {
           removeAgentJob(job.jobId)
@@ -786,7 +779,7 @@ export function useBuiConversation({
 
       setActiveJobs(stillActive)
       if (sawUnauthorized) setIsUnauthenticated(true)
-      if (toAnnounce[0]) announceFinishedJob(toAnnounce[0])
+      if (toAnnounce[0]) void announceFinishedJob(toAnnounce[0])
     })
 
     return () => {
@@ -800,7 +793,9 @@ export function useBuiConversation({
 
     let cancelled = false
 
-    const timer = setTimeout(async () => {
+    const timer = setTimeout(() => void pollJobs(), 5000)
+
+    async function pollJobs() {
       const results = await Promise.all(
         activeJobs.map(async (job) => ({ job, response: await fetchJobResult(job.jobId) })),
       )
@@ -811,7 +806,6 @@ export function useBuiConversation({
       for (const { job, response } of results) {
         if (
           (response.kind === 'succeeded' || response.kind === 'failed') &&
-          response.deliveredAt === null &&
           claimJobResolution(job.jobId)
         ) {
           setActiveJobs((jobs) => jobs.filter((j) => j.jobId !== job.jobId))
@@ -829,8 +823,8 @@ export function useBuiConversation({
         }
       }
 
-      if (toAnnounce[0]) announceFinishedJob(toAnnounce[0])
-    }, 5000)
+      if (toAnnounce[0]) void announceFinishedJob(toAnnounce[0])
+    }
 
     return () => {
       cancelled = true
@@ -844,11 +838,16 @@ export function useBuiConversation({
       fadeOutAudio()
 
       const pending = pendingSpeechRef.current
-      if (!pending || pending.finished || !pending.unspokenText.trim()) return
+      const unsaid =
+        pending?.unsaid
+          .map((sentence) => sentence.text)
+          .join(' ')
+          .trim() ?? ''
+      if (!pending || pending.finished || !unsaid) return
 
       savePendingReply({
-        unspokenText: pending.unspokenText,
-        expectedPage: pending.expectedPage,
+        unspokenText: unsaid,
+        pageTitle: document.title,
         hostname: window.location.hostname,
         updatedAt: Date.now(),
       })
@@ -860,7 +859,7 @@ export function useBuiConversation({
 
   const voice = useVoiceInput({
     onRecording: (recording) => {
-      startVoiceTurn(recording)
+      void startVoiceTurn(recording)
     },
     onError: (reason) => {
       const message = describeVoiceError(reason)
@@ -911,13 +910,19 @@ export function useBuiConversation({
     setIsUnauthenticated(false)
     stopAllAudio()
     onSpeakingChange?.(false)
-    activeTurnIdRef.current = null
+    pendingSpeechRef.current = null
+    if (activeTurnIdRef.current !== null) {
+      activeTurnIdRef.current = null
+      abortActiveTurn()
+      onThinkingChange?.(false)
+      setIsAwaitingSpeech(false)
+    }
     jevLoopControllerRef.current?.abort()
     annotationControllerRef.current?.abort()
     voice.start()
   }
 
-  useVoiceShortcut({ onTrigger: toggleVoiceInput })
+  useVoiceShortcut({ onTrigger: () => void toggleVoiceInput() })
 
   useEffect(() => {
     if (!isAwaitingSpeech) return

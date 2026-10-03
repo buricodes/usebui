@@ -1,7 +1,8 @@
 import type { AgentJob } from '@/session/agentJob'
 import { isAgentJobExpired } from '@/session/agentJob'
+import { LOCAL_STORAGE_KEYS } from '@/const/storage'
 
-const STORAGE_KEY = 'bui-agent-jobs'
+const STORAGE_KEY = LOCAL_STORAGE_KEYS.agentJobs
 
 export async function loadAgentJobs(): Promise<AgentJob[]> {
   const stored = await chrome.storage.local.get(STORAGE_KEY)

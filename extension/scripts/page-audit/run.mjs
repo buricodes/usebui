@@ -136,6 +136,8 @@ async function main() {
     '\nlive: refs Bui saw when the page was saved · sent: refs in the headless map · match: share of live labels the headless map reproduces',
   )
   console.log('Details per page in headless-audit.json next to page.mhtml.')
+  const failed = rows.some((row) => row.error || row.expectations.some((item) => !item.found))
+  if (failed) process.exitCode = 1
 }
 
 await main()

@@ -1,4 +1,4 @@
-export type BackendErrorReason =
+type BackendErrorReason =
   | 'unauthorized'
   | 'invalid_request'
   | 'not_found'
@@ -109,11 +109,6 @@ export function errorFromException(error: unknown, signal?: AbortSignal): Backen
 
 export function describeException(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
-}
-
-export function describeBackendError(error: BackendError): string {
-  const where = [error.stage, error.provider].filter(Boolean).join('/')
-  return `${error.reason}${where ? ` (${where})` : ''}${error.detail ? `: ${error.detail}` : ''}`
 }
 
 export function isNonFatalStageError(payload: unknown): boolean {

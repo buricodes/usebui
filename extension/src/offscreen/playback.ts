@@ -1,3 +1,4 @@
+import { listen } from '@/messaging'
 import { AUDIO_FADE_DURATION_S } from '@/const/voice'
 import { base64ToArrayBuffer } from '@/lib/audioEncoding'
 import { describeException } from '@/lib/backendError'
@@ -8,41 +9,40 @@ import {
   BUI_OFFSCREEN_PLAY_MESSAGE,
   BUI_OFFSCREEN_STOP_AUDIO_MESSAGE,
 } from '@/services/tts/protocol'
-import type {
-  ClipReply,
-  OffscreenChimeMessage,
-  OffscreenPlayMessage,
-  OffscreenStopAudioMessage,
-} from '@/services/tts/protocol'
+import type { ClipReply, OffscreenPlayMessage } from '@/services/tts/protocol'
 
 const context = new AudioContext()
 const master = context.createGain()
 master.connect(context.destination)
-const playing = new Map<string, AudioBufferSourceNode>()
+
+type Clip = { source: AudioBufferSourceNode; gain: GainNode; tabId: number | undefined }
+const playing = new Map<string, Clip>()
 
 function stop(id: string) {
-  const source = playing.get(id)
+  const clip = playing.get(id)
   playing.delete(id)
   try {
-    source?.stop()
+    clip?.source.stop()
   } catch {
     return
   }
 }
 
-async function play({ id, audio }: OffscreenPlayMessage): Promise<ClipReply> {
+async function play(
+  { id, audio }: OffscreenPlayMessage,
+  tabId: number | undefined,
+): Promise<ClipReply> {
   try {
     if (context.state === 'suspended') await context.resume()
     const decoded = await context.decodeAudioData(base64ToArrayBuffer(audio))
-    master.gain.cancelScheduledValues(context.currentTime)
-    master.gain.setValueAtTime(1, context.currentTime)
     const source = context.createBufferSource()
+    const gain = context.createGain()
     source.buffer = decoded
-    source.connect(master)
+    source.connect(gain).connect(master)
     source.onended = () => {
-      if (playing.get(id) === source) playing.delete(id)
+      if (playing.get(id)?.source === source) playing.delete(id)
     }
-    playing.set(id, source)
+    playing.set(id, { source, gain, tabId })
     source.start()
     return { ok: true, durationS: decoded.duration }
   } catch (error) {
@@ -50,34 +50,28 @@ async function play({ id, audio }: OffscreenPlayMessage): Promise<ClipReply> {
   }
 }
 
-function fadeOut() {
+function fadeOut(tabId: number | undefined) {
   const now = context.currentTime
-  master.gain.cancelScheduledValues(now)
-  master.gain.setValueAtTime(master.gain.value, now)
-  master.gain.linearRampToValueAtTime(0, now + AUDIO_FADE_DURATION_S)
-  setTimeout(() => [...playing.keys()].forEach(stop), AUDIO_FADE_DURATION_S * 1000)
+  const fading = [...playing].filter(([, clip]) => clip.tabId === tabId)
+  for (const [, { gain }] of fading) {
+    gain.gain.cancelScheduledValues(now)
+    gain.gain.setValueAtTime(gain.gain.value, now)
+    gain.gain.linearRampToValueAtTime(0, now + AUDIO_FADE_DURATION_S)
+  }
+  setTimeout(() => fading.forEach(([id]) => stop(id)), AUDIO_FADE_DURATION_S * 1000)
 }
 
-chrome.runtime.onMessage.addListener((message: { type?: string }, _sender, sendResponse) => {
-  switch (message?.type) {
-    case BUI_OFFSCREEN_PLAY_MESSAGE:
-      void play(message as OffscreenPlayMessage).then(sendResponse)
-      return true
-    case BUI_OFFSCREEN_STOP_AUDIO_MESSAGE:
-      stop((message as OffscreenStopAudioMessage).id)
-      sendResponse({ ok: true })
-      return undefined
-    case BUI_OFFSCREEN_FADE_MESSAGE:
-      fadeOut()
-      sendResponse({ ok: true })
-      return undefined
-    case BUI_OFFSCREEN_CHIME_MESSAGE:
-      void context.resume().then(() => {
-        synthChime(context, (message as OffscreenChimeMessage).kind)
-        sendResponse({ ok: true })
-      })
-      return true
-    default:
-      return undefined
-  }
+listen(BUI_OFFSCREEN_PLAY_MESSAGE, (message, sender) => play(message, sender.tab?.id))
+listen(BUI_OFFSCREEN_STOP_AUDIO_MESSAGE, (message) => {
+  stop(message.id)
+  return { ok: true }
+})
+listen(BUI_OFFSCREEN_FADE_MESSAGE, (_message, sender) => {
+  fadeOut(sender.tab?.id)
+  return { ok: true }
+})
+listen(BUI_OFFSCREEN_CHIME_MESSAGE, async (message) => {
+  await context.resume()
+  synthChime(context, message.kind)
+  return { ok: true }
 })

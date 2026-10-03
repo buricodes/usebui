@@ -1,14 +1,15 @@
 import { useEffect, useState } from 'react'
 
+import { isEditableTarget } from '@/browser/dom'
+
 const HOLD_MS = 250
 const TAP_SCROLL_SHARE = 0.85
-const TYPING_SELECTOR =
-  'input, textarea, select, button, a[href], [contenteditable="true"], [role="button"], [role="textbox"], [role="checkbox"], [role="menuitem"], [role="option"], [role="tab"]'
+const SPACE_ACTIVATED_SELECTOR =
+  'button, a[href], [role="button"], [role="checkbox"], [role="menuitem"], [role="option"], [role="tab"]'
 
 function isPlainTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return true
-  if (target.isContentEditable) return false
-  return !target.closest(TYPING_SELECTOR)
+  return !isEditableTarget(target) && !target.closest(SPACE_ACTIVATED_SELECTOR)
 }
 
 export function useHoldSpace(): boolean {

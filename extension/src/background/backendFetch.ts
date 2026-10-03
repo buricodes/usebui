@@ -1,12 +1,6 @@
 import { getAuthHeaders } from '@/background/clerkAuth'
-import {
-  describeBackendError,
-  errorFromException,
-  makeBackendError,
-  readErrorResponse,
-} from '@/lib/backendError'
+import { errorFromException, makeBackendError, readErrorResponse } from '@/lib/backendError'
 import type { BackendError, BackendResult } from '@/lib/backendError'
-import { pushDebugLogs } from '@/lib/debugLog'
 import { BUI_BACKEND_URL } from '@/lib/env'
 
 type BackendRequest = {
@@ -17,7 +11,6 @@ type BackendRequest = {
 }
 
 export async function backendResponse(
-  scope: string,
   path: string,
   request: BackendRequest = {},
 ): Promise<BackendResult<Response>> {
@@ -33,33 +26,28 @@ export async function backendResponse(
       signal: request.signal,
     })
   } catch (error) {
-    return fail(scope, errorFromException(error, request.signal))
+    return fail(errorFromException(error, request.signal))
   }
 
-  if (!response.ok) return fail(scope, await readErrorResponse(response))
+  if (!response.ok) return fail(await readErrorResponse(response))
   return { ok: true, data: response }
 }
 
 export async function backendJson<T>(
-  scope: string,
   path: string,
   request: BackendRequest = {},
 ): Promise<BackendResult<T>> {
-  const result = await backendResponse(scope, path, request)
+  const result = await backendResponse(path, request)
   if (!result.ok) return result
 
   try {
     const envelope = await result.data.json()
     return { ok: true, data: envelope?.data as T }
   } catch (error) {
-    return fail(
-      scope,
-      makeBackendError('internal', { detail: `unreadable response: ${String(error)}` }),
-    )
+    return fail(makeBackendError('internal', { detail: `unreadable response: ${String(error)}` }))
   }
 }
 
-function fail(scope: string, error: BackendError): { ok: false; error: BackendError } {
-  if (error.reason !== 'cancelled') pushDebugLogs([`[${scope}] ${describeBackendError(error)}`])
+function fail(error: BackendError): { ok: false; error: BackendError } {
   return { ok: false, error }
 }

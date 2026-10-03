@@ -1,45 +1,32 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 
-function isRealModifierPress(event: KeyboardEvent): boolean {
-  return !event.getModifierState('AltGraph')
-}
+import { isEditableTarget } from '@/browser/dom'
 
 export function useGestureShortcut(): boolean {
   const [isHeld, setIsHeld] = useState(false)
-  const ctrlDown = useRef(false)
-  const altDown = useRef(false)
 
   useEffect(() => {
-    function update() {
-      setIsHeld(ctrlDown.current && altDown.current)
-    }
-
     function handleKeyDown(event: KeyboardEvent) {
-      if (!isRealModifierPress(event)) return
-      if (event.key === 'Control') ctrlDown.current = true
-      if (event.key === 'Alt') altDown.current = true
-      update()
+      if (event.key !== 'Shift' || event.repeat) return
+      if (isEditableTarget(event.composedPath()[0] ?? event.target)) return
+      setIsHeld(true)
     }
 
     function handleKeyUp(event: KeyboardEvent) {
-      if (event.key === 'Control') ctrlDown.current = false
-      if (event.key === 'Alt') altDown.current = false
-      update()
+      if (event.key === 'Shift') setIsHeld(false)
     }
 
-    function releaseAll() {
-      ctrlDown.current = false
-      altDown.current = false
-      update()
+    function release() {
+      setIsHeld(false)
     }
 
     window.addEventListener('keydown', handleKeyDown, { capture: true })
     window.addEventListener('keyup', handleKeyUp, { capture: true })
-    window.addEventListener('blur', releaseAll)
+    window.addEventListener('blur', release)
     return () => {
       window.removeEventListener('keydown', handleKeyDown, { capture: true })
       window.removeEventListener('keyup', handleKeyUp, { capture: true })
-      window.removeEventListener('blur', releaseAll)
+      window.removeEventListener('blur', release)
     }
   }, [])
 

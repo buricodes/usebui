@@ -1,4 +1,9 @@
-import { isNonFatalStageError, isVoiceOutage, parseBackendError } from '@/lib/backendError'
+import {
+  errorFromCaught,
+  isNonFatalStageError,
+  isVoiceOutage,
+  parseBackendError,
+} from '@/lib/backendError'
 import type { BackendError } from '@/lib/backendError'
 import { showErrorNotice } from '@/lib/errorNotice'
 import { streamAnnotation } from '@/services/annotate'
@@ -98,41 +103,50 @@ export function runAnnotation({
       question,
       { context: JSON.stringify(signature.context), reuseCapture },
       (event, data) => {
-        queue = queue.then(async () => {
-          if (signal.aborted) return
-          if (event === 'capture') {
+        queue = queue
+          .then(() => handleEvent(event, data, restoreKept))
+          .catch((error) => {
+            if (event === 'step') return stepFinished()
             restoreKept()
-            const capture = data as CaptureMetadata
-            if (!capture.reused) {
-              rememberCapture(signature)
-              showCaptureGlow()
-            }
-            await fontReady
-            set = prepareAnnotations(capture, onTrace)
-          } else if (event === 'step') {
-            stepsReceived++
-            playStep(data as AnnotateStep)
-          } else if (event === 'done') {
-            restoreKept()
-            totalSteps = stepsReceived
-            if (stepsFinished >= totalSteps) set?.finish()
+            fail(errorFromCaught('internal', error))
             report()
-          } else if (event === 'error' && isNonFatalStageError(data)) {
-            showErrorNotice(parseBackendError(data), narration.join(' '))
-          } else if (event === 'error') {
-            restoreKept()
-            const error = parseBackendError(data)
-            if (stepsReceived === 0) fail(error)
-            else {
-              showErrorNotice(error)
-              totalSteps = stepsReceived
-              if (stepsFinished >= totalSteps) set?.finish()
-            }
-            report()
-          }
-        })
+          })
       },
       signal,
     )
+  }
+
+  async function handleEvent(event: string, data: unknown, restoreKept: () => void) {
+    if (signal.aborted) return
+    if (event === 'capture') {
+      restoreKept()
+      const capture = data as CaptureMetadata
+      if (!capture.reused) {
+        rememberCapture(signature)
+        showCaptureGlow()
+      }
+      await fontReady
+      set = prepareAnnotations(capture, onTrace)
+    } else if (event === 'step') {
+      stepsReceived++
+      playStep(data as AnnotateStep)
+    } else if (event === 'done') {
+      restoreKept()
+      totalSteps = stepsReceived
+      if (stepsFinished >= totalSteps) set?.finish()
+      report()
+    } else if (event === 'error' && isNonFatalStageError(data)) {
+      showErrorNotice(parseBackendError(data), narration.join(' '))
+    } else if (event === 'error') {
+      restoreKept()
+      const error = parseBackendError(data)
+      if (stepsReceived === 0) fail(error)
+      else {
+        showErrorNotice(error)
+        totalSteps = stepsReceived
+        if (stepsFinished >= totalSteps) set?.finish()
+      }
+      report()
+    }
   }
 }

@@ -5,7 +5,7 @@ import { waitForSettle } from './waitForSettle'
 import type { SettleResult } from './waitForSettle'
 import { getBrowserContext } from '@/browser/context'
 
-export type VerifiedResult<T> = {
+type VerifiedResult<T> = {
   result: T
   before: BrowserContext
   after: BrowserContext

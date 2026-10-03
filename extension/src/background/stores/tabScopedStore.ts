@@ -23,7 +23,7 @@ export function createTabScopedStore<T>(keyPrefix: string) {
     if (cleanupRegistered) return
     cleanupRegistered = true
     chrome.tabs.onRemoved.addListener((tabId) => {
-      clear(tabId)
+      void clear(tabId)
     })
   }
 

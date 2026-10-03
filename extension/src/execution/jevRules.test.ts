@@ -1,0 +1,90 @@
+import { describe, expect, it } from 'vitest'
+
+import type { DecideResult } from '@/services/decide'
+
+import { blockedEnding, doneEnding, goalScoreOf, targetEnding } from './jevRules'
+import type { JevStepRecord } from './jevTypes'
+
+function decision(fields: Partial<DecideResult>): DecideResult {
+  return {
+    action: 'click',
+    target: '#1',
+    isActionable: 1,
+    goalProbability: 0,
+    ...fields,
+  } as DecideResult
+}
+
+function step(fields: Partial<JevStepRecord>): JevStepRecord {
+  return {
+    action: { type: 'click', target: '#1' },
+    verification: {},
+    changes: ['changed: something'],
+    tripwires: [],
+    ...fields,
+  } as JevStepRecord
+}
+
+describe('blockedEnding', () => {
+  it('stops on a confident login, captcha, permission or validation blocker', () => {
+    expect(blockedEnding(decision({ blocker: 'login', blockerConfidence: 0.9 }))).toEqual({
+      ending: 'blocked',
+      detail: { blocker: 'login' },
+    })
+  })
+
+  it('ignores an unsure blocker', () => {
+    expect(blockedEnding(decision({ blocker: 'captcha', blockerConfidence: 0.3 }))).toBeNull()
+  })
+
+  it('stops when the request is not actionable on this page', () => {
+    expect(blockedEnding(decision({ isActionable: 0.2 }))).toEqual({ ending: 'not-actionable' })
+  })
+})
+
+describe('targetEnding', () => {
+  it('ends when Jev says there is no target', () => {
+    expect(targetEnding(decision({ target: 'none' }))).toEqual({ ending: 'no-target' })
+  })
+
+  it('asks the user when two similar items are nearly tied', () => {
+    const tied = decision({
+      targetRanking: [
+        { id: '#1', label: 'row "Invoice March"', probability: 0.3 },
+        { id: '#2', label: 'row "Invoice March copy"', probability: 0.28 },
+      ],
+    })
+    expect(targetEnding(tied)).toEqual({
+      ending: 'ambiguous',
+      detail: { options: ['row "Invoice March"', 'row "Invoice March copy"'] },
+    })
+  })
+
+  it('goes ahead when one target clearly wins', () => {
+    const clear = decision({
+      targetRanking: [
+        { id: '#1', label: 'row "Invoice March"', probability: 0.8 },
+        { id: '#2', label: 'row "Invoice March copy"', probability: 0.1 },
+      ],
+    })
+    expect(targetEnding(clear)).toBeNull()
+  })
+})
+
+describe('doneEnding', () => {
+  it('trusts goalDone over goalProbability when Jev sends both', () => {
+    expect(goalScoreOf(decision({ goalDone: 0.2, goalProbability: 0.95 }))).toBe(0.2)
+  })
+
+  it('reports done only when the last step was confirmed', () => {
+    const done = decision({ action: 'done', goalDone: 0.95 })
+    expect(doneEnding(done, [], [step({})])).toEqual({ ending: 'done' })
+    expect(doneEnding(done, [], [step({ changes: [], tripwires: [] })])).toEqual({
+      ending: 'unverified',
+    })
+  })
+
+  it('does not end while Jev still wants a step', () => {
+    expect(doneEnding(decision({ goalDone: 0.1 }), [], [step({})])).toBeNull()
+  })
+})

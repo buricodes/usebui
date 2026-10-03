@@ -4,8 +4,8 @@ import type { MotionValue } from 'motion/react'
 
 import { PEN_EASE } from '@/annotation/Annotator'
 import type { PenPoint } from '@/annotation/Annotator'
-import { pushDebugLogs } from '@/lib/debugLog'
 import { glideDurationMs } from '@/lib/timing'
+import { distance } from '@/lib/geometry'
 
 const FOLLOW_OFFSET_X = 20
 const FOLLOW_OFFSET_Y = 20
@@ -40,11 +40,10 @@ export function useCursorTarget(mouseX: MotionValue<number>, mouseY: MotionValue
       if (!isFollowingMouse.current) {
         const parked = parkedAt.current
         const movedDistance = parked
-          ? Math.hypot(mouseX.get() - parked.x, mouseY.get() - parked.y)
+          ? distance({ x: mouseX.get(), y: mouseY.get() }, parked)
           : Infinity
         if (movedDistance < RESUME_FOLLOW_THRESHOLD_PX) return
         isFollowingMouse.current = true
-        pushDebugLogs(['[cursor] resumed following mouse (moved past parked threshold)'])
       }
 
       stopGlide()
@@ -69,8 +68,7 @@ export function useCursorTarget(mouseX: MotionValue<number>, mouseY: MotionValue
   }
 
   function moveTo(x: number, y: number): number {
-    const durationMs = glideDurationMs(Math.hypot(x - targetX.get(), y - targetY.get()))
-    pushDebugLogs([`[cursor] moveTo ${JSON.stringify({ x, y, durationMs })}`])
+    const durationMs = glideDurationMs(distance({ x, y }, { x: targetX.get(), y: targetY.get() }))
     park()
     activeGlide.current = [
       animate(targetX, x, { duration: durationMs / 1000, ease: 'easeInOut' }),

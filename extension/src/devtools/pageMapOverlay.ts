@@ -7,6 +7,7 @@ import {
   TEXT_ROLE,
 } from '@/browser/context/domTree'
 import type { ContextSnapshot } from '@/browser/context/domTree'
+import { markAsBuiUi } from '@/browser/dom'
 import { PAGE_MAP_OVERLAY_ID } from '@/const/dom'
 import { truncate } from '@/lib/text'
 import { wait } from '@/lib/timing'
@@ -240,6 +241,7 @@ export function startPageMapOverlay() {
   if (root) return
   root = document.createElement('div')
   root.id = PAGE_MAP_OVERLAY_ID
+  markAsBuiUi(root)
   Object.assign(root.style, {
     position: 'fixed',
     inset: '0',

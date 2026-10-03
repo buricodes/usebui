@@ -2,6 +2,7 @@ import { warmClerkClient } from './clerkAuth'
 import { registerAnnotateHandler } from './annotateCapture'
 import { registerDiscoveryHandlers } from './discovery'
 import { registerBackendHandlers } from './handlers/backend'
+import { registerDevtoolsHandlers } from './handlers/devtools'
 import { registerJourneyHandlers } from './handlers/journey'
 import { registerMicHandlers } from './handlers/mic'
 import { registerStoreHandlers } from './handlers/stores'
@@ -12,10 +13,6 @@ import { registerMemoryTabCleanup } from './stores/conversationMemoryStore'
 import { registerPendingReplyTabCleanup } from './stores/pendingReplyStore'
 import { registerTabCleanup } from './stores/taskStore'
 
-chrome.runtime.onInstalled.addListener(() => {
-  console.log('Bui background service worker started.')
-})
-
 warmClerkClient()
 
 registerTabCleanup()
@@ -25,6 +22,7 @@ registerAnnotateHandler()
 registerDiscoveryHandlers()
 registerLocateHandler()
 registerBackendHandlers()
+registerDevtoolsHandlers()
 registerStoreHandlers()
 registerTurnHandler()
 registerMicHandlers()

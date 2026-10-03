@@ -1,5 +1,6 @@
 import { createRoot } from 'react-dom/client'
 
+import { markAsBuiUi } from '@/browser/dom'
 import { DOCK_HOST_ID } from '@/const/dom'
 import { buildBuiFontFaceCss } from '@/lib/buiFonts'
 import { watchAudioContextLifecycle } from '@/services/tts'
@@ -8,11 +9,10 @@ import tailwindCss from '@/styles/globals.css?inline'
 import { App } from './App'
 import { isDiscoveryWorkerTab, runDiscoveryWorker } from './discoveryWorker'
 
-console.log('Bui content script loaded.')
-
 function mount() {
   const host = document.createElement('div')
   host.id = DOCK_HOST_ID
+  markAsBuiUi(host)
   document.documentElement.appendChild(host)
 
   const shadow = host.attachShadow({ mode: 'open' })
@@ -36,9 +36,9 @@ function mount() {
   createRoot(mountPoint).render(<App />)
 }
 
-isDiscoveryWorkerTab().then((isWorker) => {
+void isDiscoveryWorkerTab().then((isWorker) => {
   if (isWorker) {
-    runDiscoveryWorker()
+    void runDiscoveryWorker()
     return
   }
   mount()

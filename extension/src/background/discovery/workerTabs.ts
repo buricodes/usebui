@@ -1,17 +1,14 @@
+import { listen, listenFromTab } from '@/messaging'
 import {
   BUI_DISCOVERY_WORKER_CHECK_MESSAGE,
   BUI_DISCOVERY_WORKER_SNAPSHOT_MESSAGE,
 } from '@/services/discovery/protocol'
-import type {
-  DiscoveryWorkerCheckRequest,
-  DiscoveryWorkerSnapshotMessage,
-} from '@/services/discovery/protocol'
-import { pushDebugLogs } from '@/lib/debugLog'
 import type { PageSnapshot } from '@/types/discovery'
+import { SESSION_STORAGE_KEYS } from '@/const/storage'
 
 const MAX_OPEN_TABS = 10
 const PAGE_TIMEOUT_MS = 12_000
-const WINDOW_STORAGE_KEY = 'bui.discovery.workerWindowId'
+const WINDOW_STORAGE_KEY = SESSION_STORAGE_KEYS.discoveryWorkerWindow
 const BLOCKED_RESOURCE_TYPES: chrome.declarativeNetRequest.ResourceType[] = [
   chrome.declarativeNetRequest.ResourceType.IMAGE,
   chrome.declarativeNetRequest.ResourceType.MEDIA,
@@ -124,12 +121,7 @@ export async function loadInWorkerTab(
 
     if (!snapshot || new URL(snapshot.url).origin !== origin) return null
     return snapshot
-  } catch (error) {
-    if (!signal.aborted) {
-      pushDebugLogs([
-        `[discovery] worker tab failed for ${url}: ${error instanceof Error ? error.message : String(error)}`,
-      ])
-    }
+  } catch {
     return null
   } finally {
     if (tabId !== undefined && workerTabs.has(tabId)) await closeWorkerTab(tabId)
@@ -153,33 +145,26 @@ async function closeStaleWorkerWindow() {
 }
 
 export function registerWorkerTabHandlers() {
-  closeStaleWorkerWindow()
+  void closeStaleWorkerWindow()
 
-  chrome.runtime.onMessage.addListener(
-    (message: DiscoveryWorkerCheckRequest, sender, sendResponse) => {
-      if (message?.type !== BUI_DISCOVERY_WORKER_CHECK_MESSAGE) return undefined
-      const tabId = sender.tab?.id
-      sendResponse(tabId !== undefined && workerTabs.has(tabId))
-      return undefined
-    },
-  )
-
-  chrome.runtime.onMessage.addListener((message: DiscoveryWorkerSnapshotMessage, sender) => {
-    if (message?.type !== BUI_DISCOVERY_WORKER_SNAPSHOT_MESSAGE) return undefined
+  listen(BUI_DISCOVERY_WORKER_CHECK_MESSAGE, (_message, sender) => {
     const tabId = sender.tab?.id
-    if (tabId === undefined) return undefined
+    return tabId !== undefined && workerTabs.has(tabId)
+  })
+
+  listenFromTab(BUI_DISCOVERY_WORKER_SNAPSHOT_MESSAGE, (message, tabId) => {
     pendingSnapshots.get(tabId)?.(message.snapshot)
     pendingSnapshots.delete(tabId)
     return undefined
   })
 
   chrome.tabs.onRemoved.addListener((tabId) => {
-    if (workerTabs.has(tabId)) closeWorkerTab(tabId)
+    if (workerTabs.has(tabId)) void closeWorkerTab(tabId)
   })
 
   chrome.windows.onRemoved.addListener((windowId) => {
     if (windowId !== workerWindowId) return
     workerWindowId = null
-    chrome.storage.session.remove(WINDOW_STORAGE_KEY)
+    void chrome.storage.session.remove(WINDOW_STORAGE_KEY)
   })
 }

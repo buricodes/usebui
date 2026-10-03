@@ -368,8 +368,7 @@ export async function runJevContinuationLoop(params: JevLoopParams): Promise<Jev
     let result: StepResult
     try {
       result = await executeStep(action, task)
-    } catch (error) {
-      console.error('[jev] executeStep threw', error)
+    } catch {
       return end(signal.aborted ? 'aborted' : 'error')
     }
     const actMs = Math.round(performance.now() - actStartedAt)

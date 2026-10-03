@@ -14,9 +14,9 @@ function speak(text: string): NarratedMessage {
 
 function describeStuck(events: ObservationEvent[]): string {
   if (events.some((event) => event.type === 'TargetNotFound')) {
-    return "I couldn't find that on the page at all — could you point me at it more specifically?"
+    return "I couldn't find that on the page at all. Could you point me at it more specifically?"
   }
-  return 'I tried that and nothing happened — could you point me at the exact button or field?'
+  return 'I tried that and nothing happened. Could you point me at the exact button or field?'
 }
 
 export function narrateJevCrash(): NarratedMessage {
@@ -35,7 +35,7 @@ function spokenLabel(step: JevStepRecord): string {
 const BLOCKER_LINES: Record<string, string> = {
   login: "It looks like you've been logged out, so I stopped. Log back in and ask me again.",
   captcha: 'The page wants to check you are human, so that one is over to you.',
-  permission: 'That needs a permission or a payment I can’t give, so I stopped.',
+  permission: "That needs a permission or a payment I can't give, so I stopped.",
   validation_error:
     'The page is showing an error on the form, so I stopped. Have a look at what it says.',
 }

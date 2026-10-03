@@ -2,14 +2,17 @@ import { useEffect, useState } from 'react'
 
 import { PlaceholderPage } from '@/components/PlaceholderPage'
 import { describeException } from '@/lib/backendError'
+import { LOCAL_STORAGE_KEYS } from '@/const/storage'
 
 const GRANT_HASH = '#microphone'
-const GRANTED_BEFORE_KEY = 'bui-mic-granted-before'
+const GRANTED_BEFORE_KEY = LOCAL_STORAGE_KEYS.micGrantedBefore
 const CLOSE_AFTER_GRANT_MS = 1500
-const FIRST_ASK =
-  'When Chrome asks, choose "Allow while visiting the site" so Bui never has to ask again.'
-const ASK_AGAIN =
-  'Chrome forgot the microphone permission. That happens when "Allow this time" is picked. This time choose "Allow while visiting the site".'
+const IS_BRAVE = 'brave' in navigator
+const KEEP_IT = IS_BRAVE
+  ? 'set "Remember my decision" to "forever", then press Allow'
+  : 'choose "Allow while visiting the site"'
+const FIRST_ASK = `When your browser asks, ${KEEP_IT}, so Bui never has to ask again.`
+const ASK_AGAIN = `Your browser forgot the microphone permission, because it was only allowed for a while. This time ${KEEP_IT}.`
 
 async function grantedBefore(): Promise<boolean> {
   const stored = await chrome.storage.local.get(GRANTED_BEFORE_KEY).catch(() => ({}))

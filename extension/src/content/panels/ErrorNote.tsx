@@ -57,21 +57,20 @@ export function ErrorNote({ notice, x, y }: ErrorNoteProps) {
     const cursorRect = () => new DOMRect(x.get(), y.get(), CURSOR_SIZE, CURSOR_SIZE)
     const cursor: AnnotatorAnchor = { rect: cursorRect }
 
-    const write = setTimeout(
-      async () => {
-        await loadHandFont()
-        if (cancelled) return
-        const ink = inkFor(cursorRect())
-        annotator = new Annotator({ colour: ink.colour })
-        annotator.note(cursor, {
-          text: wrapLines(text),
-          fontSize: FONT_SIZE,
-          charsPerSecond: CHARS_PER_SECOND,
-          halo: ink.busy ? ink.halo : undefined,
-        })
-      },
-      notice.unspokenText ? REWRITE_DEBOUNCE_MS : 0,
-    )
+    async function writeNote() {
+      await loadHandFont()
+      if (cancelled) return
+      const ink = inkFor(cursorRect())
+      annotator = new Annotator({ colour: ink.colour })
+      annotator.note(cursor, {
+        text: wrapLines(text),
+        fontSize: FONT_SIZE,
+        charsPerSecond: CHARS_PER_SECOND,
+        halo: ink.busy ? ink.halo : undefined,
+      })
+    }
+
+    const write = setTimeout(() => void writeNote(), notice.unspokenText ? REWRITE_DEBOUNCE_MS : 0)
 
     const dismiss = setTimeout(
       () => dismissErrorNotice(notice.id),

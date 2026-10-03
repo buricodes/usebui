@@ -76,7 +76,12 @@ export function startStreamingTranscriber(
     opened.onerror = fail
     opened.onclose = () => onCommitted?.()
     opened.onmessage = (event) => {
-      const message = JSON.parse(String(event.data)) as RealtimeMessage
+      let message: RealtimeMessage
+      try {
+        message = JSON.parse(String(event.data)) as RealtimeMessage
+      } catch {
+        return fail()
+      }
       if (message.error || message.message_type?.endsWith('error')) return fail()
       if (message.message_type !== 'committed_transcript') return
       if (message.text) committed.push(message.text)

@@ -1,12 +1,9 @@
-import { getFieldLabel } from '@/browser/actions/elementFinder'
+import { getFieldLabel, isSecretField } from '@/browser/dom'
 import { readElementValue } from '@/browser/actions/elementFiller'
+import { truncate } from '@/lib/text'
 import type { FocusedElementInfo } from '@/types/browserContext'
 
 const MAX_LABEL_LENGTH = 80
-
-function truncate(text: string): string {
-  return text.length > MAX_LABEL_LENGTH ? `${text.slice(0, MAX_LABEL_LENGTH)}…` : text
-}
 
 export function collectFocusedElement(): FocusedElementInfo | undefined {
   const active = document.activeElement
@@ -18,13 +15,12 @@ export function collectFocusedElement(): FocusedElementInfo | undefined {
     active.getAttribute('contenteditable') === 'true'
 
   if (isFillable) {
-    // INFO: never expose password contents to the model — nothing legitimate to "fix" there anyway.
-    const isPassword = active instanceof HTMLInputElement && active.type === 'password'
-    const value = isPassword ? undefined : readElementValue(active)
+    const label = getFieldLabel(active)
+    const value = isSecretField(active, label) ? undefined : readElementValue(active)
 
     return {
       type: active.tagName.toLowerCase(),
-      label: getFieldLabel(active) || undefined,
+      label: label || undefined,
       placeholder: active.getAttribute('placeholder') ?? undefined,
       value: value || undefined,
     }
@@ -36,6 +32,6 @@ export function collectFocusedElement(): FocusedElementInfo | undefined {
 
   return {
     type: active.tagName.toLowerCase(),
-    label: containerLabel ? truncate(containerLabel) : undefined,
+    label: containerLabel ? truncate(containerLabel, MAX_LABEL_LENGTH) : undefined,
   }
 }

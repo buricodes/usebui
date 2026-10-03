@@ -10,7 +10,7 @@ export const CAPTURE_STAMPS = {
   scroll: 'data-bui-scroll',
 } as const
 
-export type CaptureMeta = {
+type CaptureMeta = {
   name: string
   url: string
   title: string

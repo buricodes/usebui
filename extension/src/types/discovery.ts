@@ -38,7 +38,7 @@ export type DiscoveryVerdict = {
 export type DiscoveryStatus =
   'exploring' | 'found' | 'ambiguous' | 'not-found' | 'failed' | 'cancelled'
 
-export type DiscoveryChoice = { label: string; probability: number }
+type DiscoveryChoice = { label: string; probability: number }
 
 export type DiscoveryCandidate = {
   url: string

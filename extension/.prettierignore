@@ -4,3 +4,10 @@ node_modules
 pnpm-lock.yaml
 .env
 .env.*
+src/components/overlay/LeftSidebar.tsx
+src/components/overlay/MainColumn.tsx
+src/components/overlay/MinimizedCarry.tsx
+src/components/overlay/SummaryCard.tsx
+src/components/overlay/TrendCard.tsx
+src/components/overlay/TypewriterText.tsx
+src/styles/globals.css

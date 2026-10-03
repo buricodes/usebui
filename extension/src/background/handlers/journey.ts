@@ -1,7 +1,6 @@
 import { BUI_JOURNEY_PAGE_MESSAGE, BUI_JOURNEY_TAKE_MESSAGE } from '@/services/journey/protocol'
-import type { JourneyPageMessage, RecordedJourney, RecordedPage } from '@/services/journey/protocol'
-
-import { onMessage } from '../messaging'
+import type { RecordedJourney, RecordedPage } from '@/services/journey/protocol'
+import { listen } from '@/messaging'
 
 let startedAt = Date.now()
 let pages = new Map<string, RecordedPage>()
@@ -18,12 +17,12 @@ async function isInUse(tab: chrome.tabs.Tab | undefined): Promise<boolean> {
 }
 
 export function registerJourneyHandlers() {
-  onMessage<JourneyPageMessage>(BUI_JOURNEY_PAGE_MESSAGE, (message, sender) => {
+  listen(BUI_JOURNEY_PAGE_MESSAGE, (message, sender) => {
     void isInUse(sender.tab).then((inUse) => {
       if (inUse) pages.set(message.page.id, message.page)
     })
   })
-  onMessage<{ type: typeof BUI_JOURNEY_TAKE_MESSAGE }>(BUI_JOURNEY_TAKE_MESSAGE, async () => {
+  listen(BUI_JOURNEY_TAKE_MESSAGE, async () => {
     const journey: RecordedJourney = { startedAt, pages: [...pages.values()] }
     resetJourney()
     return journey

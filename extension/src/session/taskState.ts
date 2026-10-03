@@ -2,7 +2,7 @@ import type { BuiAction } from '@/ai/buiAction'
 import type { FinalVerb } from '@/ai/turnAction'
 import type { LastInteraction } from '@/session/lastInteraction'
 
-export type TaskStatus = 'active' | 'completed' | 'error' | 'stuck' | 'cancelled'
+type TaskStatus = 'active' | 'completed' | 'error' | 'stuck' | 'cancelled'
 
 export type TaskState = {
   taskId: string

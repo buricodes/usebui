@@ -7,7 +7,8 @@ import { describeElementSnapshot } from '@/browser/gesture/describeElementSnapsh
 import type { ElementSnapshot } from '@/browser/gesture/describeElementSnapshot'
 import { resolveGestureTarget } from '@/browser/gesture/resolveGestureTarget'
 import type { GestureCandidate } from '@/browser/gesture/resolveGestureTarget'
-import { playGestureChime } from '@/services/fillerAudio'
+import { playChime } from '@/services/tts'
+import { distance } from '@/lib/geometry'
 
 const MIN_POINT_SPACING = 2
 
@@ -36,13 +37,13 @@ export function useGestureCapture(
   useEffect(() => {
     if (!isHeld) return
 
-    playGestureChime()
+    void playChime('gesture')
     pointsRef.current = []
     let rafId = requestAnimationFrame(function tick() {
       const cx = x.get()
       const cy = y.get()
       const last = pointsRef.current[pointsRef.current.length - 1]
-      if (!last || Math.hypot(cx - last.x, cy - last.y) >= MIN_POINT_SPACING) {
+      if (!last || distance({ x: cx, y: cy }, last) >= MIN_POINT_SPACING) {
         pointsRef.current = [...pointsRef.current, { x: cx, y: cy, t: performance.now() }]
       }
       rafId = requestAnimationFrame(tick)

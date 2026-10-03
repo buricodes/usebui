@@ -19,12 +19,12 @@ export type ActionHandlers = {
 }
 
 function openSearch(query: string, task: TaskState): Promise<boolean> {
-  chrome.runtime.sendMessage({
-    type: BUI_OPEN_URL_MESSAGE,
-    url: normalizeSearchInput(query),
-    task,
-  })
-  return Promise.resolve(true)
+  return chrome.runtime
+    .sendMessage({ type: BUI_OPEN_URL_MESSAGE, url: normalizeSearchInput(query), task })
+    .then(
+      () => true,
+      () => false,
+    )
 }
 
 async function performAction(

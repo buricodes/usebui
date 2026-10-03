@@ -1,3 +1,5 @@
+import { notify, trySend } from '@/messaging'
+import type { AnyRequest, ResponseOf } from '@/messaging'
 import { arrayBufferToBase64 } from '@/lib/audioEncoding'
 
 import { synthChime } from './chimes'
@@ -16,24 +18,16 @@ import {
   BUI_OFFSCREEN_PLAY_MESSAGE,
   BUI_OFFSCREEN_STOP_AUDIO_MESSAGE,
 } from './protocol'
-import type {
-  ClipReply,
-  OffscreenChimeMessage,
-  OffscreenPlayMessage,
-  OffscreenStopAudioMessage,
-} from './protocol'
 
 export type PlayingClip = { durationS: number; ended: Promise<void>; stop: () => void }
 
-function send<T>(message: { type: string }): Promise<T | undefined> {
-  return chrome.runtime.sendMessage<{ type: string }, T>(message).catch(() => undefined)
-}
-
-async function toOffscreen<T>(message: { type: string }): Promise<T | undefined> {
-  const reply = await send<T>(message)
+async function toOffscreen<M extends AnyRequest>(
+  message: M,
+): Promise<ResponseOf<M['type']> | undefined> {
+  const reply = await trySend(message)
   if (reply !== undefined) return reply
-  await send({ type: BUI_OFFSCREEN_ENSURE_MESSAGE })
-  return send<T>(message)
+  await trySend({ type: BUI_OFFSCREEN_ENSURE_MESSAGE })
+  return trySend(message)
 }
 
 function offscreenClip(id: string, durationS: number): PlayingClip {
@@ -41,13 +35,12 @@ function offscreenClip(id: string, durationS: number): PlayingClip {
   const ended = new Promise<void>((resolve) => {
     timer = setTimeout(resolve, durationS * 1000)
   })
-  const message: OffscreenStopAudioMessage = { type: BUI_OFFSCREEN_STOP_AUDIO_MESSAGE, id }
   return {
     durationS,
     ended,
     stop: () => {
       clearTimeout(timer)
-      void send(message)
+      notify({ type: BUI_OFFSCREEN_STOP_AUDIO_MESSAGE, id })
     },
   }
 }
@@ -74,20 +67,18 @@ export async function playClip(
   buffer: ArrayBuffer,
   isCancelled: () => boolean,
 ): Promise<PlayingClip | null> {
-  const message: OffscreenPlayMessage = {
+  const reply = await toOffscreen({
     type: BUI_OFFSCREEN_PLAY_MESSAGE,
     id,
     audio: arrayBufferToBase64(buffer),
-  }
-  const reply = await toOffscreen<ClipReply>(message)
+  })
   if (reply?.ok) return offscreenClip(id, reply.durationS)
   if (reply) throw new Error(reply.error)
   return playInPage(buffer, isCancelled)
 }
 
 export async function playChime(kind: ChimeKind): Promise<void> {
-  const message: OffscreenChimeMessage = { type: BUI_OFFSCREEN_CHIME_MESSAGE, kind }
-  if (await toOffscreen<{ ok: boolean }>(message)) return
+  if (await toOffscreen({ type: BUI_OFFSCREEN_CHIME_MESSAGE, kind })) return
   const context = getSharedAudioContext()
   if (context.state === 'suspended') await context.resume().catch(() => undefined)
   if (context.state === 'running') synthChime(context, kind)
@@ -95,5 +86,5 @@ export async function playChime(kind: ChimeKind): Promise<void> {
 
 export function fadeOutAudio(): void {
   fadeOutPageAudio()
-  void send({ type: BUI_OFFSCREEN_FADE_MESSAGE })
+  notify({ type: BUI_OFFSCREEN_FADE_MESSAGE })
 }

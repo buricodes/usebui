@@ -21,7 +21,7 @@ export type MicStatus = { listening: boolean }
 
 export type MicStateMessage = { type: typeof BUI_MIC_STATE_MESSAGE; listening: boolean }
 
-export type EncodedRecording = {
+type EncodedRecording = {
   audio: string
   contentType: string
   transcript?: string

@@ -1,14 +1,7 @@
-import { lazy, Suspense, useState } from 'react'
+import { lazy, Suspense, useRef, useState } from 'react'
 import { AnimatePresence } from 'motion/react'
 
-import {
-  ClickRipple,
-  Cursor,
-  CursorTrail,
-  useCursorTarget,
-  useCursorTrail,
-  useMousePosition,
-} from '@/cursor'
+import { ClickRipple, Cursor, useCursorTarget, useGestureSketch, useMousePosition } from '@/cursor'
 import type { CursorMode } from '@/cursor'
 import { useBuiConversation } from '@/hooks/useBuiConversation'
 import { useGestureCapture } from '@/hooks/useGestureCapture'
@@ -33,7 +26,7 @@ export function App() {
   const [isAwaitingSpeech, setIsAwaitingSpeech] = useState(false)
   const [isSpeaking, setIsSpeaking] = useState(false)
   const [hasAudioError, setHasAudioError] = useState(false)
-  const [gestureCandidates, setGestureCandidates] = useState<GestureCandidatePayload[]>([])
+  const gestureCandidatesRef = useRef<GestureCandidatePayload[]>([])
   const { x, y, isVisible: isMouseVisible } = useMousePosition()
   const { targetX, targetY, isGliding, isDrawing, moveTo, trace } = useCursorTarget(x, y)
   const cursorColor = 'var(--bui-primary)'
@@ -53,8 +46,11 @@ export function App() {
   } = useElementActions(moveTo)
   const isGestureHeld = useGestureShortcut()
   const isGestureActive = isGestureHeld && voiceState === 'listening'
-  const trailPoints = useCursorTrail(x, y, isMouseVisible && isGestureActive)
-  useGestureCapture(x, y, isGestureActive, setGestureCandidates)
+  const isBuiQuiet = voiceState === 'idle' && !isThinking && !isAwaitingSpeech && !isSpeaking
+  useGestureSketch(x, y, isMouseVisible && isGestureActive, isBuiQuiet)
+  useGestureCapture(x, y, isGestureActive, (candidates) => {
+    gestureCandidatesRef.current = candidates
+  })
 
   const { isUnauthenticated, workspaceBlocks, isWorkspaceOpen, dismissWorkspace, discovery } =
     useBuiConversation({
@@ -69,8 +65,7 @@ export function App() {
       onAwaitingSpeechChange: setIsAwaitingSpeech,
       onSpeakingChange: setIsSpeaking,
       onAudioErrorChange: setHasAudioError,
-      gestureCandidates,
-      onGestureCandidatesUsed: () => setGestureCandidates([]),
+      gestureCandidatesRef,
     })
 
   const cursorMode: CursorMode =
@@ -99,7 +94,6 @@ export function App() {
         hasAudioError={hasAudioError}
       />
       {ripple && <ClickRipple x={ripple.x} y={ripple.y} color={cursorColor} />}
-      <CursorTrail points={trailPoints} color={cursorColor} />
       <AnimatePresence>
         {discovery && (
           <DiscoveryPanel key={discovery.jobId} update={discovery} x={targetX} y={targetY} />

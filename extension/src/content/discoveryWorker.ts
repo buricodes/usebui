@@ -1,11 +1,8 @@
+import { notify, sendMessage } from '@/messaging'
 import { extractPage } from '@/discovery/extractPage'
 import {
   BUI_DISCOVERY_WORKER_CHECK_MESSAGE,
   BUI_DISCOVERY_WORKER_SNAPSHOT_MESSAGE,
-} from '@/services/discovery/protocol'
-import type {
-  DiscoveryWorkerCheckRequest,
-  DiscoveryWorkerSnapshotMessage,
 } from '@/services/discovery/protocol'
 
 const QUIET_MS = 400
@@ -14,8 +11,7 @@ const MIN_LINKS = 3
 
 export async function isDiscoveryWorkerTab(): Promise<boolean> {
   try {
-    const request: DiscoveryWorkerCheckRequest = { type: BUI_DISCOVERY_WORKER_CHECK_MESSAGE }
-    return (await chrome.runtime.sendMessage(request)) === true
+    return (await sendMessage({ type: BUI_DISCOVERY_WORKER_CHECK_MESSAGE })) === true
   } catch {
     return false
   }
@@ -49,9 +45,8 @@ function waitForSettledPage(): Promise<void> {
 export async function runDiscoveryWorker() {
   await waitForSettledPage()
   const isLoginPage = document.querySelector('input[type="password"]') !== null
-  const message: DiscoveryWorkerSnapshotMessage = {
+  notify({
     type: BUI_DISCOVERY_WORKER_SNAPSHOT_MESSAGE,
     snapshot: isLoginPage ? null : extractPage(document, location.href),
-  }
-  chrome.runtime.sendMessage(message)
+  })
 }

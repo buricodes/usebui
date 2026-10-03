@@ -3,6 +3,7 @@ import type { MotionValue } from 'motion/react'
 import type { ReactNode } from 'react'
 
 import { useCursorAnchor } from '@/cursor'
+import { clamp } from '@/lib/geometry'
 
 type CursorPanelProps = {
   icon: ReactNode
@@ -41,7 +42,7 @@ export function Bar({ value, className }: { value: number; className: string }) 
     <div className="h-[6px] flex-1 overflow-hidden rounded-full bg-white/10">
       <div
         className={`h-full rounded-full transition-[width] duration-300 ${className}`}
-        style={{ width: `${Math.round(Math.min(Math.max(value, 0), 1) * 100)}%` }}
+        style={{ width: `${Math.round(clamp(value, 0, 1) * 100)}%` }}
       />
     </div>
   )

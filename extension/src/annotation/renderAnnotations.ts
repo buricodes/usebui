@@ -5,12 +5,13 @@ import type {
   PenPoint,
   TrackedItem,
 } from '@/annotation/Annotator'
-import { pushDebugLogs } from '@/lib/debugLog'
+import { IS_DEVELOPMENT } from '@/lib/env'
 import type { Annotation, AnnotationEmphasis, CaptureMetadata } from '@/types/annotation'
 
 import { inkFor } from './ink'
 import { resolveHost, resolveTarget } from './resolver'
-import type { SnapKind } from './resolver'
+import { centreOf, overlapArea, pathLength } from '@/lib/geometry'
+import { PAGE_STORAGE_KEYS } from '@/const/storage'
 
 const MODEL_SPACE = 1000
 const MIN_TARGET_PX = 8
@@ -24,7 +25,7 @@ const CATCH_UP_PEN_SCALE = 3
 const BUSY_PEN_SCALE = 1.6
 const UNSNAPPED_WIDTH_SCALE = 0.85
 const UNSNAPPED_OPACITY_SCALE = 0.75
-const DEBUG_FLAG_KEY = 'buiAnnotateDebug'
+const DEBUG_FLAG_KEY = PAGE_STORAGE_KEYS.annotateDebug
 const MAX_LOOP_WIDTH_PX = 160
 const MAX_LOOP_HEIGHT_PX = 70
 const KEPT_CHECK_MS = 300
@@ -54,21 +55,13 @@ export type AnnotationSet = {
   keep: () => void
 }
 
-const snapCounts: Record<SnapKind, number> = { element: 0, group: 0, blend: 0, host: 0, raw: 0 }
-
 function isDebugView(): boolean {
+  if (!IS_DEVELOPMENT) return false
   try {
     return window.localStorage.getItem(DEBUG_FLAG_KEY) === '1'
   } catch {
     return false
   }
-}
-
-function snapSummary(): string {
-  const total = Object.values(snapCounts).reduce((sum, n) => sum + n, 0)
-  const snapped = snapCounts.element + snapCounts.group + snapCounts.blend
-  const parts = (Object.keys(snapCounts) as SnapKind[]).map((k) => `${k} ${snapCounts[k]}`)
-  return `[annotate] snap totals this page: ${parts.join(', ')} (${total ? Math.round((snapped / total) * 100) : 0}% snapped)`
 }
 
 let annotator: Annotator | null = null
@@ -106,9 +99,7 @@ function overlapsKept(element: Element): boolean {
   const r = element.getBoundingClientRect()
   return [...keptItems].some((item) => {
     const k = rectOf(item.target)
-    return (
-      k !== null && k.left < r.right && k.right > r.left && k.top < r.bottom && k.bottom > r.top
-    )
+    return k !== null && overlapArea(k, r) > 0
   })
 }
 
@@ -197,8 +188,9 @@ function documentAnchor(rect: DocumentRect): AnnotatorAnchor {
 }
 
 function arrowCorner(rect: DOMRect): AnnotatorCorner {
-  const vertical = rect.top + rect.height / 2 > window.innerHeight * 0.66 ? 'top' : 'bottom'
-  const horizontal = rect.left + rect.width / 2 > window.innerWidth / 2 ? 'left' : 'right'
+  const centre = centreOf(rect)
+  const vertical = centre.y > window.innerHeight * 0.66 ? 'top' : 'bottom'
+  const horizontal = centre.x > window.innerWidth / 2 ? 'left' : 'right'
   return `${vertical}-${horizontal}`
 }
 
@@ -289,9 +281,7 @@ function clipToBounds(points: PenPoint[], rect: DOMRect, bounds: DOMRect | null)
     run.push(clipped[1])
   }
   if (run.length) runs.push(run)
-  const length = (r: PenPoint[]) =>
-    r.reduce((sum, p, i) => (i ? sum + Math.hypot(p.x - r[i - 1]!.x, p.y - r[i - 1]!.y) : 0), 0)
-  const longest = runs.sort((a, b) => length(b) - length(a))[0]
+  const longest = runs.sort((a, b) => pathLength(b) - pathLength(a))[0]
   return longest ? longest.map(toFraction) : []
 }
 
@@ -318,11 +308,6 @@ function drawGeometry(
   }
   target.underlay =
     (resolution.kind === 'host' || annotation.space === 'sketch') && ink.busy ? ink.halo : null
-
-  snapCounts[resolution.kind]++
-  pushDebugLogs([
-    `[annotate] ${annotation.id} ${annotation.type} -> ${resolution.kind} ${resolution.label}`,
-  ])
 
   if (annotation.role === 'backdrop') {
     target.underlay = null
@@ -366,9 +351,7 @@ function draw(
   if (GEOMETRY_TYPES.has(annotation.type)) return drawGeometry(target, annotation, capture)
   const modelAnchor = documentAnchor(toDocumentRect(annotation, capture))
   const modelRect = modelAnchor.rect()!
-  const resolveStarted = performance.now()
   const resolution = resolveTarget(modelRect, annotation.type, modelAnchor)
-  const resolveMs = performance.now() - resolveStarted
   const anchor = resolution.anchor
   const rect = anchor.rect() ?? modelRect
   const { colour, halo, busy } = inkFor(rect, capture)
@@ -385,10 +368,6 @@ function draw(
   const isPrimary = annotation.emphasis === 'primary'
   const items: TrackedItem[] = []
 
-  snapCounts[resolution.kind]++
-  pushDebugLogs([
-    `[annotate] ${annotation.id} ${annotation.type} -> ${resolution.kind} (iou ${resolution.iou.toFixed(2)}, ${resolveMs.toFixed(1)}ms) ${resolution.label}`,
-  ])
   if (isDebugView() && resolution.kind !== 'raw') items.push(target.ghost(modelAnchor))
 
   switch (annotation.type) {
@@ -567,7 +546,6 @@ export function prepareAnnotations(capture: CaptureMetadata, onTrace?: PenTrace)
     },
     finish: () => {
       finishing = true
-      pushDebugLogs([snapSummary()])
       drawInOrder(inDrawOrder(annotations))
     },
     dismiss,

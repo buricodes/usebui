@@ -1,9 +1,8 @@
-import { pushDebugLogs } from '@/lib/debugLog'
 import type { PageSnapshot } from '@/types/discovery'
 
 const FETCH_TIMEOUT_MS = 8_000
 
-export type ParseHtml = (html: string, url: string) => Promise<PageSnapshot | null>
+type ParseHtml = (html: string, url: string) => Promise<PageSnapshot | null>
 
 export async function fetchPage(
   url: string,
@@ -23,12 +22,7 @@ export async function fetchPage(
     const html = await response.text()
     if (signal.aborted) return null
     return await parse(html, response.url)
-  } catch (error) {
-    if (!signal.aborted) {
-      pushDebugLogs([
-        `[discovery] could not load ${url}: ${error instanceof Error ? error.message : String(error)}`,
-      ])
-    }
+  } catch {
     return null
   }
 }

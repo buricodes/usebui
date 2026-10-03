@@ -1,5 +1,5 @@
 import type { ExecutableAction } from '@/ai/buiAction'
-import { FILLABLE_SELECTOR } from '@/browser/actions/elementFinder'
+import { FILLABLE_SELECTOR } from '@/browser/dom'
 import { fingerprintOfRef, resolveByRef, toRef } from '@/browser/context/domTree'
 import { wordsOf } from '@/lib/text'
 import { observeOutcome } from '@/observation'
@@ -10,7 +10,7 @@ import type { LastInteraction } from '@/session/lastInteraction'
 import type { HistoryEntry, JevEndingDetail, JevLoopEnding, JevStepRecord } from './jevTypes'
 import { actionTarget, isSameAction } from './stepTypes'
 
-export const GOAL_PROBABILITY_THRESHOLD = 0.85
+const GOAL_PROBABILITY_THRESHOLD = 0.85
 export const STUCK_PROBABILITY_THRESHOLD = 0.85
 export const REPEAT_DONE_GOAL = 0.6
 export const THIN_PAGE_CANDIDATES = 4

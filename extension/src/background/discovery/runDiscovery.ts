@@ -45,7 +45,7 @@ type FrontierEntry = {
   recordAt?: number
 }
 
-export type DiscoveryJob = {
+type DiscoveryJob = {
   jobId: string
   goal: string
   synonyms: string[]

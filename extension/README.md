@@ -187,6 +187,16 @@ no copy-paste, no breaking your flow.
   ([`src/services/voice`](src/services/voice)); `useBuiConversation.ts` owns
   the turn. Full architecture:
   [`docs/voice-pipeline/turn-pipeline-design.md`](docs/voice-pipeline/turn-pipeline-design.md).
+- **Circle or point while you talk**: while Bui is listening, hold **Shift**
+  and circle or point at something on the page. The stroke is drawn in Bui's
+  annotation pen and fades once Bui has answered, and the elements under it are
+  sent with the turn so "what is this?" means the thing you circled
+  ([`src/hooks/shortcuts/useGestureShortcut.ts`](src/hooks/shortcuts/useGestureShortcut.ts),
+  [`src/hooks/useGestureCapture.ts`](src/hooks/useGestureCapture.ts),
+  [`src/cursor/useGestureSketch.ts`](src/cursor/useGestureSketch.ts)). Shift is
+  ignored while you are typing in a field, so capitals and symbols never start
+  a gesture, and moving the mouse with Shift held keeps the mic from stopping
+  for silence.
 - **Knows what you did while you were talking**: while the mic is open Bui
   keeps a timed diary of what you see and do, so "I opened this, picked that,
   went there and it still doesn't work" is understood. Anything that opens
@@ -372,14 +382,16 @@ src/
   browser/
     context/      the page map: domTree.ts (tree, refs, covered elements, page
                   text), diffContext.ts (change lines), collectors/
-    actions/      finding and acting on elements: elementFinder.ts (labels,
-                  fields), elementFiller.ts (pointer click, typing),
+    dom/          reading elements: visibility, text, state, field labels and
+                  secret fields, shared by the page map and actions
+    actions/      finding and acting on elements: elementFinder.ts (text
+                  search fallback), elementFiller.ts (pointer click, typing),
                   useElementActions.ts (cursor pacing, click, fill)
   components/
     overlay/      gen UI card components plus the kept design mockup tree
   const/          small shared constants
   content/        the content script: index.tsx (mount), App.tsx,
-                  discoveryWorker.ts, mainWorldDebug.ts
+                  discoveryWorker.ts
     panels/       JevPanel.tsx (hold Space), DiscoveryPanel.tsx, ErrorNote.tsx
   cursor/         Bui's cursor: Cursor, CursorTrail, ClickRipple and their
                   hooks, exported from index.ts

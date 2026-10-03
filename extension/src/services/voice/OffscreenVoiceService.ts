@@ -1,5 +1,6 @@
+import { listen, notify, trySend } from '@/messaging'
 import { base64ToArrayBuffer } from '@/lib/audioEncoding'
-import { playWakeChime } from '@/services/fillerAudio'
+import { playChime } from '@/services/tts'
 
 import {
   BUI_MIC_ACTIVITY_MESSAGE,
@@ -9,20 +10,23 @@ import {
   BUI_MIC_STATUS_MESSAGE,
   BUI_MIC_STOP_MESSAGE,
 } from './protocol'
-import type { MicRecordedMessage, MicStartReply, MicStateMessage, MicStatus } from './protocol'
+import type { MicRecordedMessage } from './protocol'
 import { createPushToTalkVoiceService } from './PushToTalkVoiceService'
 import type { VoiceErrorReason, VoiceService } from './VoiceService'
 import { createVoiceEvents } from './voiceEvents'
 
 const ACTIVITY_THROTTLE_MS = 500
-const ACTIVITY_EVENTS = ['pointerdown', 'keydown', 'input', 'wheel', 'scroll'] as const
-
-function send<T>(message: { type: string }): Promise<T | undefined> {
-  return chrome.runtime.sendMessage<{ type: string }, T>(message).catch(() => undefined)
-}
+const ACTIVITY_EVENTS = [
+  'pointerdown',
+  'pointermove',
+  'keydown',
+  'input',
+  'wheel',
+  'scroll',
+] as const
 
 function chimeIfVisible() {
-  if (document.visibilityState === 'visible') playWakeChime()
+  if (document.visibilityState === 'visible') void playChime('wake')
 }
 
 export function createOffscreenVoiceService(): VoiceService {
@@ -37,11 +41,12 @@ export function createOffscreenVoiceService(): VoiceService {
     if (usingFallback) events.setState(state)
   })
 
-  function noteActivity() {
+  function noteActivity(event?: Event) {
+    if (event?.type === 'pointermove' && !(event as PointerEvent).shiftKey) return
     const now = Date.now()
     if (now - lastActivityAt < ACTIVITY_THROTTLE_MS) return
     lastActivityAt = now
-    void send({ type: BUI_MIC_ACTIVITY_MESSAGE })
+    notify({ type: BUI_MIC_ACTIVITY_MESSAGE })
   }
 
   function watchActivity(on: boolean) {
@@ -75,24 +80,24 @@ export function createOffscreenVoiceService(): VoiceService {
     })
   }
 
-  chrome.runtime.onMessage.addListener((message: { type?: string }) => {
-    if (message?.type === BUI_MIC_STATE_MESSAGE) {
-      if (!usingFallback) setListening((message as MicStateMessage).listening)
-    } else if (message?.type === BUI_MIC_RECORDED_MESSAGE) {
-      handleRecorded(message as MicRecordedMessage)
-    }
+  listen(BUI_MIC_STATE_MESSAGE, (message) => {
+    if (!usingFallback) setListening(message.listening)
+    return undefined
+  })
+  listen(BUI_MIC_RECORDED_MESSAGE, (message) => {
+    handleRecorded(message)
     return undefined
   })
 
-  void send<MicStatus>({ type: BUI_MIC_STATUS_MESSAGE }).then((status) => {
+  void trySend({ type: BUI_MIC_STATUS_MESSAGE }).then((status) => {
     if (!status?.listening) return
     setListening(true)
     noteActivity()
   })
 
   async function startListening() {
-    playWakeChime()
-    const reply = await send<MicStartReply>({ type: BUI_MIC_START_MESSAGE })
+    void playChime('wake')
+    const reply = await trySend({ type: BUI_MIC_START_MESSAGE })
     if (reply?.ok) {
       usingFallback = false
       setListening(true)
@@ -112,7 +117,7 @@ export function createOffscreenVoiceService(): VoiceService {
       fallback.stopListening()
       return
     }
-    void send({ type: BUI_MIC_STOP_MESSAGE })
+    notify({ type: BUI_MIC_STOP_MESSAGE })
   }
 
   function finishTurn(error?: { reason: VoiceErrorReason }) {

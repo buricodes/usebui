@@ -1,8 +1,7 @@
-import { getAccessibleText } from '@/browser/actions/elementFinder'
+import { getAccessibleText, isSecretField } from '@/browser/dom'
 import { readElementValue } from '@/browser/actions/elementFiller'
 
-import { getDescendantImageAlt } from './descendantSignal'
-import { getBackgroundImageUrl } from './visualSignal'
+import { getBackgroundImageUrl, getDescendantImageAlt } from './signals'
 
 export type ElementSnapshot = {
   tag: string
@@ -37,7 +36,7 @@ export function describeElementSnapshot(element: HTMLElement): ElementSnapshot {
     tag: element.tagName.toLowerCase(),
     role: element.getAttribute('role'),
     text: getAccessibleText(element) || getDescendantImageAlt(element) || '',
-    value: isFillable ? readElementValue(element) : null,
+    value: isFillable && !isSecretField(element) ? readElementValue(element) : null,
     url: readElementUrl(element),
     rect: { left: rect.left, top: rect.top, width: rect.width, height: rect.height },
     style: {

@@ -10,7 +10,7 @@ const DEBOUNCE_MS = 400
 const MAX_WAIT_MS = 1500
 const INTERACTION_EVENTS = ['click', 'input', 'change'] as const
 
-export type WatcherHooks = {
+type WatcherHooks = {
   onChange?: () => void
   onAddressChange?: () => void
 }
@@ -70,8 +70,6 @@ function runDiff() {
   if (changeLog.length > MAX_LOG_ENTRIES) changeLog = changeLog.slice(-MAX_LOG_ENTRIES)
 
   hooks.onChange?.()
-  console.log(`[bui:pipeline] ${changes.length} change(s)`)
-  console.table(changes.map((change) => ({ kind: change.kind, description: change.description })))
 }
 
 function scheduleDiff() {
@@ -91,13 +89,16 @@ export function startContextChangeWatcher(watcherHooks: WatcherHooks = {}): void
   startedAt = performance.now()
 
   observer = new MutationObserver(scheduleDiff)
-  observer.observe(document.body, { childList: true, subtree: true, attributes: true })
+  observer.observe(document.body, {
+    childList: true,
+    subtree: true,
+    attributes: true,
+    characterData: true,
+  })
 
   for (const type of INTERACTION_EVENTS) {
     document.addEventListener(type, handleInteraction, { capture: true, passive: true })
   }
-
-  console.log('[bui:pipeline] window opened - watching for context changes')
 }
 
 export function currentPageChanges(): PageChange[] {
@@ -107,6 +108,7 @@ export function currentPageChanges(): PageChange[] {
 export function stopContextChangeWatcher(): PageChange[] {
   observer?.disconnect()
   observer = null
+  hooks = {}
 
   if (debounceTimer || maxWaitTimer) runDiff()
   if (debounceTimer) {
@@ -126,8 +128,6 @@ export function stopContextChangeWatcher(): PageChange[] {
   const captured = currentPageChanges()
   changeLog = []
   interactions = []
-  hooks = {}
 
-  console.log(`[bui:pipeline] window closed - ${captured.length} change(s) captured`)
   return captured
 }
