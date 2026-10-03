@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 
+import { requestSignedOutNotice } from '@/services/speech/requestSpeech'
 import { parseTurnAction } from '@/ai/actionSchema'
 import { runAnnotation } from '@/annotation/runAnnotation'
 import type { PenTrace } from '@/annotation/renderAnnotations'
@@ -43,6 +44,8 @@ import { mergeConversationMemory } from '@/session/conversationMemory'
 import { isPendingReplyExpired } from '@/session/pendingReply'
 import type { ActionEvent, PendingReply } from '@/types/api/models.generated'
 
+const SIGNED_OUT_REPEAT_MS = 4000
+
 type BuiConversationHandlers = ActionHandlers & {
   onReadRelatedStatus: (target: string) => Promise<string | undefined>
   onTraceCursor?: PenTrace
@@ -79,6 +82,7 @@ export function useBuiConversation({
   const activeTurnIdRef = useRef<string | null>(null)
   const annotationControllerRef = useRef<AbortController | null>(null)
   const resumeOfferRef = useRef<PendingReply | null>(null)
+  const lastSignedOutNoticeRef = useRef(0)
 
   const speech = useSpeechOutput({ onAwaitingSpeechChange, onSpeakingChange, onAudioErrorChange })
   const workspace = useWorkspacePanel()
@@ -99,6 +103,22 @@ export function useBuiConversation({
     startDiscovery,
     onThinkingChange,
   })
+
+  function announceSignedOut() {
+    setIsUnauthenticated(true)
+    const notice = makeBackendError('unauthorized')
+    showErrorNotice(notice)
+    if (Date.now() - lastSignedOutNoticeRef.current < SIGNED_OUT_REPEAT_MS) return
+    lastSignedOutNoticeRef.current = Date.now()
+    void requestSignedOutNotice().then((result) => {
+      if (!result.ok) return
+      speech.enqueueClip({
+        id: crypto.randomUUID(),
+        text: notice.message,
+        audio: result.data.buffer,
+      })
+    })
+  }
 
   function failTurn(error: BackendError) {
     showErrorNotice(error)
@@ -218,7 +238,7 @@ export function useBuiConversation({
       showError: showErrorNotice,
       setUnspokenText,
       failTurn,
-      onUnauthorized: () => setIsUnauthenticated(true),
+      onUnauthorized: announceSignedOut,
       onAction: handleTurnAction,
       resolveJob: jobs.resolveFromTurn,
       memoryStore: { load: loadConversationMemory, save: saveConversationMemory },
@@ -343,7 +363,7 @@ export function useBuiConversation({
       return
     }
     if (!(await hasSession())) {
-      setIsUnauthenticated(true)
+      announceSignedOut()
       return
     }
     setIsUnauthenticated(false)

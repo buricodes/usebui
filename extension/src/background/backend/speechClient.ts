@@ -20,3 +20,11 @@ export async function synthesizeSpeech(text: string): Promise<BackendResult<Synt
   const contentType = result.data.headers.get('content-type') ?? 'audio/mpeg'
   return { ok: true, data: { buffer, contentType } }
 }
+
+export async function fetchSpokenNotice(reason: string): Promise<BackendResult<SynthesizedSpeech>> {
+  const result = await backendResponse(`/api/v1/speech/notice/${reason}`)
+  if (!result.ok) return result
+  const buffer = await result.data.arrayBuffer()
+  const contentType = result.data.headers.get('content-type') ?? 'audio/mpeg'
+  return { ok: true, data: { buffer, contentType } }
+}

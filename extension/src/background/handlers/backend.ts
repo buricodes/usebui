@@ -5,8 +5,12 @@ import type { HasSessionResponse } from '@/services/auth/protocol'
 import { BUI_DECIDE_MESSAGE, BUI_GENERATE_CONTENT_MESSAGE } from '@/services/decide'
 import type { DecideResult } from '@/services/decide'
 import { BUI_TRACE_MESSAGE } from '@/services/trace/protocol'
-import { synthesizeSpeech } from '@/background/backend/speechClient'
-import { arrayBufferToBase64, BUI_SPEAK_MESSAGE } from '@/services/speech'
+import { fetchSpokenNotice, synthesizeSpeech } from '@/background/backend/speechClient'
+import {
+  arrayBufferToBase64,
+  BUI_SIGNED_OUT_NOTICE_MESSAGE,
+  BUI_SPEAK_MESSAGE,
+} from '@/services/speech'
 import { listen } from '@/messaging'
 
 import { backendJson } from '../backendFetch'
@@ -27,6 +31,12 @@ export function registerBackendHandlers() {
   listen(BUI_TRACE_MESSAGE, (message) => {
     void backendJson('/api/v1/trace', { json: message })
   })
+  listen(BUI_SIGNED_OUT_NOTICE_MESSAGE, async () =>
+    mapResult(await fetchSpokenNotice('signed-out'), (speech) => ({
+      audio: arrayBufferToBase64(speech.buffer),
+      contentType: speech.contentType,
+    })),
+  )
   listen(BUI_SPEAK_MESSAGE, async (message) =>
     mapResult(await synthesizeSpeech(message.text), (speech) => ({
       audio: arrayBufferToBase64(speech.buffer),

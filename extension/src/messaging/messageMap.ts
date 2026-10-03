@@ -88,7 +88,9 @@ import {
 } from '@/services/tasks/protocol'
 import { BUI_TRACE_MESSAGE, type TraceMessageRequest } from '@/services/trace/protocol'
 import {
+  BUI_SIGNED_OUT_NOTICE_MESSAGE,
   BUI_SPEAK_MESSAGE,
+  type SignedOutNoticeRequest,
   type SpeakMessageRequest,
   type SpeechPayload,
 } from '@/services/speech/protocol'
@@ -159,6 +161,7 @@ export interface MessageMap {
   [BUI_LOCATE_MESSAGE]: Entry<LocateMessageRequest, BackendResult<LocateResult | null>>
   [BUI_TRACE_MESSAGE]: Entry<TraceMessageRequest>
   [BUI_SPEAK_MESSAGE]: Entry<SpeakMessageRequest, BackendResult<SpeechPayload>>
+  [BUI_SIGNED_OUT_NOTICE_MESSAGE]: Entry<SignedOutNoticeRequest, BackendResult<SpeechPayload>>
 
   [BUI_TURN_MESSAGE]: Entry<TurnMessageRequest>
   [BUI_TURN_ABORT_MESSAGE]: Entry<TurnAbortMessageRequest>
