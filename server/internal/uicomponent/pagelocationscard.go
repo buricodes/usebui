@@ -12,15 +12,15 @@ type ShowMeOnPageTarget struct {
 	Tint  string `json:"tint"`
 }
 
-type ShowMeOnPageCardData struct {
+type PageLocationsCardData struct {
 	Title        string               `json:"title"`
 	Note         string               `json:"note"`
 	Targets      []ShowMeOnPageTarget `json:"targets"`
 	QuickActions []string             `json:"quickActions"`
 }
 
-func validateShowMeOnPageCard(data json.RawMessage) (json.RawMessage, error) {
-	var d ShowMeOnPageCardData
+func validatePageLocationsCard(data json.RawMessage) (json.RawMessage, error) {
+	var d PageLocationsCardData
 	raw, err := decodeStrict(data, &d)
 	if err != nil {
 		return nil, err

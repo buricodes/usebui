@@ -24,7 +24,7 @@ type RankedChoice struct {
 
 type DecideResult struct {
 	IsActionable        float64            `json:"isActionable"`
-	Action              string             `json:"action"`
+	Action              DecideAction       `json:"action"`
 	Target              string             `json:"target,omitempty"`
 	Confidence          float64            `json:"confidence"`
 	GoalProbability     float64            `json:"goalProbability"`
@@ -70,11 +70,11 @@ type LocateRequest struct {
 }
 
 type LocateResult struct {
-	Found  bool   `json:"found"`
-	X      int    `json:"x"`
-	Y      int    `json:"y"`
-	Action string `json:"action,omitempty"`
-	Label  string `json:"label,omitempty"`
+	Found  bool         `json:"found"`
+	X      int          `json:"x"`
+	Y      int          `json:"y"`
+	Action LocateAction `json:"action,omitempty"`
+	Label  string       `json:"label,omitempty"`
 }
 
 func (r DecideResult) TargetMargin() (top, margin float64) {

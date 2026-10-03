@@ -1,0 +1,31 @@
+[
+  {
+    "event": "transcript.final",
+    "data": {
+      "text": "hello"
+    }
+  },
+  {
+    "event": "reply.sentence",
+    "data": {
+      "index": 0,
+      "text": "Hi there, nice to see you."
+    }
+  },
+  {
+    "event": "audio.chunk",
+    "data": {
+      "sentenceIndex": 0,
+      "seq": 0,
+      "mime": "audio/mpeg",
+      "b64": "YXVkaW86SGkgdGhlcmUsIG5pY2UgdG8gc2VlIHlvdS4="
+    }
+  },
+  {
+    "event": "done",
+    "data": {
+      "totalSentences": 1,
+      "summary": "Then the user said \"hello\" and Bui answered \"Hi there, nice to see you.\"."
+    }
+  }
+]

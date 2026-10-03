@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"server-bui/global"
+	"server-bui/internal/models"
 
 	"server-bui/internal/middlewares"
 	"server-bui/internal/service/job"
@@ -48,13 +49,13 @@ func (jc *JobController) GetStatus(c *gin.Context) {
 		return
 	}
 
-	response.OK(c, gin.H{
-		"id":        j.ID,
-		"agentName": j.AgentName,
-		"type":      j.Type,
-		"status":    j.Status,
-		"result":    json.RawMessage(j.Result),
-		"error":     j.Error.String,
-		"progress":  json.RawMessage(j.Progress),
+	response.OK(c, models.JobStatusResponse{
+		ID:        j.ID,
+		AgentName: models.AgentName(j.AgentName),
+		Type:      models.TaskType(j.Type),
+		Status:    models.JobStatus(j.Status),
+		Result:    json.RawMessage(j.Result),
+		Error:     j.Error.String,
+		Progress:  json.RawMessage(j.Progress),
 	})
 }

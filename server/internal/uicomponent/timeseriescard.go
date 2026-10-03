@@ -5,15 +5,15 @@ import (
 	"fmt"
 )
 
-type TrendCardData struct {
+type TimeSeriesCardData struct {
 	Title      string    `json:"title"`
 	Ranges     []string  `json:"ranges"`
 	Bars       []float64 `json:"bars"`
 	TimeLabels []string  `json:"timeLabels"`
 }
 
-func validateTrendCard(data json.RawMessage) (json.RawMessage, error) {
-	var d TrendCardData
+func validateTimeSeriesCard(data json.RawMessage) (json.RawMessage, error) {
+	var d TimeSeriesCardData
 	raw, err := decodeStrict(data, &d)
 	if err != nil {
 		return nil, err

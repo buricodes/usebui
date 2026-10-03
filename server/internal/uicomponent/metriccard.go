@@ -6,48 +6,48 @@ import (
 	"strconv"
 )
 
-type StatCardValue string
+type MetricCardValue string
 
-func (v *StatCardValue) UnmarshalJSON(b []byte) error {
+func (v *MetricCardValue) UnmarshalJSON(b []byte) error {
 	var s string
 	if err := json.Unmarshal(b, &s); err == nil {
-		*v = StatCardValue(s)
+		*v = MetricCardValue(s)
 		return nil
 	}
 	var f float64
 	if err := json.Unmarshal(b, &f); err != nil {
 		return fmt.Errorf("must be a string or number, got %s", string(b))
 	}
-	*v = StatCardValue(strconv.FormatFloat(f, 'f', -1, 64))
+	*v = MetricCardValue(strconv.FormatFloat(f, 'f', -1, 64))
 	return nil
 }
 
-type StatCardBreakdownItem struct {
-	Label string        `json:"label"`
-	Value StatCardValue `json:"value"`
+type MetricCardBreakdownItem struct {
+	Label string          `json:"label"`
+	Value MetricCardValue `json:"value"`
 }
 
-type StatCardStat struct {
-	ID              string                  `json:"id"`
-	Label           string                  `json:"label"`
-	AccentColor     string                  `json:"accentColor"`
-	Badge           string                  `json:"badge"`
-	Value           StatCardValue           `json:"value"`
-	Unit            string                  `json:"unit"`
-	ProgressPercent float64                 `json:"progressPercent"`
-	Caption         []string                `json:"caption"`
-	Breakdown       []StatCardBreakdownItem `json:"breakdown"`
-	BreakdownLayout string                  `json:"breakdownLayout"`
-	Sparkline       []float64               `json:"sparkline,omitempty"`
-	Note            string                  `json:"note,omitempty"`
+type MetricCardStat struct {
+	ID              string                    `json:"id"`
+	Label           string                    `json:"label"`
+	AccentColor     string                    `json:"accentColor"`
+	Badge           string                    `json:"badge"`
+	Value           MetricCardValue           `json:"value"`
+	Unit            string                    `json:"unit"`
+	ProgressPercent float64                   `json:"progressPercent"`
+	Caption         []string                  `json:"caption"`
+	Breakdown       []MetricCardBreakdownItem `json:"breakdown"`
+	BreakdownLayout string                    `json:"breakdownLayout"`
+	Sparkline       []float64                 `json:"sparkline,omitempty"`
+	Note            string                    `json:"note,omitempty"`
 }
 
-type StatCardData struct {
-	Stat StatCardStat `json:"stat"`
+type MetricCardData struct {
+	Stat MetricCardStat `json:"stat"`
 }
 
-func validateStatCard(data json.RawMessage) (json.RawMessage, error) {
-	var d StatCardData
+func validateMetricCard(data json.RawMessage) (json.RawMessage, error) {
+	var d MetricCardData
 	raw, err := decodeStrict(data, &d)
 	if err != nil {
 		return nil, err

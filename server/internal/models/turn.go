@@ -29,30 +29,30 @@ type AcknowledgmentEvent struct {
 }
 
 type TurnAction struct {
-	Type        string            `json:"type"`
+	Type        TurnType          `json:"type"`
 	Text        string            `json:"text,omitempty"`
 	Goal        string            `json:"goal,omitempty"`
 	Synonyms    []string          `json:"synonyms,omitempty"`
 	Values      map[string]string `json:"values,omitempty"`
-	FinalAction string            `json:"finalAction,omitempty"`
-	Mode        string            `json:"mode,omitempty"`
+	FinalAction FinalAction       `json:"finalAction,omitempty"`
+	Mode        TurnMode          `json:"mode,omitempty"`
 }
 
 type ActionEvent struct {
-	TurnAction
-	AgentName string `json:"agentName,omitempty"`
-	JobID     int64  `json:"jobId,omitempty"`
-	TaskType  string `json:"taskType,omitempty"`
+	TurnAction `tstype:",extends"`
+	AgentName  AgentName `json:"agentName,omitempty"`
+	JobID      int64     `json:"jobId,omitempty"`
+	TaskType   TaskType  `json:"taskType,omitempty"`
 }
 
 type ErrorEvent struct {
-	Stage   string `json:"stage"`
-	Message string `json:"message"`
-	apperr.Info
+	Stage       ErrorStage `json:"stage"`
+	Message     string     `json:"message"`
+	apperr.Info `tstype:",extends"`
 }
 
 type UIBlockInstruction struct {
-	Kind          string          `json:"kind"`
+	Kind          BlockKind       `json:"kind"`
 	Component     string          `json:"component,omitempty"`
 	Data          json.RawMessage `json:"data,omitempty"`
 	Caption       string          `json:"caption,omitempty"`
@@ -62,7 +62,7 @@ type UIBlockInstruction struct {
 
 type UIBlockEvent struct {
 	ID        string          `json:"id"`
-	Kind      string          `json:"kind"`
+	Kind      BlockKind       `json:"kind"`
 	Component string          `json:"component,omitempty"`
 	Data      json.RawMessage `json:"data,omitempty"`
 	Caption   string          `json:"caption,omitempty"`
@@ -74,8 +74,8 @@ type UIRevealEvent struct {
 }
 
 type PendingJobStatus struct {
-	JobID  int64  `json:"jobId"`
-	Status string `json:"status"`
+	JobID  int64     `json:"jobId"`
+	Status JobStatus `json:"status"`
 }
 
 type DoneEvent struct {
@@ -99,21 +99,17 @@ type JourneyPage struct {
 	Changes       []PageChange `json:"changes,omitempty"`
 }
 
-type SpokenActivity struct {
-	Journey     []JourneyPage
-	PageChanges []PageChange
-}
-
-func (a SpokenActivity) Empty() bool {
-	return len(a.Journey) == 0 && len(a.PageChanges) == 0
-}
-
-func (a SpokenActivity) PassedThrough() int {
-	count := 0
-	for _, page := range a.Journey {
-		if page.PassedThrough {
-			count++
-		}
-	}
-	return count
+type TurnPayload struct {
+	Context           BrowserContext     `json:"context"`
+	Transcript        string             `json:"transcript,omitempty"`
+	ClientSttMs       int                `json:"clientSttMs,omitempty"`
+	HistorySummary    string             `json:"historySummary,omitempty"`
+	RecentTurns       []ConversationTurn `json:"recentTurns,omitempty"`
+	LastInteraction   *LastInteraction   `json:"lastInteraction,omitempty"`
+	GestureCandidates []GestureCandidate `json:"gestureCandidates,omitempty"`
+	PendingReply      *PendingReply      `json:"pendingReply,omitempty"`
+	PageChanges       []PageChange       `json:"pageChanges,omitempty"`
+	Journey           []JourneyPage      `json:"journey,omitempty"`
+	Proactive         bool               `json:"proactive,omitempty"`
+	PendingJobID      int64              `json:"pendingJobId,omitempty"`
 }

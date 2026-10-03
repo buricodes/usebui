@@ -25,7 +25,7 @@ func (c *Client) Transcribe(ctx context.Context, audio []byte, contentType strin
 
 	release, err := slots.Acquire(ctx, c.transcription.sem)
 	if err != nil {
-		return "", "", err      
+		return "", "", err
 	}
 	defer release()
 

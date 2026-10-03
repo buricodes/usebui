@@ -46,7 +46,7 @@ func buildDiscoverState(page models.DiscoverPage) string {
 }
 
 func describeDiscoverLink(link models.DiscoverLink) string {
-	parts := []string{link.Landmark}
+	parts := []string{string(link.Landmark)}
 	if link.Path != "" {
 		parts = append(parts, link.Path)
 	}

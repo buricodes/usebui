@@ -42,12 +42,12 @@ type BrowserContext struct {
 }
 
 type MediaSurface struct {
-	Kind     string `json:"kind"`
-	Share    int    `json:"share"`
-	Label    string `json:"label,omitempty"`
-	Paused   *bool  `json:"paused,omitempty"`
-	Time     *int   `json:"time,omitempty"`
-	Duration *int   `json:"duration,omitempty"`
+	Kind     MediaKind `json:"kind"`
+	Share    int       `json:"share"`
+	Label    string    `json:"label,omitempty"`
+	Paused   *bool     `json:"paused,omitempty"`
+	Time     *int      `json:"time,omitempty"`
+	Duration *int      `json:"duration,omitempty"`
 }
 
 type ContextVerification struct {
@@ -61,8 +61,8 @@ type ContextVerification struct {
 }
 
 type ObservationEvent struct {
-	Type  string `json:"type"`
-	Label string `json:"label,omitempty"`
+	Type  ObservationEventType `json:"type"`
+	Label string               `json:"label,omitempty"`
 }
 
 type BuiActionInput struct {
@@ -75,9 +75,9 @@ type BuiActionInput struct {
 
 type LastInteraction struct {
 	UserRequest    string              `json:"userRequest"`
-	Action         BuiActionInput      `json:"action"`
-	Verification   ContextVerification `json:"verification"`
-	Events         []ObservationEvent  `json:"events"`
+	Action         BuiActionInput      `json:"action,omitempty"`
+	Verification   ContextVerification `json:"verification,omitempty"`
+	Events         []ObservationEvent  `json:"events,omitempty"`
 	ContextChanges []string            `json:"contextChanges,omitempty"`
 	Tripwires      []string            `json:"tripwires,omitempty"`
 	Expected       string              `json:"expected,omitempty"`
@@ -95,11 +95,5 @@ type ConversationTurn struct {
 type PendingReply struct {
 	UnspokenText string `json:"unspokenText"`
 	PageTitle    string `json:"pageTitle"`
-}
-
-type PendingJob struct {
-	AgentName string
-	Status    string
-	Result    string
-	Error     string
+	Offered      bool   `json:"offered,omitempty"`
 }

@@ -2,8 +2,10 @@ package elevenlabs
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"time"
 
 	"server-bui/pkg/httpx"
 	"server-bui/pkg/slots"
@@ -49,4 +51,14 @@ func (c *Client) Synthesize(ctx context.Context, text string) ([]byte, string, e
 		return nil, "", fmt.Errorf("elevenlabs: reading audio response: %w", err)
 	}
 	return audio, speechContentType, nil
+}
+
+func (c *Client) SynthesizeBase64(ctx context.Context, text string) (mime, b64 string, ttsMs int64, err error) {
+	started := time.Now()
+	audio, mime, err := c.Synthesize(ctx, text)
+	ttsMs = time.Since(started).Milliseconds()
+	if err != nil {
+		return "", "", ttsMs, err
+	}
+	return mime, base64.StdEncoding.EncodeToString(audio), ttsMs, nil
 }

@@ -162,7 +162,7 @@ func clock(seconds int) string {
 func describeMedia(media []models.MediaSurface) string {
 	parts := make([]string, 0, len(media))
 	for _, m := range media {
-		part := m.Kind
+		part := string(m.Kind)
 		if m.Label != "" {
 			part += fmt.Sprintf(` "%s"`, m.Label)
 		}
@@ -187,7 +187,7 @@ type observation struct {
 	confidence string
 }
 
-func hasEventType(events []models.ObservationEvent, t string) bool {
+func hasEventType(events []models.ObservationEvent, t models.ObservationEventType) bool {
 	for _, e := range events {
 		if e.Type == t {
 			return true
@@ -197,13 +197,13 @@ func hasEventType(events []models.ObservationEvent, t string) bool {
 }
 
 func observeOutcome(action models.BuiActionInput, verification models.ContextVerification, events []models.ObservationEvent) observation {
-	if hasEventType(events, "TargetNotFound") {
+	if hasEventType(events, models.ObservationEventTypeTargetNotFound) {
 		return observation{succeeded: false, confidence: "strong"}
 	}
 	if action.Type == "fill" {
-		return observation{succeeded: hasEventType(events, "FieldValueConfirmed"), confidence: "strong"}
+		return observation{succeeded: hasEventType(events, models.ObservationEventTypeFieldValueConfirmed), confidence: "strong"}
 	}
-	if hasEventType(events, "ModalOpened") {
+	if hasEventType(events, models.ObservationEventTypeModalOpened) {
 		return observation{succeeded: true, confidence: "strong"}
 	}
 
@@ -238,7 +238,7 @@ func describeOutcomeFacts(action models.BuiActionInput, verification models.Cont
 	if action.Type == "fill" && !obs.succeeded {
 		verdict = "The fill did not take."
 	}
-	if hasEventType(events, "TargetNotFound") {
+	if hasEventType(events, models.ObservationEventTypeTargetNotFound) {
 		verdict = ""
 	}
 	if len(events) == 0 {
@@ -264,7 +264,7 @@ func describeOutcome(action models.BuiActionInput, verification models.ContextVe
 		eventSummary = strings.Join(parts, "; ")
 	}
 
-	if hasEventType(events, "TargetNotFound") {
+	if hasEventType(events, models.ObservationEventTypeTargetNotFound) {
 		return fmt.Sprintf(
 			"Observation: %s. Don't reuse that exact wording — look carefully at the "+
 				"current snapshot for text that appears there verbatim, or reconsider whether this is "+
@@ -449,6 +449,10 @@ func FormatGestureCandidates(candidates []models.GestureCandidate) string {
 }
 
 func FormatPendingReply(pr models.PendingReply) string {
+	if pr.Offered {
+		return "Still unsaid from the reply a navigation cut short, which you came back to last turn: " + orNone(pr.UnspokenText) + "\n" +
+			"That reply was about: " + orNone(pr.PageTitle)
+	}
 	return "Left unsaid before the navigation: " + orNone(pr.UnspokenText) + "\n" +
 		"The reply was about: " + orNone(pr.PageTitle)
 }

@@ -1,12 +1,10 @@
-package controller
+package turn
 
 import (
 	"crypto/rand"
 	"encoding/hex"
 	"strconv"
 	"time"
-
-	"github.com/gin-gonic/gin"
 
 	"server-bui/global"
 	"server-bui/internal/models"
@@ -19,10 +17,10 @@ type pendingBlockReveal struct {
 	revealed      bool
 }
 
-func (tc *TurnController) emitBlocks(c *gin.Context, blocks []models.UIBlockInstruction) (emitted int, reveals []pendingBlockReveal) {
+func (r *run) emitBlocks(blocks []models.UIBlockInstruction) (emitted int, reveals []pendingBlockReveal) {
 	for _, b := range blocks {
 		id := newBlockID()
-		if tc.emitUIBlock(c, id, b) {
+		if r.emitUIBlock(id, b) {
 			emitted++
 			reveals = append(reveals, pendingBlockReveal{id: id, afterSentence: b.AfterSentence})
 		}
@@ -30,7 +28,7 @@ func (tc *TurnController) emitBlocks(c *gin.Context, blocks []models.UIBlockInst
 	return emitted, reveals
 }
 
-func (tc *TurnController) emitUIBlock(c *gin.Context, id string, b models.UIBlockInstruction) bool {
+func (r *run) emitUIBlock(id string, b models.UIBlockInstruction) bool {
 	switch b.Kind {
 	case "component":
 		spec, ok := uicomponent.Lookup(b.Component)
@@ -50,7 +48,7 @@ func (tc *TurnController) emitUIBlock(c *gin.Context, id string, b models.UIBloc
 		}
 
 		global.Logger.Info("ui block validated and emitted", "blockId", id, "kind", "component", "component", b.Component)
-		tc.emit(c, "ui.block", models.UIBlockEvent{ID: id, Kind: "component", Component: b.Component, Data: normalized, Caption: b.Caption})
+		r.out.Emit(models.TurnEventNameBlock, models.UIBlockEvent{ID: id, Kind: "component", Component: b.Component, Data: normalized, Caption: b.Caption})
 		return true
 
 	case "text":
@@ -60,7 +58,7 @@ func (tc *TurnController) emitUIBlock(c *gin.Context, id string, b models.UIBloc
 		}
 
 		global.Logger.Info("ui block validated and emitted", "blockId", id, "kind", "text")
-		tc.emit(c, "ui.block", models.UIBlockEvent{ID: id, Kind: "text", Text: b.Text})
+		r.out.Emit(models.TurnEventNameBlock, models.UIBlockEvent{ID: id, Kind: "text", Text: b.Text})
 		return true
 
 	default:

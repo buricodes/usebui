@@ -10,7 +10,7 @@ import (
 	"server-bui/pkg/slots"
 )
 
-type ClaudeAPIProvider struct {
+type TextModel struct {
 	label     string
 	client    *anthropic.Client
 	model     string
@@ -20,8 +20,8 @@ type ClaudeAPIProvider struct {
 	sem       chan struct{}
 }
 
-func NewClaudeAPIProvider(label, apiKey string, cfg setting.AnthropicSettings) *ClaudeAPIProvider {
-	return &ClaudeAPIProvider{
+func NewTextModel(label, apiKey string, cfg setting.AnthropicSettings) *TextModel {
+	return &TextModel{
 		label:     label,
 		client:    anthropic.New(apiKey),
 		model:     cfg.Model,
@@ -42,7 +42,7 @@ func buildMessageContent(message string, cacheablePrefixLen int) []anthropic.Con
 	}
 }
 
-func (p *ClaudeAPIProvider) Complete(
+func (p *TextModel) Complete(
 	ctx context.Context,
 	systemInstruction, message string,
 	cacheablePrefixLen int,

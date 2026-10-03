@@ -143,7 +143,7 @@ func applyAnswers(answers map[string]jevAnswer, refDescriptions map[string]strin
 		result.IsActionable = a.Noul
 	}
 	if a, ok := answers["action"]; ok {
-		result.Action = a.Choice
+		result.Action = models.DecideAction(a.Choice)
 		result.Confidence = a.Confidence
 		result.ActionProbabilities = a.Probabilities
 	}

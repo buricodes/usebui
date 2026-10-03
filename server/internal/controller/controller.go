@@ -25,7 +25,7 @@ func NewContainer(services *service.Container, clerkWebhookSecret string) *Conta
 		PaymentController:       NewPaymentController(services.PaymentService),
 		SpeechController:        NewSpeechController(services.ElevenLabs),
 		TranscriptionController: NewTranscriptionController(services.ElevenLabs),
-		TurnController:          NewTurnController(services.AIService, services.AcknowledgmentService, services.ElevenLabs, services.JobService),
+		TurnController:          NewTurnController(services.TurnService),
 		WebhookController:       NewWebhookController(services.UserService, services.PaymentService, clerkWebhookSecret),
 	}
 }

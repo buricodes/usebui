@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"server-bui/internal/models"
 	"server-bui/internal/repo"
 	"server-bui/internal/service/ai"
 
@@ -20,8 +21,6 @@ import (
 func detachedWriteContext() (context.Context, context.CancelFunc) {
 	return context.WithTimeout(context.Background(), 15*time.Second)
 }
-
-var AgentNames = []string{"Wren", "Fig", "Moss", "Ash", "Sable"}
 
 var ErrAllAgentsBusy = fmt.Errorf("all agents busy: %w", apperr.ErrBusy)
 
@@ -52,9 +51,9 @@ type JobService struct {
 }
 
 func NewJobService(queries *repo.Queries, aiService *ai.AIService) *JobService {
-	pool := make(chan string, len(AgentNames))
-	for _, name := range AgentNames {
-		pool <- name
+	pool := make(chan string, len(models.AgentNames))
+	for _, name := range models.AgentNames {
+		pool <- string(name)
 	}
 	return &JobService{queries: queries, aiService: aiService, pool: pool}
 }

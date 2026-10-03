@@ -112,7 +112,7 @@ func annotateSettings() setting.AnnotateSettings {
 func TestTurnRequestIsUnchanged(t *testing.T) {
 	transport := capture(t)
 	var streamed strings.Builder
-	text, err := NewClaudeAPIProvider("test", "key", anthropicSettings("high")).
+	text, err := NewTextModel("test", "key", anthropicSettings("high")).
 		Complete(context.Background(), "SYSTEM", "prefix|rest", 7, json.RawMessage(`{"type":"object"}`), func(d string) { streamed.WriteString(d) })
 	if err != nil {
 		t.Fatal(err)
@@ -125,7 +125,7 @@ func TestTurnRequestIsUnchanged(t *testing.T) {
 
 func TestFastRequestIsUnchanged(t *testing.T) {
 	transport := capture(t)
-	text, err := NewClaudeAPIProvider("test", "key", anthropicSettings("")).Complete(context.Background(), "SYSTEM", "message", 0, nil, nil)
+	text, err := NewTextModel("test", "key", anthropicSettings("")).Complete(context.Background(), "SYSTEM", "message", 0, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

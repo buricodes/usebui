@@ -1,0 +1,84 @@
+package turn
+
+import (
+	"context"
+	"strings"
+	"time"
+
+	"server-bui/internal/models"
+	"server-bui/internal/service/ai"
+	"server-bui/internal/service/elevenlabs"
+	"server-bui/internal/service/job"
+	"server-bui/pkg/apperr"
+)
+
+type Emitter interface {
+	Emit(event models.TurnEventName, payload any)
+	Error(stage models.ErrorStage, err error) *apperr.Error
+}
+
+type Request struct {
+	Start             time.Time
+	UserID            int64
+	Audio             []byte
+	AudioContentType  string
+	Transcript        string
+	ClientSttMs       string
+	ContextRaw        string
+	BrowserContext    models.BrowserContext
+	HistorySummary    string
+	RecentTurns       []models.ConversationTurn
+	LastInteraction   *models.LastInteraction
+	GestureCandidates []models.GestureCandidate
+	PendingReply      *models.PendingReply
+	Activity          models.SpokenActivity
+	PendingJobID      int64
+	Proactive         bool
+}
+
+type Service struct {
+	ai         *ai.AIService
+	ack        *ai.AcknowledgmentService
+	elevenLabs *elevenlabs.Client
+	jobs       *job.JobService
+}
+
+func NewService(aiService *ai.AIService, ack *ai.AcknowledgmentService, elevenLabs *elevenlabs.Client, jobs *job.JobService) *Service {
+	return &Service{ai: aiService, ack: ack, elevenLabs: elevenLabs, jobs: jobs}
+}
+
+type run struct {
+	*Service
+	ctx        context.Context
+	req        Request
+	out        Emitter
+	spoken     int
+	pendingJob *models.PendingJobStatus
+}
+
+func (s *Service) Run(ctx context.Context, req Request, out Emitter) {
+	r := &run{Service: s, ctx: ctx, req: req, out: out}
+
+	transcript, ok := r.transcribe()
+	if !ok {
+		return
+	}
+	if !req.Proactive && strings.TrimSpace(transcript) == "" {
+		r.nothingHeard()
+		return
+	}
+
+	acks := r.startAcknowledgment(transcript)
+	pendingJob := r.loadPendingJob()
+	message, prefixLen := r.composePrompt(transcript, pendingJob)
+	streamed := r.streamAndSpeak(message, prefixLen, acks)
+	r.finish(transcript, streamed)
+}
+
+func (r *run) elapsedMs() int64 {
+	return time.Since(r.req.Start).Milliseconds()
+}
+
+func (r *run) done(summary string) {
+	r.out.Emit(models.TurnEventNameDone, models.DoneEvent{TotalSentences: r.spoken, Summary: summary, PendingJob: r.pendingJob})
+}

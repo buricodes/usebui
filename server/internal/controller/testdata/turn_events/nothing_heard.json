@@ -1,0 +1,30 @@
+[
+  {
+    "event": "transcript.final",
+    "data": {
+      "text": ""
+    }
+  },
+  {
+    "event": "reply.sentence",
+    "data": {
+      "index": 0,
+      "text": "I didn't catch that. Try again?"
+    }
+  },
+  {
+    "event": "audio.chunk",
+    "data": {
+      "sentenceIndex": 0,
+      "seq": 0,
+      "mime": "audio/mpeg",
+      "b64": "YXVkaW86SSBkaWRuJ3QgY2F0Y2ggdGhhdC4gVHJ5IGFnYWluPw=="
+    }
+  },
+  {
+    "event": "done",
+    "data": {
+      "totalSentences": 1
+    }
+  }
+]

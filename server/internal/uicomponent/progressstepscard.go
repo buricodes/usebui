@@ -11,13 +11,13 @@ type WorkingOnItStep struct {
 	Status string `json:"status"`
 }
 
-type WorkingOnItCardData struct {
+type ProgressStepsCardData struct {
 	Title string            `json:"title"`
 	Steps []WorkingOnItStep `json:"steps"`
 }
 
-func validateWorkingOnItCard(data json.RawMessage) (json.RawMessage, error) {
-	var d WorkingOnItCardData
+func validateProgressStepsCard(data json.RawMessage) (json.RawMessage, error) {
+	var d ProgressStepsCardData
 	raw, err := decodeStrict(data, &d)
 	if err != nil {
 		return nil, err

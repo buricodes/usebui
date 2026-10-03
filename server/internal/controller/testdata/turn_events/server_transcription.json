@@ -1,0 +1,31 @@
+[
+  {
+    "event": "transcript.final",
+    "data": {
+      "text": "what is this page"
+    }
+  },
+  {
+    "event": "reply.sentence",
+    "data": {
+      "index": 0,
+      "text": "It is an example page."
+    }
+  },
+  {
+    "event": "audio.chunk",
+    "data": {
+      "sentenceIndex": 0,
+      "seq": 0,
+      "mime": "audio/mpeg",
+      "b64": "YXVkaW86SXQgaXMgYW4gZXhhbXBsZSBwYWdlLg=="
+    }
+  },
+  {
+    "event": "done",
+    "data": {
+      "totalSentences": 1,
+      "summary": "Asked."
+    }
+  }
+]

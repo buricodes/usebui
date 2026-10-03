@@ -7,6 +7,7 @@ import (
 	"server-bui/internal/service/job"
 	"server-bui/internal/service/payment_service"
 	"server-bui/internal/service/payment_service/dodo"
+	"server-bui/internal/service/turn"
 	"server-bui/internal/service/user"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -21,16 +22,19 @@ type Container struct {
 	ElevenLabs            *elevenlabs.Client
 	UserService           *user.UserService
 	PaymentService        *payment_service.PaymentService
+	TurnService           *turn.Service
 }
 
 func NewServiceContainer(q *repo.Queries, aiService *ai.AIService, ackService *ai.AcknowledgmentService, annotateService *ai.AnnotateService, jevService *ai.JevService, elevenLabs *elevenlabs.Client, pool *pgxpool.Pool) *Container {
 	dodoAdapter := dodo.NewDodoPaymentAdapter()
+	jobService := job.NewJobService(q, aiService)
 	return &Container{
 		AIService:             aiService,
 		AcknowledgmentService: ackService,
 		AnnotateService:       annotateService,
 		JevService:            jevService,
-		JobService:            job.NewJobService(q, aiService),
+		JobService:            jobService,
+		TurnService:           turn.NewService(aiService, ackService, elevenLabs, jobService),
 		ElevenLabs:            elevenLabs,
 		UserService:           user.NewUserService(q),
 		PaymentService:        payment_service.NewPaymentService(q, dodoAdapter, pool),

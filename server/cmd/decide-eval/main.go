@@ -247,7 +247,7 @@ func (f fixtureFile) replay(ctx context.Context, jev *ai.JevService, c evalCase)
 
 func describeRun(decision models.DecideResult, labels map[string]string) runResult {
 	r := runResult{
-		Action:   decision.Action,
+		Action:   string(decision.Action),
 		Target:   decision.Target,
 		Label:    labels[decision.Target],
 		GoalDone: decision.GoalDone,

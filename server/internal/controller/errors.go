@@ -17,10 +17,10 @@ func failWith(c *gin.Context, scope string, err error) {
 	response.Error(c, e)
 }
 
-func emitError(c *gin.Context, stage string, err error) *apperr.Error {
-	e := classifyAndLog(stage, err)
+func emitError(c *gin.Context, stage models.ErrorStage, err error) *apperr.Error {
+	e := classifyAndLog(string(stage), err)
 	if e.Reason != apperr.ReasonCancelled {
-		emitSSE(c, "error", models.ErrorEvent{Stage: stage, Message: e.Message, Info: e.Info})
+		emitSSE(c, models.TurnEventNameError, models.ErrorEvent{Stage: stage, Message: e.Message, Info: e.Info})
 	}
 	return e
 }

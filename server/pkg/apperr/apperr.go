@@ -9,34 +9,10 @@ import (
 	"strings"
 )
 
-type Reason string
-
-const (
-	ReasonUnauthorized        Reason = "unauthorized"
-	ReasonInvalidRequest      Reason = "invalid_request"
-	ReasonNotFound            Reason = "not_found"
-	ReasonConflict            Reason = "conflict"
-	ReasonTooLarge            Reason = "too_large"
-	ReasonOutOfCredits        Reason = "out_of_credits"
-	ReasonRateLimited         Reason = "rate_limited"
-	ReasonUpstreamAuth        Reason = "upstream_auth"
-	ReasonBusy                Reason = "busy"
-	ReasonTimeout             Reason = "timeout"
-	ReasonUpstreamUnavailable Reason = "upstream_unavailable"
-	ReasonCancelled           Reason = "cancelled"
-	ReasonInternal            Reason = "internal"
-)
-
 var (
 	ErrBusy           = errors.New("busy")
 	ErrInvalidRequest = errors.New("invalid request")
 	ErrUnavailable    = errors.New("unavailable")
-)
-
-const (
-	ProviderElevenLabs = "elevenlabs"
-	ProviderAnthropic  = "anthropic"
-	ProviderOpenRouter = "openrouter"
 )
 
 type UpstreamError struct {
@@ -61,13 +37,6 @@ func Upstream(provider string, status int, body string) error {
 
 func Transport(provider string, err error) error {
 	return &UpstreamError{Provider: provider, Err: err}
-}
-
-type Info struct {
-	Reason    Reason `json:"reason"`
-	Provider  string `json:"provider,omitempty"`
-	Retryable bool   `json:"retryable"`
-	Detail    string `json:"detail,omitempty"`
 }
 
 type Error struct {

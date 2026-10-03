@@ -1,4 +1,4 @@
-package controller
+package turn
 
 import (
 	"encoding/json"
@@ -48,7 +48,7 @@ func detectEarlyAnnotate(raw string) (turnCompletion, bool) {
 	return turnCompletion{TurnAction: models.TurnAction{Type: "annotate", Text: text, Goal: goal}}, true
 }
 
-func shouldSpeakTurnText(turnType string, ackSpoken bool) bool {
+func shouldSpeakTurnText(turnType models.TurnType, ackSpoken bool) bool {
 	switch turnType {
 	case "annotate", "background_task":
 		return false
@@ -59,7 +59,7 @@ func shouldSpeakTurnText(turnType string, ackSpoken bool) bool {
 	}
 }
 
-func isHandOff(turnType string) bool {
+func isHandOff(turnType models.TurnType) bool {
 	switch turnType {
 	case "doing", "annotate", "discover":
 		return true

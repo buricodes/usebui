@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"time"
 
@@ -43,14 +42,19 @@ func (ac *AnnotateController) Annotate(c *gin.Context) {
 		return
 	}
 
-	question := strings.TrimSpace(c.PostForm("question"))
+	raw := []byte(c.PostForm("payload"))
+	var payload models.AnnotatePayload
+	if err := json.Unmarshal(raw, &payload); err != nil {
+		response.Fail(c, http.StatusBadRequest, "payload is required and must be valid AnnotatePayload JSON")
+		return
+	}
+	question := strings.TrimSpace(payload.Question)
 	if question == "" {
 		response.Fail(c, http.StatusBadRequest, "missing question")
 		return
 	}
-	width, errW := strconv.Atoi(c.PostForm("imageWidth"))
-	height, errH := strconv.Atoi(c.PostForm("imageHeight"))
-	if errW != nil || errH != nil || width <= 0 || height <= 0 {
+	width, height := payload.ImageWidth, payload.ImageHeight
+	if width <= 0 || height <= 0 {
 		response.Fail(c, http.StatusBadRequest, "imageWidth and imageHeight must be positive integers")
 		return
 	}
@@ -66,12 +70,11 @@ func (ac *AnnotateController) Annotate(c *gin.Context) {
 	}
 
 	pageContext := ""
-	if raw := c.PostForm("context"); raw != "" {
-		var browserCtx models.BrowserContext
-		if err := json.Unmarshal([]byte(raw), &browserCtx); err != nil {
-			global.Logger.Warn("annotate: ignoring unreadable page context", "error", err.Error())
-		} else {
-			pageContext = prompt.FormatBrowserContext(browserCtx)
+	contextRaw := ""
+	if payload.Context != nil {
+		pageContext = prompt.FormatBrowserContext(*payload.Context)
+		if encoded, err := json.Marshal(payload.Context); err == nil {
+			contextRaw = string(encoded)
 		}
 	}
 
@@ -79,7 +82,7 @@ func (ac *AnnotateController) Annotate(c *gin.Context) {
 	ctx := c.Request.Context()
 
 	var drawn []models.Annotation
-	steps := make(chan annotation.Step, annotateStepBuffer)
+	steps := make(chan models.AnnotateStep, annotateStepBuffer)
 	spoken := make(chan struct{})
 	go func() {
 		defer close(spoken)
@@ -92,7 +95,7 @@ func (ac *AnnotateController) Annotate(c *gin.Context) {
 		MediaType:   mediaType,
 		Width:       width,
 		Height:      height,
-	}, func(step annotation.Step) {
+	}, func(step models.AnnotateStep) {
 		drawn = append(drawn, step.Annotations...)
 		if step.Index == 0 {
 			global.Logger.Info("annotate first step ready", "elapsedMs", time.Since(start).Milliseconds(), "marks", len(step.Annotations))
@@ -121,24 +124,24 @@ func (ac *AnnotateController) Annotate(c *gin.Context) {
 		"imageHeight", height,
 		"hasPageContext", pageContext != "",
 		"steps", assembler.Steps(),
-		"level", annotation.Rung(drawn),
+		"level", annotation.DrawingLevel(drawn),
 		"framesRejected", stats.FramesRejected,
 		"framesRepaired", stats.FramesRepaired,
 		"marksReceived", assembler.Report.Received,
 		"dropped", assembler.Report.Dropped,
 	)
 	if global.Config.Annotate.SaveFixtures {
-		saveFixture(question, image, mediaType, c.PostForm("context"))
+		saveFixture(question, image, mediaType, contextRaw)
 	}
-	emitSSE(c, "done", annotateDoneEvent{Steps: assembler.Steps()})
+	emitSSE(c, models.AnnotateEventNameDone, models.AnnotateDoneEvent{Steps: assembler.Steps()})
 }
 
-func (ac *AnnotateController) speakSteps(c *gin.Context, ctx context.Context, steps <-chan annotation.Step) {
+func (ac *AnnotateController) speakSteps(c *gin.Context, ctx context.Context, steps <-chan models.AnnotateStep) {
 	ttsFailureReported := false
 	for step := range steps {
-		event := annotateStepEvent{Step: step}
+		event := models.AnnotateStepEvent{AnnotateStep: step}
 		if step.Text != "" {
-			mime, b64, _, err := synthesizeAudio(ctx, ac.elevenLabs, step.Text)
+			mime, b64, _, err := ac.elevenLabs.SynthesizeBase64(ctx, step.Text)
 			if err != nil {
 				global.Logger.Warn("annotate: tts failed for step", "index", step.Index, "error", err.Error())
 				if !ttsFailureReported {
@@ -148,18 +151,8 @@ func (ac *AnnotateController) speakSteps(c *gin.Context, ctx context.Context, st
 			}
 			event.Mime, event.B64 = mime, b64
 		}
-		emitSSE(c, "step", event)
+		emitSSE(c, models.AnnotateEventNameStep, event)
 	}
-}
-
-type annotateStepEvent struct {
-	annotation.Step
-	Mime string `json:"mime,omitempty"`
-	B64  string `json:"b64,omitempty"`
-}
-
-type annotateDoneEvent struct {
-	Steps int `json:"steps"`
 }
 
 func saveFixture(question string, image []byte, mediaType, pageContext string) {

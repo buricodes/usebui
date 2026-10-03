@@ -15,12 +15,12 @@ const (
 	modelSpace     = 1000
 )
 
-var primitives = map[string]bool{
+var primitives = map[models.AnnotationPrimitive]bool{
 	"box": true, "highlight": true, "underline": true, "arrow": true,
 	"circle": true, "label": true, "strike": true, "bracket": true,
 }
 
-var geometryPrimitives = map[string]bool{"line": true, "curve": true, "marker": true, "text": true}
+var geometryPrimitives = map[models.AnnotationPrimitive]bool{"line": true, "curve": true, "marker": true, "text": true}
 
 const (
 	minGeometryBoxPx   = 4
@@ -28,33 +28,26 @@ const (
 	maxTone            = 5
 )
 
-var emphases = map[string]bool{"primary": true, "secondary": true, "muted": true}
+var emphases = map[models.AnnotationEmphasis]bool{"primary": true, "secondary": true, "muted": true}
 
 type rawAnnotation struct {
-	Type       string      `json:"type"`
-	Box        []float64   `json:"box"`
-	Points     [][]float64 `json:"points"`
-	Dashed     bool        `json:"dashed"`
-	Arrow      bool        `json:"arrow"`
-	Space      string      `json:"space"`
-	Confidence string      `json:"confidence"`
-	Role       string      `json:"role"`
-	Fill       bool        `json:"fill"`
-	Tone       int         `json:"tone"`
-	Text       string      `json:"text"`
-	Emphasis   string      `json:"emphasis"`
+	Type       models.AnnotationPrimitive  `json:"type"`
+	Box        []float64                   `json:"box"`
+	Points     [][]float64                 `json:"points"`
+	Dashed     bool                        `json:"dashed"`
+	Arrow      bool                        `json:"arrow"`
+	Space      models.AnnotationSpace      `json:"space"`
+	Confidence models.AnnotationConfidence `json:"confidence"`
+	Role       models.AnnotationRole       `json:"role"`
+	Fill       bool                        `json:"fill"`
+	Tone       int                         `json:"tone"`
+	Text       string                      `json:"text"`
+	Emphasis   models.AnnotationEmphasis   `json:"emphasis"`
 }
 
 type Report struct {
 	Received int
 	Dropped  []string
-}
-
-type Step struct {
-	Index       int                 `json:"index"`
-	Text        string              `json:"text"`
-	Annotations []models.Annotation `json:"annotations"`
-	Keep        bool                `json:"keep,omitempty"`
 }
 
 type Assembler struct {
@@ -74,10 +67,10 @@ func (a *Assembler) Steps() int {
 	return a.steps
 }
 
-func (a *Assembler) AddStep(say string, marks []rawAnnotation) Step {
+func (a *Assembler) AddStep(say string, marks []rawAnnotation) models.AnnotateStep {
 	index := a.steps
 	a.steps++
-	step := Step{Index: index, Text: strings.TrimSpace(say), Annotations: []models.Annotation{}}
+	step := models.AnnotateStep{Index: index, Text: strings.TrimSpace(say), Annotations: []models.Annotation{}}
 	a.Report.Received += len(marks)
 	for i, mark := range marks {
 		sketch := mark.Space == "sketch"

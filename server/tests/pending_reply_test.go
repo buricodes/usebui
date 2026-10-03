@@ -23,6 +23,11 @@ func TestFormatPendingReply(t *testing.T) {
 			reply: models.PendingReply{UnspokenText: "one more thing."},
 			want:  "Left unsaid before the navigation: \"one more thing.\"\nThe reply was about: none",
 		},
+		{
+			name:  "offered last turn",
+			reply: models.PendingReply{UnspokenText: "and it has two repositories.", PageTitle: "buricodes", Offered: true},
+			want:  "Still unsaid from the reply a navigation cut short, which you came back to last turn: \"and it has two repositories.\"\nThat reply was about: \"buricodes\"",
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

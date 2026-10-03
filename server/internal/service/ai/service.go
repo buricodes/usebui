@@ -1,6 +1,6 @@
 package ai
 
 type AIService struct {
-	Turn *ClaudeAPIProvider
-	Fast *ClaudeAPIProvider
+	Turn *TextModel
+	Fast *TextModel
 }

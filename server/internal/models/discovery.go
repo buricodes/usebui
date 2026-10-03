@@ -7,12 +7,12 @@ type DiscoverHeading struct {
 }
 
 type DiscoverLink struct {
-	ID          string `json:"id"`
-	Label       string `json:"label"`
-	Href        string `json:"href"`
-	Landmark    string `json:"landmark"`
-	Path        string `json:"path,omitempty"`
-	Description string `json:"description,omitempty"`
+	ID          string   `json:"id"`
+	Label       string   `json:"label"`
+	Href        string   `json:"href"`
+	Landmark    Landmark `json:"landmark"`
+	Path        string   `json:"path,omitempty"`
+	Description string   `json:"description,omitempty"`
 }
 
 type DiscoverPage struct {
