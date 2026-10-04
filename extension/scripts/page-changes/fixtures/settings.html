@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Account settings</title>
+    <style>
+      body {
+        font: 15px system-ui;
+        margin: 40px;
+      }
+      [role='dialog'] {
+        position: fixed;
+        inset: 80px auto auto 80px;
+        width: 360px;
+        padding: 20px;
+        background: #fff;
+        border: 1px solid #999;
+      }
+      [role='tooltip'] {
+        position: fixed;
+        top: 10px;
+        right: 10px;
+        background: #222;
+        color: #fff;
+        padding: 4px 8px;
+      }
+    </style>
+  </head>
+  <body>
+    <nav aria-label="Main menu">
+      <a href="#home">Home</a><a href="#homes">Homes</a><a href="#residents">Residents</a>
+      <a href="#logs">Daily logs</a><a href="#incidents">Incidents</a
+      ><a href="#medication">Medication</a> <a href="#reports">Reports</a><a href="#staff">Staff</a
+      ><a href="#settings">Settings</a><a href="#help">Help</a>
+    </nav>
+    <main>
+      <h1>Account settings</h1>
+      <p>Manage your plan and invoices.</p>
+      <button id="choose-plan" aria-haspopup="dialog">Choose plan</button>
+      <button id="save">Save settings</button>
+      <button id="sort" aria-haspopup="listbox" aria-expanded="false">Sort by: Oldest</button>
+      <button id="delete">Delete account</button>
+      <section aria-label="Danger zone">
+        <h2>Danger zone</h2>
+        <p>Deleting removes all your homes and logs.</p>
+      </section>
+      <button id="switch-library">React Aria</button>
+      <div id="toasts"></div>
+    </main>
+    <script>
+      const dialogHtml = `
+        <h2>Billing</h2>
+        <p>Pro plan, £12 a month, billed on the 1st.</p>
+        <label>Month <select id="month"><option>February</option><option>March</option></select></label>
+        <label>Invoice note <input id="note" type="text" /></label>
+        <button id="close">Close</button>`
+      document.getElementById('choose-plan').addEventListener('click', () => {
+        const dialog = document.createElement('div')
+        dialog.setAttribute('role', 'dialog')
+        dialog.setAttribute('aria-label', 'Billing')
+        dialog.innerHTML = dialogHtml
+        document.body.appendChild(dialog)
+        dialog.querySelector('#close').addEventListener('click', () => dialog.remove())
+      })
+      document.getElementById('save').addEventListener('click', () => {
+        const toast = document.createElement('div')
+        toast.setAttribute('role', 'status')
+        toast.textContent = 'Settings saved'
+        document.getElementById('toasts').appendChild(toast)
+      })
+      const sort = document.getElementById('sort')
+      sort.addEventListener('click', () => {
+        const list = document.createElement('ul')
+        list.setAttribute('role', 'listbox')
+        list.setAttribute('aria-label', 'Sort order')
+        for (const label of ['Oldest', 'Newest', 'Most viewed']) {
+          const option = document.createElement('li')
+          option.setAttribute('role', 'option')
+          option.textContent = label
+          option.addEventListener('click', () => {
+            sort.textContent = `Sort by: ${label}`
+            sort.setAttribute('aria-expanded', 'false')
+            list.remove()
+          })
+          list.appendChild(option)
+        }
+        sort.after(list)
+        sort.setAttribute('aria-expanded', 'true')
+      })
+      document.getElementById('delete').addEventListener('click', () => {
+        const main = document.querySelector('main')
+        const modal = document.createElement('div')
+        modal.setAttribute('role', 'alertdialog')
+        modal.setAttribute('aria-modal', 'true')
+        modal.setAttribute('aria-label', 'Are you absolutely sure?')
+        modal.innerHTML =
+          '<h2>Are you absolutely sure?</h2><p>This cannot be undone.</p><button id="cancel">Cancel</button>'
+        document.body.appendChild(modal)
+        main.setAttribute('aria-hidden', 'true')
+        modal.querySelector('#cancel').addEventListener('click', () => {
+          modal.remove()
+          main.removeAttribute('aria-hidden')
+        })
+      })
+      document.getElementById('switch-library').addEventListener('click', () => {
+        history.pushState({}, '', '?library=aria')
+        document.title = 'React Aria settings'
+        document.querySelector('main').innerHTML =
+          '<h1>React Aria settings</h1><p>Settings built with React Aria.</p><a href="#a">First</a><a href="#b">Second</a><button id="switch-base">Base UI</button>'
+        setTimeout(() => {
+          document
+            .querySelector('main')
+            .insertAdjacentHTML(
+              'beforeend',
+              '<section aria-label="Recent invoices"><h2>Recent invoices</h2><p>Invoice 1001, paid</p><p>Invoice 1002, due</p></section>',
+            )
+        }, 800)
+        document.getElementById('switch-base').addEventListener('click', () => {
+          history.pushState({}, '', '?library=base')
+          document.title = 'Base UI settings'
+          document.querySelector('main').innerHTML =
+            '<h1>Base UI settings</h1><p>Settings built with Base UI.</p>'
+        })
+      })
+      window.flashTooltip = () => {
+        const tip = document.createElement('div')
+        tip.setAttribute('role', 'tooltip')
+        tip.textContent = 'Drafts are kept for 30 days'
+        document.body.appendChild(tip)
+        setTimeout(() => tip.remove(), 400)
+      }
+    </script>
+  </body>
+</html>

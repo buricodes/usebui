@@ -1,8 +1,9 @@
 import type { PageSnapshot } from '@/types/discovery'
+import { LOCAL_STORAGE_KEYS } from '@/const/storage'
 
 export type AcquisitionMode = 'fetch' | 'tab'
 
-const STORAGE_KEY = 'bui.discovery.acquisitionModes'
+const STORAGE_KEY = LOCAL_STORAGE_KEYS.discoveryAcquisitionModes
 const MODE_TTL_MS = 7 * 24 * 60 * 60 * 1000
 const MIN_STATIC_LINKS = 5
 const MIN_STATIC_LINK_SHARE = 0.3

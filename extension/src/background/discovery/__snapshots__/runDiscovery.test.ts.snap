@@ -1,0 +1,213 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`runDiscovery > follows the strongest links to the target 1`] = `
+{
+  "final": {
+    "alternatives": [
+      {
+        "confidence": 0.5,
+        "recordAt": undefined,
+        "title": "Billing",
+        "trail": [
+          "Home",
+          "Billing",
+        ],
+        "url": "https://app.example.com/billing",
+      },
+    ],
+    "choices": [],
+    "currentTitle": "Invoices",
+    "elapsedMs": 0,
+    "goal": "find invoices",
+    "isTarget": 0.92,
+    "jobId": "job",
+    "lastLatencyMs": 100,
+    "linksDetected": 0,
+    "noneProbability": 0.1,
+    "pagesVisited": 2,
+    "result": {
+      "confidence": 0.92,
+      "recordAt": undefined,
+      "title": "Invoices",
+      "trail": [
+        "Home",
+        "Billing",
+        "Invoices",
+      ],
+      "url": "https://app.example.com/billing/invoices",
+    },
+    "status": "found",
+    "step": 3,
+    "totalCostUsd": 0.003,
+    "trail": [
+      "Home",
+      "Billing",
+      "Invoices",
+    ],
+  },
+  "trailOfTitles": [
+    "exploring 0 Dashboard",
+    "exploring 1 Dashboard",
+    "exploring 1 Dashboard",
+    "exploring 2 Billing",
+    "exploring 2 Billing",
+    "exploring 3 Invoices",
+    "found 3 Invoices",
+  ],
+}
+`;
+
+exports[`runDiscovery > reports cancelled when the job is stopped 1`] = `
+{
+  "final": {
+    "alternatives": [],
+    "choices": [],
+    "currentTitle": "Dashboard",
+    "elapsedMs": 0,
+    "goal": "find invoices",
+    "isTarget": 0,
+    "jobId": "job",
+    "lastLatencyMs": 0,
+    "linksDetected": 3,
+    "noneProbability": 0,
+    "pagesVisited": 0,
+    "status": "cancelled",
+    "step": 0,
+    "totalCostUsd": 0,
+    "trail": [],
+  },
+  "trailOfTitles": [
+    "exploring 0 Dashboard",
+    "cancelled 0 Dashboard",
+  ],
+}
+`;
+
+exports[`runDiscovery > reports not found when nothing scores well 1`] = `
+{
+  "final": {
+    "alternatives": [],
+    "choices": [],
+    "currentTitle": "Team",
+    "elapsedMs": 0,
+    "goal": "find invoices",
+    "isTarget": 0.05,
+    "jobId": "job",
+    "lastLatencyMs": 100,
+    "linksDetected": 0,
+    "noneProbability": 0.1,
+    "pagesVisited": 4,
+    "result": undefined,
+    "status": "not-found",
+    "step": 5,
+    "totalCostUsd": 0.005,
+    "trail": [
+      "Home",
+      "Team",
+    ],
+  },
+  "trailOfTitles": [
+    "exploring 0 Dashboard",
+    "exploring 1 Dashboard",
+    "exploring 1 Dashboard",
+    "exploring 1 Dashboard",
+    "exploring 1 Dashboard",
+    "exploring 2 Billing",
+    "exploring 3 Team",
+    "exploring 4 Team",
+    "exploring 4 Team",
+    "exploring 5 Team",
+    "not-found 5 Team",
+  ],
+}
+`;
+
+exports[`runDiscovery > reports two close candidates as ambiguous 1`] = `
+{
+  "final": {
+    "alternatives": [
+      {
+        "confidence": 0.64,
+        "recordAt": undefined,
+        "title": "Team",
+        "trail": [
+          "Home",
+          "Team",
+        ],
+        "url": "https://app.example.com/team",
+      },
+    ],
+    "choices": [],
+    "currentTitle": "Team",
+    "elapsedMs": 0,
+    "goal": "find invoices",
+    "isTarget": 0.64,
+    "jobId": "job",
+    "lastLatencyMs": 100,
+    "linksDetected": 0,
+    "noneProbability": 0.1,
+    "pagesVisited": 4,
+    "result": {
+      "confidence": 0.66,
+      "recordAt": undefined,
+      "title": "Billing",
+      "trail": [
+        "Home",
+        "Billing",
+      ],
+      "url": "https://app.example.com/billing",
+    },
+    "status": "ambiguous",
+    "step": 5,
+    "totalCostUsd": 0.005,
+    "trail": [
+      "Home",
+      "Billing",
+    ],
+  },
+  "trailOfTitles": [
+    "exploring 0 Dashboard",
+    "exploring 1 Dashboard",
+    "exploring 1 Dashboard",
+    "exploring 1 Dashboard",
+    "exploring 2 Billing",
+    "exploring 3 Team",
+    "exploring 3 Team",
+    "exploring 3 Team",
+    "exploring 4 Team",
+    "exploring 5 Team",
+    "ambiguous 5 Team",
+  ],
+}
+`;
+
+exports[`runDiscovery > stops and fails on an error that will not go away 1`] = `
+{
+  "final": {
+    "alternatives": [],
+    "choices": [],
+    "currentTitle": "Dashboard",
+    "elapsedMs": 0,
+    "error": {
+      "message": "no credits",
+      "reason": "out_of_credits",
+      "retryable": false,
+    },
+    "goal": "find invoices",
+    "isTarget": 0,
+    "jobId": "job",
+    "lastLatencyMs": 0,
+    "linksDetected": 3,
+    "noneProbability": 0,
+    "pagesVisited": 0,
+    "status": "failed",
+    "step": 0,
+    "totalCostUsd": 0,
+    "trail": [],
+  },
+  "trailOfTitles": [
+    "exploring 0 Dashboard",
+    "failed 0 Dashboard",
+  ],
+}
+`;

@@ -12,7 +12,10 @@ export default defineConfig(({ command }) => ({
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),
-      '@standard-community/standard-json': path.resolve(__dirname, './src/stubs/standardJsonStub.ts'),
+      '@standard-community/standard-json': path.resolve(
+        __dirname,
+        './src/stubs/standardJsonStub.ts',
+      ),
     },
   },
   server: {
@@ -24,5 +27,8 @@ export default defineConfig(({ command }) => ({
   },
   build: {
     outDir: command === 'serve' ? 'dist-dev' : 'dist',
+    rollupOptions: {
+      input: { offscreen: path.resolve(__dirname, 'src/offscreen/index.html') },
+    },
   },
 }))

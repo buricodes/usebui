@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 
+import { listen } from '@/messaging'
+import { isEditableTarget } from '@/browser/dom'
 import { extractPage } from '@/discovery/extractPage'
 import { shortTitle } from '@/discovery/pageName'
 import {
@@ -8,7 +10,9 @@ import {
   cancelDiscovery,
   startDiscovery,
 } from '@/services/discovery'
-import type { DiscoveryEventMessage, DiscoveryParseRequest } from '@/services/discovery'
+import type { DiscoveryEventMessage } from '@/services/discovery'
+import { showErrorNotice } from '@/lib/errorNotice'
+import { oneOf } from '@/narration/oneOf'
 import type { DiscoveryCandidate, DiscoveryUpdate } from '@/types/discovery'
 
 type UseDiscoveryOptions = {
@@ -40,7 +44,9 @@ function describeRecordRoute(result: DiscoveryCandidate, recordAt: number): stri
 
 function describeProgress(update: DiscoveryUpdate): string {
   const where = update.trail.at(-1)
-  return where && update.trail.length > 1 ? `Still looking, I'm in ${where} now.` : 'Still looking.'
+  return where && update.trail.length > 1
+    ? oneOf(`Still hunting, I'm in ${where} now.`, `Still looking, poking around ${where}.`)
+    : oneOf('Still looking.', 'Still on the hunt.')
 }
 
 function describeOutcome(update: DiscoveryUpdate): string | null {
@@ -51,32 +57,27 @@ function describeOutcome(update: DiscoveryUpdate): string | null {
       if (result.recordAt !== undefined) return describeRecordRoute(result, result.recordAt)
       const [start, ...hops] = result.trail
       if (!start || hops.length === 0) {
-        return `It's right here on this page: ${spokenTitle(result)}.`
+        return `Good news, it's right here on this page: ${spokenTitle(result)}.`
       }
       const via = hops.slice(0, -1)
-      if (via.length === 0) return `Found it: ${spokenTitle(result)}, linked right from ${start}.`
-      return `Found it: ${spokenTitle(result)}. From ${start}, it's under ${joinSteps(via)}.`
+      if (via.length === 0) return `Found it! ${spokenTitle(result)}, linked right from ${start}.`
+      return `Found it! ${spokenTitle(result)}. From ${start}, it's under ${joinSteps(via)}.`
     }
     case 'ambiguous': {
       const [other] = alternatives
       if (!result || !other) return null
-      return `I found two likely pages, ${spokenTitle(result)} and ${spokenTitle(other)}. Pick the one you meant.`
+      return `Two pages look right: ${spokenTitle(result)} and ${spokenTitle(other)}. Which one did you mean?`
     }
     case 'not-found': {
       const [closest] = alternatives
-      const searched = `I looked through ${update.pagesVisited} pages and couldn't find it.`
-      return closest ? `${searched} The closest was ${spokenTitle(closest)}.` : searched
+      const searched = `I went through ${update.pagesVisited} pages and came up empty.`
+      return closest ? `${searched} The closest thing was ${spokenTitle(closest)}.` : searched
     }
     case 'failed':
-      return 'Something went wrong while I was searching the site.'
+      return update.error?.message ?? 'My search went a bit sideways. Want me to try again?'
     default:
       return null
   }
-}
-
-function isEditableTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false
-  return target.isContentEditable || target.matches('input, textarea, select')
 }
 
 export function useDiscovery({ announce }: UseDiscoveryOptions) {
@@ -85,6 +86,7 @@ export function useDiscovery({ announce }: UseDiscoveryOptions) {
   const latestRef = useRef<DiscoveryUpdate | null>(null)
   const [activeJobId, setActiveJobId] = useState<string | null>(null)
   const announceRef = useRef(announce)
+  const onSettledRef = useRef<((update: DiscoveryUpdate) => void) | null>(null)
 
   useEffect(() => {
     announceRef.current = announce
@@ -92,35 +94,37 @@ export function useDiscovery({ announce }: UseDiscoveryOptions) {
 
   useEffect(() => {
     function handleMessage(message: DiscoveryEventMessage) {
-      if (message?.type !== BUI_DISCOVERY_EVENT_MESSAGE) return
       if (message.update.jobId !== jobIdRef.current) return
       setDiscovery(message.update)
       latestRef.current = message.update
+      if (message.update.error) showErrorNotice(message.update.error)
       const line = describeOutcome(message.update)
       if (line) announceRef.current(line)
+      if (message.update.status !== 'exploring' && onSettledRef.current) {
+        const onSettled = onSettledRef.current
+        onSettledRef.current = null
+        onSettled(message.update)
+      }
     }
-    chrome.runtime.onMessage.addListener(handleMessage)
-    return () => chrome.runtime.onMessage.removeListener(handleMessage)
-  }, [])
-
-  useEffect(() => {
-    function handleParse(
-      message: DiscoveryParseRequest,
-      _sender: chrome.runtime.MessageSender,
-      sendResponse: (response: unknown) => void,
-    ) {
-      if (message?.type !== BUI_DISCOVERY_PARSE_MESSAGE) return undefined
-      if (message.jobId !== jobIdRef.current) return undefined
-      const doc = new DOMParser().parseFromString(message.html, 'text/html')
-      sendResponse(extractPage(doc, message.url))
+    return listen(BUI_DISCOVERY_EVENT_MESSAGE, (message) => {
+      handleMessage(message)
       return undefined
-    }
-    chrome.runtime.onMessage.addListener(handleParse)
-    return () => chrome.runtime.onMessage.removeListener(handleParse)
+    })
   }, [])
 
-  function start(goal: string, synonyms: string[]) {
+  useEffect(
+    () =>
+      listen(BUI_DISCOVERY_PARSE_MESSAGE, (message) => {
+        if (message.jobId !== jobIdRef.current) return undefined
+        const doc = new DOMParser().parseFromString(message.html, 'text/html')
+        return extractPage(doc, message.url)
+      }),
+    [],
+  )
+
+  function start(goal: string, synonyms: string[], onSettled?: (update: DiscoveryUpdate) => void) {
     if (jobIdRef.current) cancelDiscovery(jobIdRef.current)
+    onSettledRef.current = onSettled ?? null
     const jobId = crypto.randomUUID()
     jobIdRef.current = jobId
     latestRef.current = null

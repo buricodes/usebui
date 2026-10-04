@@ -1,22 +1,22 @@
-import type { BrowserContext } from '@/types/browserContext'
-import type { LastInteraction } from '@/session/lastInteraction'
+import { requestFromBackground } from '@/lib/backgroundRequest'
+import type { BackendResult } from '@/lib/backendError'
 
 import { BUI_DECIDE_MESSAGE } from './protocol'
 import type { DecideMessageRequest, DecideResult } from './protocol'
 
-export async function requestNextAction(
-  context: BrowserContext,
-  userRequest: string,
-  plan?: string[],
-  lastInteraction?: LastInteraction,
-): Promise<DecideResult | null> {
+type DecideQuestion = Omit<DecideMessageRequest, 'type'>
+
+function nonEmpty(list: string[] | undefined): string[] | undefined {
+  return list && list.length > 0 ? list : undefined
+}
+
+export function requestNextAction(question: DecideQuestion): Promise<BackendResult<DecideResult>> {
   const request: DecideMessageRequest = {
+    ...question,
     type: BUI_DECIDE_MESSAGE,
-    context,
-    userRequest,
-    plan,
-    lastInteraction,
+    userWords: question.userWords || undefined,
+    focusRefs: nonEmpty(question.focusRefs),
+    selectedRefs: nonEmpty(question.selectedRefs),
   }
-  const result = await chrome.runtime.sendMessage(request)
-  return (result as DecideResult | null) ?? null
+  return requestFromBackground(request)
 }

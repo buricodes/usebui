@@ -1,4 +1,4 @@
-import { createPushToTalkVoiceService } from './PushToTalkVoiceService'
+import { createOffscreenVoiceService } from './OffscreenVoiceService'
 import type { VoiceService } from './VoiceService'
 
 export type {
@@ -9,5 +9,5 @@ export type {
 } from './VoiceService'
 
 export function createVoiceService(): VoiceService {
-  return createPushToTalkVoiceService()
+  return createOffscreenVoiceService()
 }

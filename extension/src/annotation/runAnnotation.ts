@@ -1,8 +1,11 @@
+import type { AnnotateEvent } from '@/services/annotate/annotateEvents'
+import { errorFromCaught, isNonFatalStageError, isVoiceOutage } from '@/lib/backendError'
+import type { BackendError } from '@/lib/backendError'
+import { showErrorNotice } from '@/lib/errorNotice'
 import { streamAnnotation } from '@/services/annotate'
-import type { SpeechItem } from '@/services/tts'
-import type { AnnotateStep, CaptureMetadata } from '@/types/annotation'
-import { base64ToArrayBuffer } from '@/utils/audioEncoding'
-
+import type { SpeechItem } from '@/services/speech'
+import type { AnnotateStepEvent } from '@/types/annotation'
+import { base64ToArrayBuffer } from '@/lib/audioEncoding'
 import { getBrowserContext } from '@/browser/context'
 
 import { showCaptureGlow } from './captureGlow'
@@ -17,7 +20,6 @@ const ANNOTATE_FAILED_LINE =
 type RunAnnotationOptions = {
   question: string
   enqueueSpeech: (item: SpeechItem) => void
-  onNarrate: (text: string) => void
   onDone?: (narration: string[]) => void
   onTrace?: PenTrace
   signal: AbortSignal
@@ -26,7 +28,6 @@ type RunAnnotationOptions = {
 export function runAnnotation({
   question,
   enqueueSpeech,
-  onNarrate,
   onDone,
   onTrace,
   signal,
@@ -54,20 +55,18 @@ export function runAnnotation({
     if (totalSteps !== null && stepsFinished >= totalSteps) set?.finish()
   }
 
-  function fail() {
+  function fail(error: BackendError) {
     set?.dismiss()
-    onNarrate(ANNOTATE_FAILED_LINE)
-    enqueueSpeech({ id: crypto.randomUUID(), text: ANNOTATE_FAILED_LINE })
+    const line = error.reason === 'internal' ? ANNOTATE_FAILED_LINE : error.message
+    showErrorNotice(error)
+    if (!isVoiceOutage(error)) enqueueSpeech({ id: crypto.randomUUID(), text: line })
   }
 
-  function playStep(step: AnnotateStep) {
+  function playStep(step: AnnotateStepEvent) {
     if (!set || signal.aborted) return
     if (step.keep) set.keep()
     set.add(step.annotations)
-    if (step.text) {
-      narration.push(step.text)
-      onNarrate(step.text)
-    }
+    if (step.text) narration.push(step.text)
     const draw = () => set?.drawCue(step.index)
     enqueueSpeech({
       id: crypto.randomUUID(),
@@ -97,39 +96,52 @@ export function runAnnotation({
     signal.addEventListener('abort', restoreKept, { once: true })
     streamAnnotation(
       question,
-      { context: JSON.stringify(signature.context), reuseCapture },
-      (event, data) => {
-        queue = queue.then(async () => {
-          if (signal.aborted) return
-          if (event === 'capture') {
+      { context: signature.context, reuseCapture },
+      (event) => {
+        queue = queue
+          .then(() => handleEvent(event, restoreKept))
+          .catch((error) => {
+            if (event.event === 'step') return stepFinished()
             restoreKept()
-            const capture = data as CaptureMetadata
-            if (!capture.reused) {
-              rememberCapture(signature)
-              showCaptureGlow()
-            }
-            await fontReady
-            set = prepareAnnotations(capture, onTrace)
-          } else if (event === 'step') {
-            stepsReceived++
-            playStep(data as AnnotateStep)
-          } else if (event === 'done') {
-            restoreKept()
-            totalSteps = stepsReceived
-            if (stepsFinished >= totalSteps) set?.finish()
+            fail(errorFromCaught('internal', error))
             report()
-          } else if (event === 'error') {
-            restoreKept()
-            if (stepsReceived === 0) fail()
-            else {
-              totalSteps = stepsReceived
-              if (stepsFinished >= totalSteps) set?.finish()
-            }
-            report()
-          }
-        })
+          })
       },
       signal,
     )
+  }
+
+  async function handleEvent({ event, data }: AnnotateEvent, restoreKept: () => void) {
+    if (signal.aborted) return
+    if (event === 'capture') {
+      restoreKept()
+      const capture = data
+      if (!capture.reused) {
+        rememberCapture(signature)
+        showCaptureGlow()
+      }
+      await fontReady
+      set = prepareAnnotations(capture, onTrace)
+    } else if (event === 'step') {
+      stepsReceived++
+      playStep(data)
+    } else if (event === 'done') {
+      restoreKept()
+      totalSteps = stepsReceived
+      if (stepsFinished >= totalSteps) set?.finish()
+      report()
+    } else if (event === 'error' && isNonFatalStageError(data)) {
+      showErrorNotice(data, narration.join(' '))
+    } else if (event === 'error') {
+      restoreKept()
+      const error = data
+      if (stepsReceived === 0) fail(error)
+      else {
+        showErrorNotice(error)
+        totalSteps = stepsReceived
+        if (stepsFinished >= totalSteps) set?.finish()
+      }
+      report()
+    }
   }
 }

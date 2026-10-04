@@ -1,3 +1,7 @@
+import { requestFromBackground } from '@/lib/backgroundRequest'
+import type { BackendResult } from '@/lib/backendError'
+import type { SliderRange } from '@/types/api/models.generated'
+
 import { BUI_GENERATE_CONTENT_MESSAGE } from './protocol'
 import type { GenerateContentMessageRequest } from './protocol'
 
@@ -7,18 +11,38 @@ const CONFUSED_REPLY_PATTERNS = [
   /\bpage snapshot\b/i,
 ]
 
-function looksLikeConfusedReply(value: string): boolean {
-  if (value.length > 240) return true
+const MULTI_LINE_KINDS = new Set(['textarea', 'contenteditable'])
+const MAX_SINGLE_LINE_CHARS = 240
+
+export function looksLikeConfusedReply(value: string, fieldKind?: string): boolean {
+  const multiLine = fieldKind !== undefined && MULTI_LINE_KINDS.has(fieldKind)
+  if (!multiLine && value.length > MAX_SINGLE_LINE_CHARS) return true
   return CONFUSED_REPLY_PATTERNS.some((pattern) => pattern.test(value))
 }
 
-export async function generateFieldContent(goal: string, fieldLabel: string): Promise<string> {
+type FieldValueQuestion = {
+  goal: string
+  userWords?: string
+  fieldLabel: string
+  placeholder?: string
+  fieldKind?: string
+  values?: Record<string, string>
+  options?: string[]
+  range?: SliderRange
+}
+
+export async function generateFieldContent(
+  question: FieldValueQuestion,
+): Promise<BackendResult<string>> {
   const request: GenerateContentMessageRequest = {
     type: BUI_GENERATE_CONTENT_MESSAGE,
-    goal,
-    fieldLabel,
+    ...question,
   }
-  const result = await chrome.runtime.sendMessage(request)
-  const value = typeof result === 'string' ? result.trim() : ''
-  return value && !looksLikeConfusedReply(value) ? value : ''
+  const result = await requestFromBackground(request)
+  if (!result.ok) return result
+  const value = typeof result.data === 'string' ? result.data.trim() : ''
+  return {
+    ok: true,
+    data: value && !looksLikeConfusedReply(value, question.fieldKind) ? value : '',
+  }
 }

@@ -1,47 +1,74 @@
 import { useRef, useState } from 'react'
 
-import { CURSOR_ANTICIPATE_DURATION_MS, CURSOR_GLIDE_DURATION_MS, wait } from '@/lib/timing'
-import { fillElementValue, readElementValue } from '@/browser/actions/elementFiller'
+import { centreOf } from '@/lib/geometry'
+import type { Point } from '@/lib/geometry'
+import { CURSOR_ANTICIPATE_DURATION_MS, wait } from '@/lib/timing'
 import {
-  findEmptyFillableFields,
-  resolveElementByText,
-  resolveFillableField,
-} from '@/browser/actions/elementFinder'
+  dispatchHover,
+  dispatchPointerClick,
+  fillElementValue,
+  holdsValue,
+} from '@/browser/actions/elementFiller'
+import { pressKey } from '@/browser/actions/keyPress'
+import { editorShows, isRichEditor, replaceEditorText } from '@/browser/actions/richEditor'
+import { revealOnHover } from '@/browser/actions/reveal'
+import { moveSlider, sliderHolds } from '@/browser/actions/slider'
 import { resolveByRef } from '@/browser/context'
-import { generateRandomFieldValue } from '@/browser/actions/randomFieldValue'
+import { toRef } from '@/browser/context/domTree'
+import type { PressKey } from '@/types/api/models.generated'
+import type { TrustedInputResult } from '@/services/trustedInput/protocol'
 import { readRelatedStatusText } from '@/verification/readRelatedStatusText'
 
-const SCROLL_SETTLE_DELAY = 450
-const CLICK_PRESS_DURATION = 150
+const MAX_SCROLL_SETTLE_MS = 450
+const SCROLL_POLL_MS = 50
+const CLICK_PRESS_DURATION = 80
 const RIPPLE_DURATION = 500
-const FILL_CONFIRM_DELAY_MS = 150
-const PRONOUN_TARGETS = ['it', 'that', 'this']
-// Accepts a bare numeric target too — the backend sometimes drops the leading "#".
+const FILL_CONFIRM_DELAY_MS = 100
+const EDITOR_CONFIRM_DELAY_MS = 400
 const REF_TARGET_PATTERN = /^#?\d+$/
 
-function isPronounTarget(target: string): boolean {
-  return PRONOUN_TARGETS.includes(target.trim().toLowerCase())
+function resolveTarget(target: string): HTMLElement | null {
+  const trimmed = target.trim()
+  return REF_TARGET_PATTERN.test(trimmed) ? resolveByRef(toRef(trimmed)) : null
 }
 
-function toRefString(target: string): string {
-  return target.startsWith('#') ? target : `#${target}`
+export type FillResult = {
+  found: boolean
+  valueConfirmed: boolean
+  trustedInput?: TrustedInputResult
 }
-
-export type FillResult = { found: boolean; valueConfirmed: boolean }
 
 type LocateResult =
   | { status: 'found'; requestId: number; element: HTMLElement; rect: DOMRect }
   | { status: 'stale' }
   | { status: 'not-found' }
 
-type Point = { x: number; y: number }
+type FoundElement = Extract<LocateResult, { status: 'found' }>
 
-export function useElementActions(moveTo: (x: number, y: number) => void) {
+function isFullyOnScreen(rect: DOMRect): boolean {
+  return (
+    rect.top >= 0 &&
+    rect.left >= 0 &&
+    rect.bottom <= window.innerHeight &&
+    rect.right <= window.innerWidth
+  )
+}
+
+async function waitForScrollToStop(element: HTMLElement) {
+  let last = element.getBoundingClientRect().top
+  for (let waited = 0; waited < MAX_SCROLL_SETTLE_MS; waited += SCROLL_POLL_MS) {
+    await wait(SCROLL_POLL_MS)
+    const top = element.getBoundingClientRect().top
+    if (Math.abs(top - last) < 1) return
+    last = top
+  }
+}
+
+export function useElementActions(moveTo: (x: number, y: number) => number) {
   const [ripple, setRipple] = useState<Point | null>(null)
   const [cursorPressed, setCursorPressed] = useState(false)
   const [isAnticipating, setIsAnticipating] = useState(false)
   const latestRequest = useRef(0)
-  const lastElement = useRef<HTMLElement | null>(null)
 
   async function anticipate() {
     setIsAnticipating(true)
@@ -49,30 +76,8 @@ export function useElementActions(moveTo: (x: number, y: number) => void) {
     setIsAnticipating(false)
   }
 
-  function resolveWithPronoun(
-    target: string,
-    findByQuery: (query: string) => HTMLElement | null,
-  ): HTMLElement | null {
-    const trimmed = target.trim()
-    if (REF_TARGET_PATTERN.test(trimmed))
-      return resolveByRef(toRefString(trimmed)) ?? findByQuery(target)
-
-    const normalized = trimmed.toLowerCase()
-    if (isPronounTarget(normalized)) return lastElement.current
-
-    return findByQuery(target)
-  }
-
-  function resolveElement(target: string): HTMLElement | null {
-    return resolveWithPronoun(target, resolveElementByText)
-  }
-
-  function resolveFillTarget(target: string): HTMLElement | null {
-    return resolveWithPronoun(target, resolveFillableField)
-  }
-
   async function readRelatedStatus(target: string): Promise<string | undefined> {
-    const element = resolveElement(target)
+    const element = resolveTarget(target)
     return element ? readRelatedStatusText(element) : undefined
   }
 
@@ -85,152 +90,109 @@ export function useElementActions(moveTo: (x: number, y: number) => void) {
     element: HTMLElement,
     requestId: number,
   ): Promise<{ status: 'settled'; rect: DOMRect } | { status: 'stale' } | { status: 'not-found' }> {
-    element.scrollIntoView({ behavior: 'smooth', block: 'center' })
-    await wait(SCROLL_SETTLE_DELAY)
+    if (!isFullyOnScreen(element.getBoundingClientRect())) {
+      element.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      await waitForScrollToStop(element)
+    }
 
+    if (latestRequest.current !== requestId) return { status: 'stale' }
+    if (!(await revealOnHover(element))) return { status: 'not-found' }
     if (latestRequest.current !== requestId) return { status: 'stale' }
 
     const rect = element.getBoundingClientRect()
-    if (rect.width === 0 || rect.height === 0) return { status: 'not-found' }
 
     return { status: 'settled', rect }
   }
 
-  async function locateAndSettle(
-    target: string,
-    resolve: (target: string) => HTMLElement | null = resolveElement,
-  ): Promise<LocateResult> {
+  async function locateAndSettle(target: string): Promise<LocateResult> {
     const requestId = ++latestRequest.current
 
-    const element = resolve(target)
+    const element = resolveTarget(target)
     if (!element) return { status: 'not-found' }
 
     const settled = await settleOnElement(element, requestId)
     if (settled.status !== 'settled') return settled
 
-    lastElement.current = element
     return { status: 'found', requestId, element, rect: settled.rect }
   }
 
-  async function moveCursorTo(located: Extract<LocateResult, { status: 'found' }>) {
+  async function moveCursorTo(located: FoundElement): Promise<number> {
     await anticipate()
-    if (latestRequest.current !== located.requestId) return
-
-    moveTo(located.rect.left + located.rect.width / 2, located.rect.top + located.rect.height / 2)
-  }
-
-  async function revealResult(located: LocateResult): Promise<boolean> {
-    if (located.status === 'not-found') return false
-    if (located.status === 'stale') return true
-
-    await moveCursorTo(located)
-    return true
+    if (latestRequest.current !== located.requestId) return 0
+    const point = centreOf(located.rect)
+    return moveTo(point.x, point.y)
   }
 
   async function pointToElement(target: string): Promise<boolean> {
-    return revealResult(await locateAndSettle(target))
+    const located = await locateAndSettle(target)
+    if (located.status !== 'found') return located.status === 'stale'
+    await wait(await moveCursorTo(located))
+    if (latestRequest.current !== located.requestId) return true
+    const point = centreOf(located.element.getBoundingClientRect())
+    dispatchHover(located.element, point.x, point.y)
+    return true
   }
 
   async function scrollToElement(target: string): Promise<boolean> {
-    const normalized = target.trim().toLowerCase()
-
-    if (normalized === 'top') {
-      window.scrollTo({ top: 0, behavior: 'smooth' })
-      return true
-    }
-
-    if (normalized === 'bottom') {
-      window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'smooth' })
-      return true
-    }
-
     const located = await locateAndSettle(target)
-    if (located.status === 'not-found') return false
-    if (located.status === 'stale') return true
-
-    return true
+    return located.status !== 'not-found'
   }
 
-  async function clickResult(located: LocateResult): Promise<boolean> {
-    if (located.status === 'not-found') return false
-    if (located.status === 'stale') return true
-
-    await moveCursorTo(located)
-    await wait(CURSOR_GLIDE_DURATION_MS)
-    if (latestRequest.current !== located.requestId) return true
-
+  async function pressOn(located: FoundElement): Promise<boolean> {
+    await wait(await moveCursorTo(located))
+    if (latestRequest.current !== located.requestId) return false
     setCursorPressed(true)
     await wait(CLICK_PRESS_DURATION)
     setCursorPressed(false)
-    if (latestRequest.current !== located.requestId) return true
-
-    await anticipate()
-    if (latestRequest.current !== located.requestId) return true
-
-    located.element.click()
-    triggerRipple({
-      x: located.rect.left + located.rect.width / 2,
-      y: located.rect.top + located.rect.height / 2,
-    })
-    return true
+    return latestRequest.current === located.requestId
   }
 
   async function clickElement(target: string): Promise<boolean> {
-    return clickResult(await locateAndSettle(target))
+    const located = await locateAndSettle(target)
+    if (located.status !== 'found') return located.status === 'stale'
+    if (!(await pressOn(located))) return true
+    const point = centreOf(located.element.getBoundingClientRect())
+    dispatchPointerClick(located.element, point.x, point.y)
+    triggerRipple(centreOf(located.rect))
+    return true
+  }
+
+  async function approachField(target: string): Promise<FoundElement | FillResult> {
+    const located = await locateAndSettle(target)
+    if (located.status !== 'found') {
+      return { found: located.status === 'stale', valueConfirmed: false }
+    }
+    return (await pressOn(located)) ? located : { found: true, valueConfirmed: false }
   }
 
   async function fillElement(target: string, value: string): Promise<FillResult> {
-    const located = await locateAndSettle(target, resolveFillTarget)
-    if (located.status === 'not-found') return { found: false, valueConfirmed: false }
-    if (located.status === 'stale') return { found: true, valueConfirmed: false }
-
-    await moveCursorTo(located)
-    await wait(CURSOR_GLIDE_DURATION_MS)
-    if (latestRequest.current !== located.requestId) return { found: true, valueConfirmed: false }
-
-    setCursorPressed(true)
-    await wait(CLICK_PRESS_DURATION)
-    setCursorPressed(false)
-    if (latestRequest.current !== located.requestId) return { found: true, valueConfirmed: false }
-
-    located.element.focus()
-    fillElementValue(located.element, value)
-    triggerRipple({
-      x: located.rect.left + located.rect.width / 2,
-      y: located.rect.top + located.rect.height / 2,
-    })
-
-    await wait(FILL_CONFIRM_DELAY_MS)
-    const valueConfirmed = readElementValue(located.element) === value
-    return { found: true, valueConfirmed }
+    const ready = await approachField(target)
+    if (!('element' in ready)) return ready
+    const { element } = ready
+    element.focus()
+    const trustedInput = isRichEditor(element) ? await replaceEditorText(element, value) : undefined
+    const replaced = trustedInput === 'done'
+    if (!replaced) fillElementValue(element, value)
+    triggerRipple(centreOf(ready.rect))
+    await wait(replaced ? EDITOR_CONFIRM_DELAY_MS : FILL_CONFIRM_DELAY_MS)
+    const valueConfirmed = replaced ? editorShows(element, value) : holdsValue(element, value)
+    return { found: true, valueConfirmed, trustedInput }
   }
 
-  async function autofillFields(): Promise<number> {
-    const requestId = ++latestRequest.current
-    const fields = findEmptyFillableFields()
-    let filledCount = 0
+  async function slideElement(target: string, value: number): Promise<FillResult> {
+    const ready = await approachField(target)
+    if (!('element' in ready)) return ready
+    const trustedInput = await moveSlider(ready.element, value)
+    await wait(FILL_CONFIRM_DELAY_MS)
+    return { found: true, valueConfirmed: sliderHolds(ready.element, value), trustedInput }
+  }
 
-    for (const element of fields) {
-      if (latestRequest.current !== requestId) break
-
-      const settled = await settleOnElement(element, requestId)
-      if (settled.status === 'stale') break
-      if (settled.status === 'not-found') continue
-
-      moveTo(settled.rect.left + settled.rect.width / 2, settled.rect.top + settled.rect.height / 2)
-      await wait(CURSOR_GLIDE_DURATION_MS)
-      if (latestRequest.current !== requestId) break
-
-      element.focus()
-      fillElementValue(element, generateRandomFieldValue(element))
-      triggerRipple({
-        x: settled.rect.left + settled.rect.width / 2,
-        y: settled.rect.top + settled.rect.height / 2,
-      })
-      filledCount += 1
-    }
-
-    return filledCount
+  async function pressKeyOn(target: string, key: PressKey): Promise<boolean> {
+    const located = await locateAndSettle(target)
+    if (located.status !== 'found') return located.status === 'stale'
+    await wait(await moveCursorTo(located))
+    if (latestRequest.current === located.requestId) pressKey(located.element, key)
+    return true
   }
 
   return {
@@ -241,7 +203,8 @@ export function useElementActions(moveTo: (x: number, y: number) => void) {
     scrollToElement,
     clickElement,
     fillElement,
-    autofillFields,
+    pressKeyOn,
+    slideElement,
     readRelatedStatus,
   }
 }

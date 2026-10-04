@@ -1,60 +1,54 @@
 import { useEffect, useRef, useState } from 'react'
+import type { RefObject } from 'react'
 
-import { useChatMessages } from '@/hooks/useChatMessages'
-import type { GestureCandidatePayload } from '@/hooks/useGestureCapture'
-import { useVoiceInput } from '@/hooks/useVoiceInput'
-import { useVoiceShortcut } from '@/hooks/useVoiceShortcut'
-import { createStepExecutor } from '@/execution/executeStep'
-import type { ActionHandlers } from '@/execution/executeStep'
-import { runExecutionLoop } from '@/execution/executionLoop'
-import type { ExecutionSeed, ExecutionStep } from '@/execution/executionLoop'
-import { runJevContinuationLoop } from '@/execution/jevContinuationLoop'
+import { requestSignedOutNotice } from '@/services/speech/requestSpeech'
+import { usePermissionPrompts } from '@/hooks/usePermissionPrompts'
+import { parseTurnAction } from '@/ai/actionSchema'
 import { runAnnotation } from '@/annotation/runAnnotation'
 import type { PenTrace } from '@/annotation/renderAnnotations'
-import { hasSession } from '@/services/auth/authClient'
-import { useSession } from '@/session/useSession'
-import { isTaskExpired } from '@/session/taskState'
-import type { TaskState } from '@/session/taskState'
-import { clearTaskState, loadTaskState, saveTaskState } from '@/services/tasks/taskClient'
-import { loadConversationMemory, saveConversationMemory } from '@/services/memory/memoryClient'
-import { mergeConversationMemory } from '@/session/conversationMemory'
-import { loadPendingReply, savePendingReply } from '@/services/pendingReply/pendingReplyClient'
-import { isPendingReplyExpired } from '@/session/pendingReply'
-import {
-  addAgentJob,
-  fetchJobResult,
-  loadAgentJobs,
-  removeAgentJob,
-} from '@/services/agentJobs/agentJobClient'
-import type { AgentJob, AgentName, PendingJobStatus } from '@/session/agentJob'
-import type { VoiceErrorReason, VoiceState } from '@/services/voice'
-import { useDiscovery } from '@/hooks/useDiscovery'
-import { narrateStep } from '@/narration'
-import type { NarratedMessage } from '@/narration'
-import { createSpeechQueue, fadeOutAudio, unlockAudioContext } from '@/services/tts'
-import type { SpeechItem, SpeechQueue } from '@/services/tts'
-import { BUI_TURN_EVENT_MESSAGE, BUI_TURN_MESSAGE } from '@/services/turn'
-import type { TurnEventMessage, TurnMessageRequest } from '@/services/turn'
-import type { WorkspaceBlock } from '@/ai/tambo/workspaceBlock'
-import { parseTurnAction } from '@/ai/actionSchema'
 import { getBrowserContext } from '@/browser/context'
+import { MAX_ANNOTATE_MEMORY_CHARS } from '@/const/voice'
+import type { ActionHandlers } from '@/execution/stepExecutor'
+import { useAgentJobs } from '@/hooks/conversation/useAgentJobs'
+import { useDoingLoop } from '@/hooks/conversation/useDoingLoop'
+import { useSpeechOutput } from '@/hooks/conversation/useSpeechOutput'
+import { useWorkspacePanel } from '@/hooks/conversation/useWorkspacePanel'
+import { buildTurnRequest } from '@/hooks/conversation/turnRequest'
+import type { TurnSource } from '@/hooks/conversation/turnRequest'
+import { createTurnSession } from '@/hooks/conversation/turnSession'
+import type { PendingSpeech, TurnActionContext } from '@/hooks/conversation/turnSession'
+import { describeVoiceError, isPermissionProblem } from '@/hooks/conversation/voiceErrors'
+import { useDiscovery } from '@/hooks/useDiscovery'
+import type { GestureCandidate } from '@/types/api/models.generated'
+import { useVoiceInput } from '@/hooks/useVoiceInput'
+import { useVoiceShortcut } from '@/hooks/shortcuts'
+import { arrayBufferToBase64 } from '@/lib/audioEncoding'
+import { errorFromCaught, isVoiceOutage, makeBackendError } from '@/lib/backendError'
+import type { BackendError } from '@/lib/backendError'
+import { setUnspokenText, showErrorNotice } from '@/lib/errorNotice'
+import { listen, sendMessage } from '@/messaging'
 import {
-  AWAITING_SPEECH_TIMEOUT_MS,
-  MAX_ANNOTATE_MEMORY_CHARS,
-  MAX_VISIBLE_MESSAGES,
-  STT_PROVIDER,
-} from '@/const/voice'
-import {
-  startContextChangeWatcher,
-  stopContextChangeWatcher,
-} from '@/observation/contextChangeWatcher'
-import { arrayBufferToBase64, base64ToArrayBuffer } from '@/utils/audioEncoding'
-import { pushDebugLogs } from '@/lib/debugLog'
+  cancelJourneyRecording,
+  describeRecordedTurn,
+  finishJourneyRecording,
+  startJourneyRecording,
+} from '@/liveChanges/journeyRecorder'
+import type { RecordedTurn } from '@/liveChanges/journeyRecorder'
+import { hasSession } from '@/services/auth/authClient'
+import { loadConversationMemory, saveConversationMemory } from '@/services/memory/memoryClient'
+import { loadPendingReply, savePendingReply } from '@/services/pendingReply/pendingReplyClient'
+import { fadeOutAudio, unlockAudioContext } from '@/services/speech'
+import { abortActiveTurn, BUI_TURN_EVENT_MESSAGE } from '@/services/turn'
+import type { VoiceRecordingEvent, VoiceState, VoiceErrorReason } from '@/services/voice'
+import type { AgentJob } from '@/session/agentJob'
+import { mergeConversationMemory } from '@/session/conversationMemory'
+import { isPendingReplyExpired } from '@/session/pendingReply'
+import type { ActionEvent, PendingReply } from '@/types/api/models.generated'
 
-type PendingSpeech = { unspokenText: string; expectedPage: string; finished: boolean }
-type PendingReplyToSend = { unspokenText: string; expectedPage: string; landingMatched: boolean }
+const SIGNED_OUT_REPEAT_MS = 4000
 
-type BuiConversationHandlers = ActionHandlers & {
+type BuiConversationHandlers = {
+  actions: ActionHandlers
   onReadRelatedStatus: (target: string) => Promise<string | undefined>
   onTraceCursor?: PenTrace
   onThinkingChange?: (thinking: boolean) => void
@@ -62,16 +56,20 @@ type BuiConversationHandlers = ActionHandlers & {
   onAwaitingSpeechChange?: (waiting: boolean) => void
   onSpeakingChange?: (speaking: boolean) => void
   onAudioErrorChange?: (hasError: boolean) => void
-  gestureCandidates: GestureCandidatePayload[]
-  onGestureCandidatesUsed: () => void
+  gestureCandidatesRef: RefObject<GestureCandidate[]>
 }
 
+type TurnOrigin =
+  | { kind: 'voice'; recording: VoiceRecordingEvent }
+  | {
+      kind: 'proactive'
+      pendingReply: PendingReply | null
+      pendingJobId?: number
+      followUp?: { question: string; userWords: string }
+    }
+
 export function useBuiConversation({
-  onPointToElement,
-  onScrollToElement,
-  onClickElement,
-  onFillElement,
-  onAutofillFields,
+  actions,
   onReadRelatedStatus,
   onTraceCursor,
   onThinkingChange,
@@ -79,507 +77,223 @@ export function useBuiConversation({
   onAwaitingSpeechChange,
   onSpeakingChange,
   onAudioErrorChange,
-  gestureCandidates,
-  onGestureCandidatesUsed,
+  gestureCandidatesRef,
 }: BuiConversationHandlers) {
-  const [isAwaitingSpeech, setIsAwaitingSpeechState] = useState(false)
-  const [activeJobs, setActiveJobs] = useState<AgentJob[]>([])
   const [isUnauthenticated, setIsUnauthenticated] = useState(false)
-  const [workspaceBlocks, setWorkspaceBlocks] = useState<WorkspaceBlock[]>([])
-  const [isWorkspaceOpen, setIsWorkspaceOpen] = useState(false)
-  const pendingBlocksRef = useRef<Map<string, WorkspaceBlock>>(new Map())
-  const { taskState, setTaskState, clearTask } = useSession()
-  const { messages, createMessage, appendMessages, updateMessageText } =
-    useChatMessages(MAX_VISIBLE_MESSAGES)
-  const speechQueueRef = useRef<SpeechQueue | null>(null)
-  if (!speechQueueRef.current) speechQueueRef.current = createSpeechQueue()
   const pendingSpeechRef = useRef<PendingSpeech | null>(null)
   const voiceFinishRef = useRef<((error?: { reason: VoiceErrorReason }) => void) | null>(null)
-  const resolvedJobIdsRef = useRef<Set<number>>(new Set())
-  const contextWatcherStoppedRef = useRef(true)
-  const jevLoopControllerRef = useRef<AbortController | null>(null)
+  const isRecordingJourneyRef = useRef(false)
+  const activeTurnIdRef = useRef<string | null>(null)
   const annotationControllerRef = useRef<AbortController | null>(null)
+  const resumeOfferRef = useRef<PendingReply | null>(null)
+  const lastSignedOutNoticeRef = useRef(0)
+  const followUpTurnIdRef = useRef<string | null>(null)
 
-  function dismissWorkspace() {
-    setWorkspaceBlocks([])
-    setIsWorkspaceOpen(false)
-    pendingBlocksRef.current.clear()
-  }
-
-  function claimJobResolution(jobId: number): boolean {
-    if (resolvedJobIdsRef.current.has(jobId)) return false
-    resolvedJobIdsRef.current.add(jobId)
-    return true
-  }
-
-  function setIsAwaitingSpeech(next: boolean) {
-    setIsAwaitingSpeechState(next)
-    onAwaitingSpeechChange?.(next)
-  }
-
-  function setAudioError(next: boolean) {
-    onAudioErrorChange?.(next)
-  }
-
-  function handleAudioError() {
-    setAudioError(true)
-    setIsAwaitingSpeech(false)
-    onSpeakingChange?.(false)
-  }
-
-  function stopAllAudio() {
-    speechQueueRef.current?.interrupt()
-  }
-
-  function speakViaQueue(text: string, onStart?: () => void, onEnd?: () => void) {
-    enqueueSpeech({ id: crypto.randomUUID(), text, onStart, onEnd })
-  }
-
-  function enqueueSpeech(item: SpeechItem) {
-    speechQueueRef.current?.enqueue({
-      ...item,
-      onError: (error) => {
-        item.onError?.(error)
-        handleAudioError()
-      },
-    })
-  }
-
+  const speech = useSpeechOutput({ onAwaitingSpeechChange, onSpeakingChange, onAudioErrorChange })
+  usePermissionPrompts((line) => speech.applyNarration({ speech: line }))
+  const workspace = useWorkspacePanel()
+  const jobs = useAgentJobs({
+    onUnauthorized: () => setIsUnauthenticated(true),
+    onFinished: (job) => void announceFinishedJob(job),
+  })
   const { discovery, startDiscovery } = useDiscovery({
-    announce: (line) => applyNarration({ chat: line, speech: line }),
+    announce: (line) => speech.applyNarration({ speech: line }),
+  })
+  const doing = useDoingLoop({
+    actions,
+    readRelatedStatus: onReadRelatedStatus,
+    applyNarration: speech.applyNarration,
+    startDiscovery,
+    answerAfterTask: (question, userWords) =>
+      void sendTurnRequest({
+        kind: 'proactive',
+        pendingReply: null,
+        followUp: { question, userWords },
+      }),
+    onThinkingChange,
   })
 
-  const executeStep = createStepExecutor({
-    onPointToElement,
-    onScrollToElement,
-    onClickElement,
-    onFillElement,
-    onAutofillFields,
-  })
-
-  function speakAndClearOnFinish(text: string) {
-    speakViaQueue(text, undefined, () => {
-      setIsAwaitingSpeech(false)
-    })
-  }
-
-  function createAiMessage(text: string) {
-    speakAndClearOnFinish(text)
-    return createMessage('ai', text)
-  }
-
-  function applyNarration(narrated: NarratedMessage | null) {
-    if (!narrated) return
-    if (narrated.chat) appendMessages(createMessage('ai', narrated.chat))
-    if (narrated.speech) speakAndClearOnFinish(narrated.speech)
-  }
-
-  function recordBackgroundTask(agentName: AgentName, jobId: number, taskType: string) {
-    const job: AgentJob = { agentName, jobId, taskType, createdAt: Date.now() }
-    setActiveJobs((jobs) => [...jobs, job])
-    addAgentJob(job)
-  }
-
-  function describeVoiceError(reason: VoiceErrorReason): string | null {
-    switch (reason) {
-      case 'permission-denied':
-        return "I need microphone access — check this site's permissions and try again."
-      case 'no-speech':
-        return "I didn't catch that — try again."
-      case 'unavailable':
-        return "I couldn't find a microphone."
-      case 'aborted':
-        return null
-      default:
-        return 'Something went wrong trying to listen.'
-    }
-  }
-
-  function beginTurn() {
-    onThinkingChange?.(true)
-    setIsAwaitingSpeech(true)
-    setAudioError(false)
-    stopAllAudio()
-  }
-
-  async function runLoop(userRequest: string, seed: ExecutionSeed) {
-    beginTurn()
-
-    function onStep(step: ExecutionStep) {
-      applyNarration(narrateStep(step))
-    }
-
-    async function onPersist(task: TaskState) {
-      setTaskState(task)
-      await saveTaskState(task)
-    }
-
-    async function onTerminal() {
-      clearTask()
-      await clearTaskState()
-    }
-
-    await runExecutionLoop(
-      userRequest,
-      seed,
-      executeStep,
-      onStep,
-      recordBackgroundTask,
-      onPersist,
-      onTerminal,
-      onReadRelatedStatus,
-    )
-
-    onThinkingChange?.(false)
-  }
-
-  async function sendTurnRequest(
-    source: { kind: 'voice'; blob: Blob; contentType: string } | { kind: 'proactive' },
-    pendingReplyToSend: PendingReplyToSend | null,
-    pendingJobOverride?: { jobId: number; agentName: AgentName },
-  ) {
-    const turnId = crypto.randomUUID()
-    beginTurn()
-
-    const memory = await loadConversationMemory()
-    let markTurnMemorySaved: () => void = () => {}
-    const turnMemorySaved = new Promise<void>((resolve) => {
-      markTurnMemorySaved = resolve
-    })
-    const jobIdToCheck = pendingJobOverride?.jobId ?? activeJobs[0]?.jobId
-
-    pendingSpeechRef.current = { unspokenText: '', expectedPage: '', finished: false }
-    pendingBlocksRef.current.clear()
-
-    let sentenceText = ''
-    let aiMessageId: string | null = null
-    let turnAudioEnqueued = 0
-    let turnAudioEnded = 0
-    let turnStreamDone = false
-
-    function onTurnAudioStart() {
-      setIsAwaitingSpeech(false)
-      onSpeakingChange?.(true)
-    }
-
-    function onTurnAudioEnd() {
-      turnAudioEnded += 1
-      if (turnStreamDone && turnAudioEnded >= turnAudioEnqueued) onSpeakingChange?.(false)
-    }
-
-    function onTurnAudioError(id: string, error: unknown) {
-      pushDebugLogs([
-        `[turn] "${id}" degraded: ${error instanceof Error ? error.message : String(error)}`,
-      ])
-    }
-
-    function appendSpokenText(text: string) {
-      sentenceText = sentenceText ? `${sentenceText} ${text}` : text
-      if (pendingSpeechRef.current) pendingSpeechRef.current.unspokenText = sentenceText
-      if (aiMessageId === null) {
-        const aiMessage = createMessage('ai', sentenceText)
-        aiMessageId = aiMessage.id
-        appendMessages(aiMessage)
-      } else {
-        updateMessageText(aiMessageId, sentenceText)
-      }
-    }
-
-    function enqueueTurnAudio(id: string, text: string, b64: string) {
-      turnAudioEnqueued += 1
-      speechQueueRef.current?.enqueue({
-        id,
-        text,
-        audio: base64ToArrayBuffer(b64),
-        onStart: onTurnAudioStart,
-        onEnd: onTurnAudioEnd,
-        onError: (error) => onTurnAudioError(id, error),
+  function announceSignedOut() {
+    setIsUnauthenticated(true)
+    const notice = makeBackendError('unauthorized')
+    showErrorNotice(notice)
+    if (Date.now() - lastSignedOutNoticeRef.current < SIGNED_OUT_REPEAT_MS) return
+    lastSignedOutNoticeRef.current = Date.now()
+    void requestSignedOutNotice().then((result) => {
+      if (!result.ok) return
+      speech.enqueueClip({
+        id: crypto.randomUUID(),
+        text: notice.message,
+        audio: result.data.buffer,
       })
+    })
+  }
+
+  function failTurn(error: BackendError) {
+    showErrorNotice(error)
+    if (!isVoiceOutage(error)) speech.speakAndClearOnFinish(error.message)
+  }
+
+  function handleTurnAction(data: ActionEvent, turn: TurnActionContext) {
+    const action = parseTurnAction(data)
+    if (!action || action.type === 'reply') return
+
+    if (action.type === 'background_task') {
+      jobs.record(action.agentName, action.jobId, action.taskType)
+      return
     }
 
-    function finish(error?: { reason: VoiceErrorReason }) {
-      if (pendingSpeechRef.current) pendingSpeechRef.current.finished = true
-      chrome.runtime.onMessage.removeListener(handleMessage)
-      if (error) {
-        stopAllAudio()
-        onSpeakingChange?.(false)
-      } else {
-        turnStreamDone = true
-        if (turnAudioEnded >= turnAudioEnqueued) onSpeakingChange?.(false)
-      }
-      voiceFinishRef.current?.(error)
-      onThinkingChange?.(false)
-      setIsAwaitingSpeech(false)
-    }
-
-    function handleAction(data: unknown) {
-      const resolved = parseTurnAction(data)
-      if (!resolved || resolved.type === 'reply') return
-
-      if (resolved.type === 'background_task') {
-        recordBackgroundTask(resolved.agentName, resolved.jobId, resolved.taskType)
-        return
-      }
-
-      if (resolved.type === 'annotate') {
-        if (resolved.text) appendMessages(createMessage('ai', resolved.text))
-        annotationControllerRef.current?.abort()
-        const controller = new AbortController()
-        annotationControllerRef.current = controller
-        runAnnotation({
-          question: resolved.goal,
-          enqueueSpeech,
-          onNarrate: (text) => appendMessages(createMessage('ai', text)),
-          onDone: (narration) => {
-            const user = transcriptText
-            const page = turnPageTitle
-            if (!user || narration.length === 0) return
-            void turnMemorySaved.then(async () => {
-              const latest = await loadConversationMemory()
-              const bui = narration.join(' ').slice(0, MAX_ANNOTATE_MEMORY_CHARS)
-              await saveConversationMemory(
-                mergeConversationMemory(latest, undefined, { user, bui, page }),
-              )
-            })
-          },
-          onTrace: onTraceCursor,
-          signal: controller.signal,
-        })
-        return
-      }
-
-      if (pendingSpeechRef.current) pendingSpeechRef.current.unspokenText = resolved.text
-      if (!sentenceText) applyNarration({ chat: resolved.text, speech: resolved.text })
-
-      if (resolved.type === 'discover') {
-        startDiscovery(resolved.goal, resolved.synonyms)
-        return
-      }
-
-      jevLoopControllerRef.current?.abort()
+    if (action.type === 'annotate') {
+      annotationControllerRef.current?.abort()
       const controller = new AbortController()
-      jevLoopControllerRef.current = controller
-      runJevContinuationLoop({
-        taskId: turnId,
-        userRequest: resolved.goal,
-        plan: [],
-        lastInteraction: undefined,
-        executeStep,
-        onStep: (step) => applyNarration(narrateStep(step)),
-        readRelatedStatus: onReadRelatedStatus,
+      annotationControllerRef.current = controller
+      runAnnotation({
+        question: action.goal,
+        enqueueSpeech: speech.enqueueSpeech,
+        onDone: (narration) => {
+          if (!turn.transcript || narration.length === 0) return
+          void turn.memorySaved.then(async () => {
+            const latest = await loadConversationMemory()
+            const bui = narration.join(' ').slice(0, MAX_ANNOTATE_MEMORY_CHARS)
+            const exchange = turn.withActivity({ user: turn.transcript, bui, page: turn.pageTitle })
+            await saveConversationMemory(mergeConversationMemory(latest, undefined, exchange))
+          })
+        },
+        onTrace: onTraceCursor,
         signal: controller.signal,
       })
+      return
     }
 
-    let transcriptText = ''
-    let turnPageTitle = ''
+    if (pendingSpeechRef.current) pendingSpeechRef.current.replyText = action.text
+    if (!turn.spokenSoFar) speech.applyNarration({ speech: action.text })
 
-    function handleMessage(message: TurnEventMessage) {
-      if (message?.type !== BUI_TURN_EVENT_MESSAGE || message.turnId !== turnId) return
-
-      switch (message.event) {
-        case 'transcript.final': {
-          const { text } = message.data as { text: string }
-          transcriptText = text
-          appendMessages(createMessage('user', text))
-          break
-        }
-        case 'action':
-          handleAction(message.data)
-          break
-        case 'reply.sentence': {
-          const { text } = message.data as { index: number; text: string }
-          appendSpokenText(text)
-          break
-        }
-        case 'audio.chunk': {
-          const chunk = message.data as {
-            sentenceIndex: number
-            seq: number
-            mime: string
-            b64: string
-          }
-          enqueueTurnAudio(`${turnId}-sentence-${chunk.sentenceIndex}`, '', chunk.b64)
-          break
-        }
-        case 'acknowledgment': {
-          const { text, b64 } = message.data as { text: string; mime: string; b64: string }
-          appendSpokenText(text)
-          enqueueTurnAudio(`${turnId}-ack`, text, b64)
-          break
-        }
-        case 'ui.block': {
-          const raw = message.data as
-            | { id: string; kind: 'component'; component: string; data: unknown; caption?: string }
-            | { id: string; kind: 'text'; text: string }
-          const block: WorkspaceBlock =
-            raw.kind === 'text'
-              ? { kind: 'text', id: raw.id, text: raw.text }
-              : {
-                  kind: 'component',
-                  id: raw.id,
-                  instruction: {
-                    id: raw.id,
-                    component: raw.component,
-                    data: raw.data,
-                    caption: raw.caption,
-                  },
-                }
-          pendingBlocksRef.current.set(raw.id, block)
-          setIsWorkspaceOpen(true)
-          pushDebugLogs([`[turn] ui.block held: id=${raw.id} kind=${raw.kind}`])
-          break
-        }
-        case 'ui.reveal': {
-          const { id } = message.data as { id: string }
-          const pending = pendingBlocksRef.current.get(id)
-          if (pending) {
-            setWorkspaceBlocks((blocks) => [...blocks, pending])
-            pendingBlocksRef.current.delete(id)
-            pushDebugLogs([`[turn] ui.reveal matched id=${id}, revealing ${pending.kind}`])
-          } else {
-            pushDebugLogs([`[turn] ui.reveal id=${id} did not match any held block — ignored`])
-          }
-          break
-        }
-        case 'error': {
-          const { stage, message: errorMessage } = message.data as {
-            stage: string
-            message: string
-          }
-          pushDebugLogs([`[turn] ${stage} error: ${errorMessage}`])
-          if (stage === 'stt') {
-            appendMessages(createAiMessage("I couldn't quite make out what you said — try again."))
-            finish()
-          } else if (stage === 'llm') {
-            appendMessages(createAiMessage('Something went wrong figuring that out — try again.'))
-            finish()
-          }
-          break
-        }
-        case 'done': {
-          const { summary, pendingJob } = message.data as {
-            totalSentences: number
-            summary?: string
-            pendingJob?: { jobId: number; status: PendingJobStatus }
-          }
-          const buiReplyText = pendingSpeechRef.current?.unspokenText ?? ''
-          const exchange =
-            transcriptText && buiReplyText
-              ? { user: transcriptText, bui: buiReplyText, page: turnPageTitle }
-              : null
-          void loadConversationMemory()
-            .then((latest) =>
-              saveConversationMemory(mergeConversationMemory(latest ?? memory, summary, exchange)),
-            )
-            .then(markTurnMemorySaved)
-
-          if (
-            pendingJob &&
-            pendingJob.status !== 'pending' &&
-            pendingJob.status !== 'running' &&
-            claimJobResolution(pendingJob.jobId)
-          ) {
-            setActiveJobs((jobs) => jobs.filter((job) => job.jobId !== pendingJob.jobId))
-            removeAgentJob(pendingJob.jobId)
-          }
-
-          finish()
-          break
-        }
-        case 'turn.network-error':
-          appendMessages(
-            createAiMessage('The connection dropped before I could finish — try again.'),
-          )
-          finish()
-          break
-        case 'turn.unauthorized':
-          setIsUnauthenticated(true)
-          finish()
-          break
-        case 'turn.malformed-request':
-          appendMessages(
-            createAiMessage("That request didn't go through properly on my end — try again."),
-          )
-          finish()
-          break
-        case 'turn.server-error':
-          appendMessages(createAiMessage('Something went wrong on my end — try again.'))
-          finish()
-          break
-        default:
-          pushDebugLogs([
-            `[turn] unrecognized event "${message.event}": ${JSON.stringify(message.data)}`,
-          ])
-          break
-      }
+    if (action.type === 'discover') {
+      startDiscovery(action.goal, action.synonyms)
+      return
     }
 
-    chrome.runtime.onMessage.addListener(handleMessage)
+    if (activeTurnIdRef.current !== turn.turnId) return
+    doing.start({
+      taskId: turn.turnId,
+      goal: action.goal,
+      userWords: turn.transcript,
+      values: action.values,
+      finalAction: action.finalAction,
+      mode: action.mode,
+      answerAfter: turn.turnId === followUpTurnIdRef.current ? undefined : action.answerAfter,
+      fromFollowUp: turn.turnId === followUpTurnIdRef.current,
+      memoryReady: turn.memorySaved,
+    })
+  }
 
-    const browserContext = getBrowserContext()
-    turnPageTitle = browserContext.title
+  async function turnSource(origin: TurnOrigin): Promise<TurnSource> {
+    if (origin.kind === 'proactive') return { kind: 'proactive' }
+    const { recording } = origin
+    if (recording.transcript) {
+      return { kind: 'transcript', transcript: recording.transcript, sttMs: recording.sttMs }
+    }
+    const audio = arrayBufferToBase64(await recording.blob.arrayBuffer())
+    return { kind: 'audio', audio, contentType: recording.contentType }
+  }
 
-    const baseRequest = {
-      type: BUI_TURN_MESSAGE as typeof BUI_TURN_MESSAGE,
+  async function recordTurnActivity(origin: TurnOrigin): Promise<RecordedTurn> {
+    if (origin.kind !== 'voice' || !isRecordingJourneyRef.current) {
+      return { pageChanges: [], journey: [] }
+    }
+    isRecordingJourneyRef.current = false
+    return finishJourneyRecording()
+  }
+
+  function pendingReplyFor(origin: TurnOrigin): PendingReply | null {
+    if (origin.kind === 'proactive') {
+      if (origin.pendingReply) resumeOfferRef.current = origin.pendingReply
+      return origin.pendingReply
+    }
+    const offered = resumeOfferRef.current
+    resumeOfferRef.current = null
+    return offered ? { ...offered, offered: true } : null
+  }
+
+  async function sendTurnRequest(origin: TurnOrigin) {
+    const turnId = crypto.randomUUID()
+    activeTurnIdRef.current = turnId
+    const followUp = origin.kind === 'proactive' ? origin.followUp : undefined
+    followUpTurnIdRef.current = followUp ? turnId : null
+    onThinkingChange?.(true)
+    speech.setIsAwaitingSpeech(true)
+    speech.setAudioError(false)
+    speech.stopAllAudio()
+
+    const memory = await loadConversationMemory()
+    if (memory?.lastTask) void saveConversationMemory({ ...memory, lastTask: undefined })
+    const pendingJobId =
+      origin.kind === 'proactive' && origin.pendingJobId !== undefined
+        ? origin.pendingJobId
+        : jobs.activeJobs[0]?.jobId
+
+    pendingSpeechRef.current = { replyText: '', unsaid: [], finished: false }
+    workspace.clearStaged()
+
+    const session = createTurnSession({
       turnId,
-      context: JSON.stringify(browserContext),
-      lastInteraction: taskState?.lastInteraction
-        ? JSON.stringify(taskState.lastInteraction)
-        : undefined,
-      plan:
-        taskState?.plan && taskState.plan.length > 0 ? JSON.stringify(taskState.plan) : undefined,
-      gestureCandidates:
-        gestureCandidates.length > 0 ? JSON.stringify(gestureCandidates) : undefined,
-      historySummary: memory?.summary || undefined,
-      recentTurns:
-        memory?.recentTurns && memory.recentTurns.length > 0
-          ? JSON.stringify(memory.recentTurns)
-          : undefined,
-      pendingReply: pendingReplyToSend ? JSON.stringify(pendingReplyToSend) : undefined,
-      pendingJobId: jobIdToCheck !== undefined ? String(jobIdToCheck) : undefined,
-    }
+      memory,
+      answeringFor: followUp?.userWords,
+      isActive: () => activeTurnIdRef.current === turnId,
+      pendingSpeech: () => pendingSpeechRef.current,
+      enqueueClip: speech.enqueueClip,
+      stopAllAudio: speech.stopAllAudio,
+      setAwaitingSpeech: speech.setIsAwaitingSpeech,
+      setSpeaking: (speaking) => onSpeakingChange?.(speaking),
+      setThinking: (thinking) => onThinkingChange?.(thinking),
+      finishVoice: (error) => voiceFinishRef.current?.(error),
+      stageBlock: workspace.stage,
+      revealBlock: workspace.reveal,
+      showError: showErrorNotice,
+      setUnspokenText,
+      failTurn,
+      onUnauthorized: announceSignedOut,
+      onAction: handleTurnAction,
+      resolveJob: jobs.resolveFromTurn,
+      memoryStore: { load: loadConversationMemory, save: saveConversationMemory },
+    })
+    session.listenWith(
+      listen(BUI_TURN_EVENT_MESSAGE, (message) => {
+        session.handle(message)
+        return undefined
+      }),
+    )
 
-    const request: TurnMessageRequest =
-      source.kind === 'voice'
-        ? {
-            ...baseRequest,
-            audio: arrayBufferToBase64(await source.blob.arrayBuffer()),
-            contentType: source.contentType,
-            sttProvider: STT_PROVIDER,
-          }
-        : { ...baseRequest, proactive: 'true' }
+    const context = getBrowserContext()
+    const recorded = await recordTurnActivity(origin)
+    session.recordPage(context.title, describeRecordedTurn(recorded))
 
-    chrome.runtime.sendMessage(request)
-    if (source.kind === 'voice' && !contextWatcherStoppedRef.current) {
-      contextWatcherStoppedRef.current = true
-      stopContextChangeWatcher()
-    }
-    if (gestureCandidates.length > 0) onGestureCandidatesUsed()
-  }
+    const gestureCandidates = gestureCandidatesRef.current
+    gestureCandidatesRef.current = []
+    const request = buildTurnRequest({
+      turnId,
+      source: await turnSource(origin),
+      context,
+      memory,
+      gestureCandidates,
+      pendingReply: pendingReplyFor(origin),
+      recorded,
+      pendingJobId,
+      followUp: followUp && { question: followUp.question },
+    })
 
-  async function startVoiceTurn(blob: Blob, contentType: string) {
-    await sendTurnRequest({ kind: 'voice', blob, contentType }, null)
-  }
-
-  async function startProactiveTurn(pending: PendingReplyToSend) {
-    await sendTurnRequest({ kind: 'proactive' }, pending)
+    sendMessage(request).catch((error) => session.failToSend(errorFromCaught('extension', error)))
   }
 
   async function announceFinishedJob(job: AgentJob) {
-    await sendTurnRequest({ kind: 'proactive' }, null, {
-      jobId: job.jobId,
-      agentName: job.agentName,
-    })
+    await sendTurnRequest({ kind: 'proactive', pendingReply: null, pendingJobId: job.jobId })
   }
 
   useEffect(() => {
     let cancelled = false
-
-    hasSession().then((ok) => {
+    void hasSession().then((ok) => {
       if (!cancelled) setIsUnauthenticated(!ok)
     })
-
     return () => {
       cancelled = true
     }
@@ -587,193 +301,67 @@ export function useBuiConversation({
 
   useEffect(() => {
     let cancelled = false
-
-    loadTaskState().then((task) => {
-      if (cancelled) return
-      if (!task || task.status !== 'active' || isTaskExpired(task)) {
-        onThinkingChange?.(false)
-        return
-      }
-      if (task.hostname !== window.location.hostname) {
-        clearTaskState()
-        onThinkingChange?.(false)
-        return
-      }
-
-      setTaskState(task)
-      appendMessages(createMessage('ai', `Picking back up: "${task.userRequest}"...`))
-      runLoop(task.userRequest, {
-        taskId: task.taskId,
-        lastInteraction: task.lastInteraction,
-        plan: task.plan,
-        iterationCount: task.iterationCount,
-      })
-    })
-
-    return () => {
-      cancelled = true
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-
-  useEffect(() => {
-    let cancelled = false
-
-    loadPendingReply().then((pending) => {
+    void loadPendingReply().then((pending) => {
       if (cancelled || !pending) return
       if (isPendingReplyExpired(pending) || pending.hostname !== window.location.hostname) return
-
-      const expected = pending.expectedPage.trim().toLowerCase()
-      const landingMatched =
-        expected !== '' &&
-        `${document.title} ${window.location.href}`.toLowerCase().includes(expected)
-
-      startProactiveTurn({
-        unspokenText: pending.unspokenText,
-        expectedPage: pending.expectedPage,
-        landingMatched,
+      void sendTurnRequest({
+        kind: 'proactive',
+        pendingReply: { unspokenText: pending.unspokenText, pageTitle: pending.pageTitle ?? '' },
       })
     })
-
     return () => {
       cancelled = true
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
-
-  useEffect(() => {
-    let cancelled = false
-
-    loadAgentJobs().then(async (jobs) => {
-      if (jobs.length === 0 || cancelled) return
-
-      const reconciled = await Promise.all(
-        jobs.map(async (job) => ({ job, response: await fetchJobResult(job.jobId) })),
-      )
-      if (cancelled) return
-
-      const stillActive: AgentJob[] = []
-      const toAnnounce: AgentJob[] = []
-      let sawUnauthorized = false
-
-      for (const { job, response } of reconciled) {
-        if (response.kind === 'not-ready') {
-          stillActive.push({ ...job, stage: response.stage })
-        } else if (response.kind === 'error') {
-          stillActive.push(job)
-        } else if (response.kind === 'unauthorized') {
-          stillActive.push(job)
-          sawUnauthorized = true
-        } else if (
-          (response.kind === 'succeeded' || response.kind === 'failed') &&
-          response.deliveredAt === null &&
-          claimJobResolution(job.jobId)
-        ) {
-          removeAgentJob(job.jobId)
-          toAnnounce.push(job)
-        } else if (response.kind === 'succeeded' || response.kind === 'failed') {
-          removeAgentJob(job.jobId)
-        }
-      }
-
-      setActiveJobs(stillActive)
-      if (sawUnauthorized) setIsUnauthenticated(true)
-      if (toAnnounce[0]) announceFinishedJob(toAnnounce[0])
-    })
-
-    return () => {
-      cancelled = true
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-
-  useEffect(() => {
-    if (activeJobs.length === 0) return
-
-    let cancelled = false
-
-    const timer = setTimeout(async () => {
-      const results = await Promise.all(
-        activeJobs.map(async (job) => ({ job, response: await fetchJobResult(job.jobId) })),
-      )
-      if (cancelled) return
-
-      const toAnnounce: AgentJob[] = []
-
-      for (const { job, response } of results) {
-        if (
-          (response.kind === 'succeeded' || response.kind === 'failed') &&
-          response.deliveredAt === null &&
-          claimJobResolution(job.jobId)
-        ) {
-          setActiveJobs((jobs) => jobs.filter((j) => j.jobId !== job.jobId))
-          removeAgentJob(job.jobId)
-          toAnnounce.push(job)
-        } else if (response.kind === 'succeeded' || response.kind === 'failed') {
-          setActiveJobs((jobs) => jobs.filter((j) => j.jobId !== job.jobId))
-          removeAgentJob(job.jobId)
-        } else if (response.kind === 'not-ready') {
-          setActiveJobs((jobs) =>
-            jobs.map((j) => (j.jobId === job.jobId ? { ...j, stage: response.stage } : j)),
-          )
-        } else if (response.kind === 'unauthorized') {
-          setIsUnauthenticated(true)
-        }
-      }
-
-      if (toAnnounce[0]) announceFinishedJob(toAnnounce[0])
-    }, 5000)
-
-    return () => {
-      cancelled = true
-      clearTimeout(timer)
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeJobs])
 
   useEffect(() => {
     function handlePageHide() {
       fadeOutAudio()
-
       const pending = pendingSpeechRef.current
-      if (!pending || pending.finished || !pending.unspokenText.trim()) return
-
+      const unsaid =
+        pending?.unsaid
+          .map((sentence) => sentence.text)
+          .join(' ')
+          .trim() ?? ''
+      if (!pending || pending.finished || !unsaid) return
       savePendingReply({
-        unspokenText: pending.unspokenText,
-        expectedPage: pending.expectedPage,
+        unspokenText: unsaid,
+        pageTitle: document.title,
         hostname: window.location.hostname,
         updatedAt: Date.now(),
       })
     }
-
     window.addEventListener('pagehide', handlePageHide)
     return () => window.removeEventListener('pagehide', handlePageHide)
   }, [])
 
   const voice = useVoiceInput({
-    onRecording: (blob, contentType) => {
-      startVoiceTurn(blob, contentType)
-    },
+    onRecording: (recording) => void sendTurnRequest({ kind: 'voice', recording }),
     onError: (reason) => {
       const message = describeVoiceError(reason)
-      if (message) {
-        appendMessages(createAiMessage(message))
-      } else {
-        stopAllAudio()
-        setIsAwaitingSpeech(false)
+      if (!message) {
+        speech.stopAllAudio()
+        speech.setIsAwaitingSpeech(false)
         onSpeakingChange?.(false)
+        return
       }
+      showErrorNotice(
+        makeBackendError('microphone', {
+          message,
+          retryable: !isPermissionProblem(reason),
+          detail: reason,
+        }),
+      )
+      speech.speakAndClearOnFinish(message)
     },
     onStateChange: (nextState) => {
       if (nextState === 'listening') {
-        contextWatcherStoppedRef.current = false
-        startContextChangeWatcher()
-      } else if (
-        (nextState === 'idle' || nextState === 'error') &&
-        !contextWatcherStoppedRef.current
-      ) {
-        contextWatcherStoppedRef.current = true
-        stopContextChangeWatcher()
+        isRecordingJourneyRef.current = true
+        startJourneyRecording()
+      } else if ((nextState === 'idle' || nextState === 'error') && isRecordingJourneyRef.current) {
+        isRecordingJourneyRef.current = false
+        cancelJourneyRecording()
       }
       onVoiceStateChange?.(nextState)
     },
@@ -790,36 +378,31 @@ export function useBuiConversation({
       return
     }
     if (!(await hasSession())) {
-      setIsUnauthenticated(true)
+      announceSignedOut()
       return
     }
     setIsUnauthenticated(false)
-    stopAllAudio()
+    speech.stopAllAudio()
     onSpeakingChange?.(false)
-    jevLoopControllerRef.current?.abort()
+    pendingSpeechRef.current = null
+    if (activeTurnIdRef.current !== null) {
+      activeTurnIdRef.current = null
+      abortActiveTurn()
+      onThinkingChange?.(false)
+      speech.setIsAwaitingSpeech(false)
+    }
+    doing.abort()
     annotationControllerRef.current?.abort()
     voice.start()
   }
 
-  useVoiceShortcut({ onTrigger: toggleVoiceInput })
-
-  useEffect(() => {
-    if (!isAwaitingSpeech) return
-    const timer = setTimeout(() => {
-      stopAllAudio()
-      setIsAwaitingSpeech(false)
-      onSpeakingChange?.(false)
-    }, AWAITING_SPEECH_TIMEOUT_MS)
-    return () => clearTimeout(timer)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isAwaitingSpeech])
+  useVoiceShortcut({ onTrigger: () => void toggleVoiceInput() })
 
   return {
-    messages,
     isUnauthenticated,
-    workspaceBlocks,
-    isWorkspaceOpen,
-    dismissWorkspace,
+    workspaceBlocks: workspace.blocks,
+    isWorkspaceOpen: workspace.isOpen,
+    dismissWorkspace: workspace.dismiss,
     discovery,
   }
 }

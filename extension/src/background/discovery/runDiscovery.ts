@@ -1,49 +1,20 @@
 import { pageName } from '@/discovery/pageName'
-import { isCrawlable, normalizeUrl, urlTemplate } from '@/discovery/urls'
-import type {
-  DiscoveryCandidate,
-  DiscoveryLandmark,
-  DiscoveryStatus,
-  DiscoveryUpdate,
-  DiscoveryVerdict,
-  PageSnapshot,
-} from '@/types/discovery'
+import { normalizeUrl } from '@/discovery/urls'
+import type { DiscoveryCandidate, DiscoveryUpdate, PageSnapshot } from '@/types/discovery'
 
+import type { BackendError } from '@/lib/backendError'
+
+import { Frontier } from './frontier'
+import type { FrontierEntry } from './frontier'
+import { FOUND_THRESHOLD, rankOutcome, STRONG_THRESHOLD } from './ranking'
 import { requestVerdict } from './requestVerdict'
 
-const FOUND_THRESHOLD = 0.85
-const STRONG_THRESHOLD = 0.7
-const CLEAR_LEAD = 0.25
 const PAGES_AFTER_STRONG = 3
-const AMBIGUOUS_THRESHOLD = 0.6
 const SECTION_THRESHOLD = 0.8
-const ALTERNATIVE_THRESHOLD = 0.2
 const RECORD_PAGE_THRESHOLD = 0.7
 const JEV_BUDGET_MS = 10_000
-const MIN_FRONTIER_SCORE = 0.02
-const UNRATED_PROBABILITY = 0.004
-const DEPTH_DECAY = 0.85
-const FAN_OUT_MARGIN = 0.15
 const CHOICES_SHOWN = 5
-const LANDMARK_BOOST: Record<DiscoveryLandmark, number> = {
-  sidebar: 1.1,
-  'top nav': 1.1,
-  body: 1,
-  footer: 0.8,
-}
-
-type FrontierEntry = {
-  url: string
-  label: string
-  landmark: DiscoveryLandmark
-  path?: string
-  depth: number
-  score: number
-  trail: string[]
-  recordAt?: number
-}
-
-export type DiscoveryJob = {
+type DiscoveryJob = {
   jobId: string
   goal: string
   synonyms: string[]
@@ -80,14 +51,29 @@ function pageTitle(page: PageSnapshot, start: PageSnapshot, trail: string[]): st
   return heading ?? trail.at(-1) ?? page.title
 }
 
-function bestPerDestination(candidates: DiscoveryCandidate[]): DiscoveryCandidate[] {
-  const best = new Map<string, DiscoveryCandidate>()
-  for (const candidate of candidates) {
-    const key = `${normalizeUrl(candidate.url) ?? candidate.url}\n${candidate.title}`
-    const existing = best.get(key)
-    if (!existing || candidate.confidence > existing.confidence) best.set(key, candidate)
+export function initialUpdate(
+  jobId: string,
+  goal: string,
+  currentTitle: string,
+  linksDetected: number,
+): DiscoveryUpdate {
+  return {
+    jobId,
+    goal,
+    status: 'exploring',
+    step: 0,
+    pagesVisited: 0,
+    linksDetected,
+    currentTitle,
+    trail: [],
+    lastLatencyMs: 0,
+    totalCostUsd: 0,
+    isTarget: 0,
+    noneProbability: 0,
+    choices: [],
+    alternatives: [],
+    elapsedMs: 0,
   }
-  return Array.from(best.values()).sort((a, b) => b.confidence - a.confidence)
 }
 
 export async function runDiscovery({
@@ -102,89 +88,29 @@ export async function runDiscovery({
 }: DiscoveryJob) {
   const origin = new URL(start.url).origin
   const startedAt = Date.now()
-  const visited = new Set<string>()
+  const frontier = new Frontier(origin)
   const seenContent = new Set<string>()
-  const frontier = new Map<string, FrontierEntry>()
   const visits: DiscoveryCandidate[] = []
-  let attempted = 0
   let step = 0
   let totalCostUsd = 0
   let totalJevMs = 0
   let found = false
   let attemptedAtStrong: number | null = null
   let displayed: { score: number; trail: string[] } | null = null
-  const templateOwners = new Map<string, string>()
-  const exploredTemplates = new Set<string>()
   const foundController = new AbortController()
+  let fatalError: BackendError | null = null
   const deadline = AbortSignal.timeout(limits.wallClockMs)
   const workSignal = AbortSignal.any([signal, foundController.signal, deadline])
 
   const startUrl = normalizeUrl(start.url)
-  if (startUrl) visited.add(startUrl)
+  if (startUrl) frontier.markVisited(startUrl)
   seenContent.add(contentKey(start))
 
-  let live: DiscoveryUpdate = {
-    jobId,
-    goal,
-    status: 'exploring',
-    step: 0,
-    pagesVisited: 0,
-    linksDetected: start.links.length,
-    currentTitle: start.title,
-    trail: [],
-    lastLatencyMs: 0,
-    totalCostUsd: 0,
-    isTarget: 0,
-    noneProbability: 0,
-    choices: [],
-    alternatives: [],
-    elapsedMs: 0,
-  }
+  let live = initialUpdate(jobId, goal, start.title, start.links.length)
 
   function publish(patch: Partial<DiscoveryUpdate>) {
     live = { ...live, ...patch, elapsedMs: Date.now() - startedAt }
     emit(live)
-  }
-
-  function expandFrontier(
-    page: PageSnapshot,
-    verdict: DiscoveryVerdict,
-    depth: number,
-    parentScore: number,
-    trail: string[],
-    recordAt: number | undefined,
-  ) {
-    const branchWeight = depth === 0 ? 1 : 1 - verdict.deadEnd * verdict.noneProbability
-    for (const link of page.links) {
-      if (visited.has(link.href) || !isCrawlable(link.href, origin)) continue
-      const probability = Math.max(verdict.linkProbabilities[link.id] ?? 0, UNRATED_PROBABILITY)
-      const score =
-        DEPTH_DECAY *
-        LANDMARK_BOOST[link.landmark] *
-        Math.sqrt(parentScore * probability) *
-        branchWeight
-      const existing = frontier.get(link.href)
-      if (existing && existing.score >= score) continue
-      const template = urlTemplate(link.href)
-      if (template) {
-        if (exploredTemplates.has(template)) continue
-        const ownerUrl = templateOwners.get(template)
-        const owner = ownerUrl ? frontier.get(ownerUrl) : undefined
-        if (owner && owner.url !== link.href && owner.score >= score) continue
-        if (owner && owner.url !== link.href) frontier.delete(owner.url)
-        templateOwners.set(template, link.href)
-      }
-      frontier.set(link.href, {
-        url: link.href,
-        label: link.label,
-        landmark: link.landmark,
-        path: link.path,
-        depth: depth + 1,
-        score,
-        trail,
-        recordAt,
-      })
-    }
   }
 
   async function judge(
@@ -194,8 +120,16 @@ export async function runDiscovery({
     trail: string[],
     inheritedRecordAt?: number,
   ) {
-    const verdict = await requestVerdict(goal, synonyms, page, workSignal)
-    if (!verdict || signal.aborted) return
+    const verdictResult = await requestVerdict(goal, synonyms, page, workSignal)
+    if (signal.aborted) return
+    if (!verdictResult.ok) {
+      if (!verdictResult.error.retryable && !fatalError) {
+        fatalError = verdictResult.error
+        foundController.abort()
+      }
+      return
+    }
+    const verdict = verdictResult.data
 
     step += 1
     totalCostUsd += verdict.costUsd
@@ -229,7 +163,7 @@ export async function runDiscovery({
     if (leads) {
       publish({
         step,
-        pagesVisited: attempted,
+        pagesVisited: frontier.attempted,
         linksDetected: page.links.length,
         currentTitle: title,
         trail,
@@ -240,18 +174,23 @@ export async function runDiscovery({
         choices,
       })
     } else {
-      publish({ step, pagesVisited: attempted, lastLatencyMs: verdict.latencyMs, totalCostUsd })
+      publish({
+        step,
+        pagesVisited: frontier.attempted,
+        lastLatencyMs: verdict.latencyMs,
+        totalCostUsd,
+      })
     }
 
     if (verdict.isTarget >= STRONG_THRESHOLD && attemptedAtStrong === null) {
-      attemptedAtStrong = attempted
+      attemptedAtStrong = frontier.attempted
     }
     if (verdict.isTarget >= FOUND_THRESHOLD) {
       found = true
       foundController.abort()
       return
     }
-    expandFrontier(page, verdict, depth, parentScore, trail, recordAt)
+    frontier.expand(page, verdict, depth, parentScore, trail, recordAt)
   }
 
   async function explore(entry: FrontierEntry) {
@@ -259,8 +198,8 @@ export async function runDiscovery({
     if (!page || workSignal.aborted) return
     const landedUrl = normalizeUrl(page.url)
     if (landedUrl && landedUrl !== entry.url) {
-      if (visited.has(landedUrl)) return
-      visited.add(landedUrl)
+      if (frontier.hasVisited(landedUrl)) return
+      frontier.markVisited(landedUrl)
     }
     const key = contentKey(page)
     if (seenContent.has(key)) return
@@ -274,27 +213,9 @@ export async function runDiscovery({
     )
   }
 
-  function takeNext(runningScores: number[]): FrontierEntry | null {
-    if (runningScores.length >= limits.maxWorkers) return null
-    let top: FrontierEntry | undefined
-    for (const entry of frontier.values()) {
-      if (!top || entry.score > top.score) top = entry
-    }
-    if (!top || top.score < MIN_FRONTIER_SCORE) return null
-    if (runningScores.length > 0 && Math.max(...runningScores) - top.score > FAN_OUT_MARGIN) {
-      return null
-    }
-    frontier.delete(top.url)
-    visited.add(top.url)
-    const template = urlTemplate(top.url)
-    if (template) exploredTemplates.add(template)
-    attempted += 1
-    return top
-  }
-
   function canLaunch(): boolean {
     if (found || workSignal.aborted || totalJevMs >= JEV_BUDGET_MS) return false
-    return attemptedAtStrong === null || attempted - attemptedAtStrong < PAGES_AFTER_STRONG
+    return attemptedAtStrong === null || frontier.attempted - attemptedAtStrong < PAGES_AFTER_STRONG
   }
 
   function finish() {
@@ -302,38 +223,22 @@ export async function runDiscovery({
       publish({ status: 'cancelled' })
       return
     }
-    const ranked = bestPerDestination(visits)
-    const [best, second] = ranked
-    let status: DiscoveryStatus
-    let result: DiscoveryCandidate | undefined
-    let alternatives: DiscoveryCandidate[]
-
-    if (!best) {
-      status = 'failed'
-      alternatives = []
-    } else if (
-      found ||
-      best.confidence >= FOUND_THRESHOLD ||
-      (best.confidence >= STRONG_THRESHOLD &&
-        (!second || best.confidence - second.confidence >= CLEAR_LEAD))
-    ) {
-      status = 'found'
-      result = best
-      alternatives = ranked.slice(1, 3).filter((v) => v.confidence >= ALTERNATIVE_THRESHOLD)
-    } else if (second && second.confidence >= AMBIGUOUS_THRESHOLD) {
-      status = 'ambiguous'
-      result = best
-      alternatives = [second]
-    } else {
-      status = 'not-found'
-      alternatives = ranked.slice(0, 3).filter((v) => v.confidence >= ALTERNATIVE_THRESHOLD)
+    if (fatalError) {
+      publish({
+        status: 'failed',
+        alternatives: [],
+        pagesVisited: frontier.attempted,
+        error: fatalError,
+      })
+      return
     }
+    const { status, result, alternatives } = rankOutcome(visits, found)
 
     publish({
       status,
       result,
       alternatives,
-      pagesVisited: attempted,
+      pagesVisited: frontier.attempted,
       trail: result?.trail ?? live.trail,
     })
   }
@@ -344,13 +249,13 @@ export async function runDiscovery({
   const running = new Map<Promise<void>, number>()
   const launch = () => {
     while (canLaunch()) {
-      const entry = takeNext(Array.from(running.values()))
+      const entry = frontier.takeNext(Array.from(running.values()), limits.maxWorkers)
       if (!entry) return
       const task: Promise<void> = explore(entry)
         .catch(() => undefined)
         .finally(() => running.delete(task))
       running.set(task, entry.score)
-      publish({ pagesVisited: attempted })
+      publish({ pagesVisited: frontier.attempted })
     }
   }
   launch()

@@ -1,3 +1,4 @@
+import { listenFromTab, notifyTab, sendToTab } from '@/messaging'
 import {
   BUI_DISCOVERY_CANCEL_MESSAGE,
   BUI_DISCOVERY_EVENT_MESSAGE,
@@ -5,18 +6,17 @@ import {
   BUI_DISCOVERY_START_MESSAGE,
 } from '@/services/discovery/protocol'
 import type {
-  DiscoveryCancelRequest,
   DiscoveryEventMessage,
   DiscoveryParseRequest,
   DiscoveryStartRequest,
 } from '@/services/discovery/protocol'
-import { pushDebugLogs } from '@/lib/debugLog'
+import { errorFromCaught } from '@/lib/backendError'
 import type { PageSnapshot } from '@/types/discovery'
 
 import { chooseMode, rememberedMode, rememberMode } from './acquisitionMode'
 import type { AcquisitionMode } from './acquisitionMode'
 import { fetchPage } from './fetchPage'
-import { runDiscovery } from './runDiscovery'
+import { initialUpdate, runDiscovery } from './runDiscovery'
 import type { DiscoveryLimits } from './runDiscovery'
 import { closeWorkerWindow, loadInWorkerTab, registerWorkerTabHandlers } from './workerTabs'
 
@@ -44,9 +44,6 @@ async function resolveMode(
   if (remembered) return remembered
   const fetched = await fetchPage(start.url, origin, parse, signal)
   const mode = chooseMode(start, fetched)
-  pushDebugLogs([
-    `[discovery] ${origin} uses ${mode} mode (${fetched?.links.length ?? 0} of ${start.links.length} links without a tab)`,
-  ])
   await rememberMode(origin, mode)
   return mode
 }
@@ -58,8 +55,7 @@ async function startJob(tabId: number, request: DiscoveryStartRequest) {
   activeJobs.set(tabId, job)
 
   const emit = (update: DiscoveryEventMessage['update']) => {
-    const message: DiscoveryEventMessage = { type: BUI_DISCOVERY_EVENT_MESSAGE, update }
-    chrome.tabs.sendMessage(tabId, message).catch(() => undefined)
+    notifyTab(tabId, { type: BUI_DISCOVERY_EVENT_MESSAGE, update })
   }
 
   const parse = async (html: string, url: string) => {
@@ -69,8 +65,7 @@ async function startJob(tabId: number, request: DiscoveryStartRequest) {
       html,
       url,
     }
-    const snapshot = await chrome.tabs.sendMessage(tabId, message)
-    return (snapshot as PageSnapshot | undefined) ?? null
+    return (await sendToTab(tabId, message)) ?? null
   }
 
   const origin = new URL(request.start.url).origin
@@ -93,9 +88,11 @@ async function startJob(tabId: number, request: DiscoveryStartRequest) {
 
   run()
     .catch((error) => {
-      pushDebugLogs([
-        `[discovery] job failed: ${error instanceof Error ? error.message : String(error)}`,
-      ])
+      emit({
+        ...initialUpdate(request.jobId, request.goal, request.start.title, 0),
+        status: 'failed',
+        error: errorFromCaught('internal', error),
+      })
     })
     .finally(() => {
       if (activeJobs.get(tabId) === job) activeJobs.delete(tabId)
@@ -106,19 +103,13 @@ async function startJob(tabId: number, request: DiscoveryStartRequest) {
 export function registerDiscoveryHandlers() {
   registerWorkerTabHandlers()
 
-  chrome.runtime.onMessage.addListener((message: DiscoveryStartRequest, sender) => {
-    if (message?.type !== BUI_DISCOVERY_START_MESSAGE) return undefined
-    const tabId = sender.tab?.id
-    if (tabId !== undefined) startJob(tabId, message)
+  listenFromTab(BUI_DISCOVERY_START_MESSAGE, (message, tabId) => {
+    void startJob(tabId, message)
     return undefined
   })
 
-  chrome.runtime.onMessage.addListener((message: DiscoveryCancelRequest, sender) => {
-    if (message?.type !== BUI_DISCOVERY_CANCEL_MESSAGE) return undefined
-    const tabId = sender.tab?.id
-    if (tabId !== undefined && activeJobs.get(tabId)?.jobId === message.jobId) {
-      cancelJobForTab(tabId)
-    }
+  listenFromTab(BUI_DISCOVERY_CANCEL_MESSAGE, (message, tabId) => {
+    if (activeJobs.get(tabId)?.jobId === message.jobId) cancelJobForTab(tabId)
     return undefined
   })
 

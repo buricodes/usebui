@@ -1,10 +1,11 @@
-import { getAccessibleText, isVisible } from '@/browser/actions/elementFinder'
+import { getAccessibleText, isVisible } from '@/browser/dom'
 import { readElementValue } from '@/browser/actions/elementFiller'
+import { boxArea } from '@/lib/geometry'
 
 import type { GestureClassification, GesturePoint } from './classifyGesture'
-import { getBackgroundImageUrl, hasIconGlyph } from './visualSignal'
+import { getBackgroundImageUrl, hasIconGlyph } from './signals'
 
-export type GestureCandidate = { element: HTMLElement; score: number }
+export type GestureHit = { element: HTMLElement; score: number }
 
 const MAX_RANKED_CANDIDATES = 5
 const MAX_PATH_SAMPLES = 12
@@ -45,7 +46,7 @@ function hasIdentifyingSignal(element: HTMLElement, cache: WeakMap<HTMLElement, 
   return result
 }
 
-function resolvePoint(x: number, y: number): GestureCandidate[] {
+function resolvePoint(x: number, y: number): GestureHit[] {
   const element = document.elementFromPoint(x, y) as HTMLElement | null
   if (!element || IGNORED_TAGS.has(element.tagName) || !isVisible(element)) return []
   return [{ element, score: 1 }]
@@ -114,8 +115,7 @@ function interiorGridPoints(
 }
 
 function areaOf(element: HTMLElement): number {
-  const rect = element.getBoundingClientRect()
-  return rect.width * rect.height
+  return boxArea(element.getBoundingClientRect())
 }
 
 function findRoot(parent: number[], index: number): number {
@@ -133,16 +133,16 @@ function union(parent: number[], a: number, b: number) {
   if (rootA !== rootB) parent[rootA] = rootB
 }
 
-function findClosestAncestor(ancestors: GestureCandidate[]): GestureCandidate | undefined {
+function findClosestAncestor(ancestors: GestureHit[]): GestureHit | undefined {
   return ancestors.find(
     (candidate) =>
       !ancestors.some((other) => other !== candidate && candidate.element.contains(other.element)),
   )
 }
 
-function buildGroupTree(group: GestureCandidate[]) {
-  const roots: GestureCandidate[] = []
-  const childrenOf = new Map<HTMLElement, GestureCandidate[]>()
+function buildGroupTree(group: GestureHit[]) {
+  const roots: GestureHit[] = []
+  const childrenOf = new Map<HTMLElement, GestureHit[]>()
 
   for (const member of group) {
     const ancestors = group.filter(
@@ -164,9 +164,9 @@ function buildGroupTree(group: GestureCandidate[]) {
 }
 
 function selectRepresentatives(
-  candidate: GestureCandidate,
-  childrenOf: Map<HTMLElement, GestureCandidate[]>,
-): GestureCandidate[] {
+  candidate: GestureHit,
+  childrenOf: Map<HTMLElement, GestureHit[]>,
+): GestureHit[] {
   const children = childrenOf.get(candidate.element)
   if (!children || children.length === 0) return [candidate]
 
@@ -177,7 +177,7 @@ function selectRepresentatives(
   return descended
 }
 
-function groupCandidates(candidates: GestureCandidate[]): GestureCandidate[] {
+function groupCandidates(candidates: GestureHit[]): GestureHit[] {
   const parent = candidates.map((_, index) => index)
 
   for (let i = 0; i < candidates.length; i++) {
@@ -189,7 +189,7 @@ function groupCandidates(candidates: GestureCandidate[]): GestureCandidate[] {
     }
   }
 
-  const groups = new Map<number, GestureCandidate[]>()
+  const groups = new Map<number, GestureHit[]>()
   candidates.forEach((candidate, index) => {
     const root = findRoot(parent, index)
     const group = groups.get(root)
@@ -206,7 +206,7 @@ function groupCandidates(candidates: GestureCandidate[]): GestureCandidate[] {
 function resolveRegion(
   polygon: GesturePoint[],
   rect: { left: number; top: number; width: number; height: number },
-): GestureCandidate[] {
+): GestureHit[] {
   const center = centroid(polygon)
   const samplePoints: Array<[number, number]> = [
     ...sampleAlongPath(polygon).map((point): [number, number] => [point.x, point.y]),
@@ -243,7 +243,7 @@ function resolveRegion(
     .slice(0, MAX_RANKED_CANDIDATES)
 }
 
-export function resolveGestureTarget(classification: GestureClassification): GestureCandidate[] {
+export function resolveGestureTarget(classification: GestureClassification): GestureHit[] {
   if (classification.kind === 'point') return resolvePoint(classification.x, classification.y)
   if (classification.kind === 'region')
     return resolveRegion(classification.polygon, classification.rect)

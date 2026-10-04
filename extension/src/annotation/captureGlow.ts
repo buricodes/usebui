@@ -1,3 +1,4 @@
+import { markAsBuiUi } from '@/browser/dom'
 const GLOW_TOTAL_MS = 1300
 const GLOW_Z_INDEX = 2147483645
 const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -24,6 +25,7 @@ const STYLE = `
 
 export function showCaptureGlow() {
   const host = document.createElement('div')
+  markAsBuiUi(host)
   host.style.cssText = `position:fixed;inset:0;pointer-events:none;z-index:${GLOW_Z_INDEX}`
   const shadow = host.attachShadow({ mode: 'open' })
   const style = document.createElement('style')

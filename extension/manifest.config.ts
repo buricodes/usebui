@@ -5,10 +5,15 @@ import pkg from './package.json'
 
 const env = loadEnv(process.env.NODE_ENV ?? 'development', process.cwd())
 
-function clerkFrontendApiFromPublishableKey(publishableKey: string): string {
+function clerkFrontendApiFromPublishableKey(publishableKey: string | undefined): string {
+  if (!publishableKey) throw new Error('VITE_CLERK_PUBLISHABLE_KEY is missing from .env')
   const encodedHost = publishableKey.replace(/^pk_(test|live)_/, '')
   const host = Buffer.from(encodedHost, 'base64').toString('utf-8').replace(/\$$/, '')
   return `https://${host}`
+}
+
+for (const required of ['VITE_BUI_BACKEND_URL', 'VITE_CLERK_SYNC_HOST']) {
+  if (!env[required]) throw new Error(`${required} is missing from .env`)
 }
 
 const CLERK_SYNC_HOST = env.VITE_CLERK_SYNC_HOST
@@ -23,7 +28,7 @@ export default defineManifest({
   ...(IS_DEVELOPMENT ? { key: DEV_EXTENSION_PUBLIC_KEY } : {}),
   manifest_version: 3,
   name: 'Bui',
-  description: 'Bui — an AI-powered browser assistant',
+  description: 'Bui is your buddy that lives in your browser',
   version: pkg.version,
   icons: {
     16: 'icons/icon-16.png',
@@ -52,22 +57,25 @@ export default defineManifest({
     },
     {
       matches: ['<all_urls>'],
-      js: ['src/content/mainWorldDebug.ts'],
-      run_at: 'document_idle',
+      js: ['src/content/permissionWatch.ts'],
+      run_at: 'document_start',
       world: 'MAIN',
     },
   ],
-  permissions: ['storage', 'tabs', 'activeTab', 'cookies', 'declarativeNetRequestWithHostAccess'],
-  host_permissions: [
-    '<all_urls>',
-    'http://localhost:8787/*',
-    `${CLERK_SYNC_HOST}/*`,
-    `${CLERK_FRONTEND_API}/*`,
+  permissions: [
+    'storage',
+    'tabs',
+    'cookies',
+    'declarativeNetRequestWithHostAccess',
+    'offscreen',
+    ...(IS_DEVELOPMENT ? ['pageCapture', 'downloads', 'debugger'] : []),
   ],
+  host_permissions: ['<all_urls>', `${CLERK_SYNC_HOST}/*`, `${CLERK_FRONTEND_API}/*`],
   web_accessible_resources: [
     {
-      resources: ['dock.css', 'selection-lookup.gif', 'audio/*', 'fonts/*'],
+      resources: ['content.css', 'fonts/*'],
       matches: ['<all_urls>'],
+      use_dynamic_url: true,
     },
   ],
 })

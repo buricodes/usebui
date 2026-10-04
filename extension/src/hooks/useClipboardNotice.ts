@@ -20,7 +20,7 @@ export function useClipboardNotice() {
     navigator.clipboard
       .writeText(value)
       .then(() => setNotice(doneMessage))
-      .catch(() => setNotice("Couldn't copy that — try again."))
+      .catch(() => setNotice("Couldn't copy that. Try again?"))
   }
 
   return { notice, copyToClipboard }

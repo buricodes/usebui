@@ -1,16 +1,13 @@
 /// <reference types="vite/client" />
 
-import type { BrowserContext } from '@/types/browserContext'
-import type { ContextChange } from '@/browser/context/diffContext'
+interface ImportMetaEnv {
+  readonly VITE_ENVIRONMENT: 'development' | 'production'
+  readonly VITE_BUI_BACKEND_URL: string
+  readonly VITE_CLERK_PUBLISHABLE_KEY: string
+  readonly VITE_CLERK_SYNC_HOST: string
+  readonly VITE_TAMBO_API_KEY: string
+}
 
-declare global {
-  interface Window {
-    __buiGetBrowserContext?: () => BrowserContext
-    __buiDiffStart?: () => void
-    __buiDiffCheck?: () => ContextChange[]
-    __buiDiffWatch?: (debounceMs?: number, maxWaitMs?: number) => void
-    __buiDiffUnwatch?: () => void
-    __buiPipelineStart?: () => void
-    __buiPipelineStop?: () => ContextChange[]
-  }
+interface ImportMeta {
+  readonly env: ImportMetaEnv
 }

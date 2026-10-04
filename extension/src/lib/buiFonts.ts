@@ -1,5 +1,4 @@
 export const BUI_SANS_FONT = "'Bui Haas Grot', system-ui, sans-serif"
-export const BUI_MONO_FONT = "'Bui Neue Montreal Mono', ui-monospace, monospace"
 
 function resolveFontUrl(path: string): string {
   if (typeof chrome !== 'undefined' && chrome.runtime?.getURL) return chrome.runtime.getURL(path)

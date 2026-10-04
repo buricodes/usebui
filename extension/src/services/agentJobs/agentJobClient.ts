@@ -1,4 +1,7 @@
-import { pushDebugLogs } from '@/lib/debugLog'
+import { notify, trySend } from '@/messaging'
+import { isRecord } from '@/lib/backendError'
+import type { BackendResult } from '@/lib/backendError'
+import { requestFromBackground } from '@/lib/backgroundRequest'
 import type { AgentJob } from '@/session/agentJob'
 
 import {
@@ -7,47 +10,42 @@ import {
   BUI_LOAD_AGENT_JOBS_MESSAGE,
   BUI_REMOVE_AGENT_JOB_MESSAGE,
   type FetchJobResultResponse,
+  type JobStatusResponse,
 } from './protocol'
 
 export function addAgentJob(job: AgentJob): void {
-  chrome.runtime.sendMessage({ type: BUI_ADD_AGENT_JOB_MESSAGE, job }).catch((error) => {
-    pushDebugLogs([
-      `[agentJobs] add failed: ${error instanceof Error ? error.message : String(error)}`,
-    ])
-  })
+  notify({ type: BUI_ADD_AGENT_JOB_MESSAGE, job })
 }
 
 export async function loadAgentJobs(): Promise<AgentJob[]> {
-  try {
-    const response = await chrome.runtime.sendMessage({ type: BUI_LOAD_AGENT_JOBS_MESSAGE })
-    return (response as AgentJob[] | null) ?? []
-  } catch (error) {
-    pushDebugLogs([
-      `[agentJobs] load failed: ${error instanceof Error ? error.message : String(error)}`,
-    ])
-    return []
-  }
+  return (await trySend({ type: BUI_LOAD_AGENT_JOBS_MESSAGE })) ?? []
 }
 
 export function removeAgentJob(jobId: number): void {
-  chrome.runtime.sendMessage({ type: BUI_REMOVE_AGENT_JOB_MESSAGE, jobId }).catch((error) => {
-    pushDebugLogs([
-      `[agentJobs] remove failed: ${error instanceof Error ? error.message : String(error)}`,
-    ])
-  })
+  notify({ type: BUI_REMOVE_AGENT_JOB_MESSAGE, jobId })
+}
+
+function toJobResultResponse(result: BackendResult<JobStatusResponse>): FetchJobResultResponse {
+  if (!result.ok) {
+    return result.error.reason === 'unauthorized'
+      ? { kind: 'unauthorized' }
+      : { kind: 'error', error: result.error }
+  }
+  const data = result.data
+  if (data?.status === 'succeeded') {
+    return {
+      kind: 'succeeded',
+      jobType: data.type,
+      result: isRecord(data.result) ? data.result : {},
+    }
+  }
+  if (data?.status === 'failed') return { kind: 'failed', error: data.error }
+  const stage = isRecord(data?.progress) ? data.progress.stage : undefined
+  return { kind: 'not-ready', stage: typeof stage === 'string' ? stage : undefined }
 }
 
 export async function fetchJobResult(jobId: number): Promise<FetchJobResultResponse> {
-  try {
-    const response = await chrome.runtime.sendMessage({
-      type: BUI_FETCH_JOB_RESULT_MESSAGE,
-      jobId,
-    })
-    return (response as FetchJobResultResponse | null) ?? { kind: 'error' }
-  } catch (error) {
-    pushDebugLogs([
-      `[agentJobs] fetch result failed: ${error instanceof Error ? error.message : String(error)}`,
-    ])
-    return { kind: 'error' }
-  }
+  return toJobResultResponse(
+    await requestFromBackground({ type: BUI_FETCH_JOB_RESULT_MESSAGE, jobId }),
+  )
 }

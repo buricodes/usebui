@@ -2,15 +2,21 @@
   "name": "bui",
   "version": "0.1.0",
   "private": true,
-  "description": "Bui — AI-powered browser assistant Chrome extension",
+  "description": "Bui is your buddy that lives in your browser",
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "node scripts/gen-api/run.mjs && tsc -b && vite build",
+    "gen:api": "node scripts/gen-api/run.mjs",
+    "page-audit": "node scripts/page-audit/run.mjs",
     "preview": "vite preview",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "page-changes": "node scripts/page-changes/run.mjs",
+    "action-lab": "python3 -m http.server 5181 --directory scripts/action-lab",
+    "stt-check": "node scripts/stt-check/run.mjs",
+    "test": "vitest run"
   },
   "dependencies": {
     "@clerk/chrome-extension": "^3.1.70",
@@ -36,12 +42,15 @@
     "eslint-plugin-react-hooks": "7.1.1",
     "eslint-plugin-react-refresh": "0.5.3",
     "globals": "17.7.0",
+    "happy-dom": "^20.14.5",
     "prettier": "3.9.5",
     "prettier-plugin-tailwindcss": "0.8.0",
+    "puppeteer-core": "^25.12.0",
     "tailwindcss": "4.3.2",
     "typescript": "6.0.3",
     "typescript-eslint": "8.63.0",
-    "vite": "8.1.4"
+    "vite": "8.1.4",
+    "vitest": "5.0.3"
   },
   "packageManager": "pnpm@10.18.3"
 }

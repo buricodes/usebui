@@ -1,3 +1,5 @@
+export type { JobStatusResponse } from '@/types/api/models.generated'
+import type { BackendError } from '@/lib/backendError'
 import type { AgentJob } from '@/session/agentJob'
 
 export const BUI_ADD_AGENT_JOB_MESSAGE = 'bui/add-agent-job'
@@ -19,9 +21,8 @@ export type FetchJobResultResponse =
       kind: 'succeeded'
       jobType: string
       result: Record<string, unknown>
-      deliveredAt: string | null
     }
   | { kind: 'not-ready'; stage?: string }
-  | { kind: 'failed'; error: string; deliveredAt: string | null }
+  | { kind: 'failed'; error: string }
   | { kind: 'unauthorized' }
-  | { kind: 'error' }
+  | { kind: 'error'; error: BackendError }

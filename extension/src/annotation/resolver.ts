@@ -1,19 +1,19 @@
-import { isVisible } from '@/browser/actions/elementFinder'
-import { DOCK_HOST_ID } from '@/const/dom'
-import type { AnnotatorAnchor } from '@/content/Annotator'
+import { isVisible } from '@/browser/dom'
+import { isBuiElement } from '@/browser/dom'
+import type { AnnotatorAnchor } from '@/annotation/Annotator'
 import type { AnnotationPrimitive } from '@/types/annotation'
+import { boxArea, centreOf, isPartlyOnScreen, overlapArea } from '@/lib/geometry'
+import type { Box } from '@/lib/geometry'
 
-export type SnapKind = 'element' | 'group' | 'blend' | 'host' | 'raw'
+type SnapKind = 'element' | 'group' | 'blend' | 'host' | 'raw'
 
-export type Resolution = {
+type Resolution = {
   kind: SnapKind
   anchor: AnnotatorAnchor
   iou: number
   label: string
   bounds?: () => DOMRect | null
 }
-
-type Rect = { left: number; top: number; right: number; bottom: number }
 
 const PROBE_POINTS: Array<[number, number]> = [
   [0.5, 0.5],
@@ -66,30 +66,13 @@ const SEMANTIC_TAGS = new Set([
   'P',
 ])
 
-function toRect(r: DOMRect): Rect {
-  return { left: r.left, top: r.top, right: r.right, bottom: r.bottom }
-}
-
-function area(r: Rect): number {
-  return Math.max(0, r.right - r.left) * Math.max(0, r.bottom - r.top)
-}
-
-function intersection(a: Rect, b: Rect): number {
-  return area({
-    left: Math.max(a.left, b.left),
-    top: Math.max(a.top, b.top),
-    right: Math.min(a.right, b.right),
-    bottom: Math.min(a.bottom, b.bottom),
-  })
-}
-
-function iou(a: Rect, b: Rect): number {
-  const inter = intersection(a, b)
-  const union = area(a) + area(b) - inter
+function iou(a: Box, b: Box): number {
+  const inter = overlapArea(a, b)
+  const union = boxArea(a) + boxArea(b) - inter
   return union > 0 ? inter / union : 0
 }
 
-function unionOf(rects: Rect[]): Rect {
+function unionOf(rects: Box[]): Box {
   return {
     left: Math.min(...rects.map((r) => r.left)),
     top: Math.min(...rects.map((r) => r.top)),
@@ -110,12 +93,8 @@ function parentOf(element: Element): Element | null {
   return root instanceof ShadowRoot ? root.host : null
 }
 
-function isBuiNode(element: Element): boolean {
-  return element.id === DOCK_HOST_ID
-}
-
 function hitAt(x: number, y: number): Element | null {
-  let hit = document.elementsFromPoint(x, y).find((el) => !isBuiNode(el)) ?? null
+  let hit = document.elementsFromPoint(x, y).find((el) => !isBuiElement(el)) ?? null
   while (hit?.shadowRoot) {
     const inner = hit.shadowRoot.elementsFromPoint(x, y)[0]
     if (!inner || inner === hit) break
@@ -124,12 +103,12 @@ function hitAt(x: number, y: number): Element | null {
   return hit
 }
 
-function isCandidate(element: Element, viewportArea: number, target: Rect): boolean {
-  if (IGNORED_TAGS.has(element.tagName) || isBuiNode(element)) return false
+function isCandidate(element: Element, viewportArea: number, target: Box): boolean {
+  if (IGNORED_TAGS.has(element.tagName) || isBuiElement(element)) return false
   const rect = element.getBoundingClientRect()
   if (rect.width <= 0 || rect.height <= 0) return false
   if (rect.width * rect.height >= viewportArea * MAX_VIEWPORT_COVERAGE) return false
-  if (intersection(toRect(rect), target) === 0) return false
+  if (overlapArea(rect, target) === 0) return false
   return !(element instanceof HTMLElement) || isVisible(element)
 }
 
@@ -154,7 +133,7 @@ function hasVisualBoundary(element: Element): boolean {
   )
 }
 
-function gatherCandidates(target: Rect): { hits: Element[]; candidates: Element[] } {
+function gatherCandidates(target: Box): { hits: Element[]; candidates: Element[] } {
   const width = target.right - target.left
   const height = target.bottom - target.top
   const viewportArea = window.innerWidth * window.innerHeight
@@ -182,11 +161,11 @@ function gatherCandidates(target: Rect): { hits: Element[]; candidates: Element[
   return { hits, candidates }
 }
 
-function score(element: Element, target: Rect): { overlap: number; ranked: number } {
-  const rect = toRect(element.getBoundingClientRect())
+function score(element: Element, target: Box): { overlap: number; ranked: number } {
+  const rect = element.getBoundingClientRect()
   const overlap = iou(rect, target)
   let ranked = overlap
-  if (area(rect) > area(target) * OVERSIZE_RATIO) ranked *= OVERSIZE_FACTOR
+  if (boxArea(rect) > boxArea(target) * OVERSIZE_RATIO) ranked *= OVERSIZE_FACTOR
   if (isSemantic(element)) ranked += SEMANTIC_BONUS
   else if (!hasVisualBoundary(element)) ranked -= WRAPPER_PENALTY
   return { overlap, ranked }
@@ -194,12 +173,12 @@ function score(element: Element, target: Rect): { overlap: number; ranked: numbe
 
 function bestGroup(
   candidates: Element[],
-  target: Rect,
+  target: Box,
 ): { members: Element[]; overlap: number } | null {
   const byParent = new Map<Element, Element[]>()
   for (const element of candidates) {
-    const rect = toRect(element.getBoundingClientRect())
-    if (intersection(rect, target) < area(rect) * GROUP_MEMBER_INSIDE) continue
+    const rect = element.getBoundingClientRect()
+    if (overlapArea(rect, target) < boxArea(rect) * GROUP_MEMBER_INSIDE) continue
     const parent = parentOf(element)
     if (!parent) continue
     byParent.set(parent, [...(byParent.get(parent) ?? []), element])
@@ -208,7 +187,7 @@ function bestGroup(
   let best: { members: Element[]; overlap: number } | null = null
   for (const members of byParent.values()) {
     if (members.length < 2) continue
-    const overlap = iou(unionOf(members.map((m) => toRect(m.getBoundingClientRect()))), target)
+    const overlap = iou(unionOf(members.map((m) => m.getBoundingClientRect())), target)
     if (!best || overlap > best.overlap) best = { members, overlap }
   }
   return best
@@ -229,7 +208,7 @@ function groupAnchor(members: Element[]): AnnotatorAnchor {
     rect: () => {
       const rects = members.map(liveRect).filter((r): r is DOMRect => r !== null)
       if (rects.length === 0) return null
-      const u = unionOf(rects.map(toRect))
+      const u = unionOf(rects)
       return new DOMRect(u.left, u.top, u.right - u.left, u.bottom - u.top)
     },
   }
@@ -237,14 +216,14 @@ function groupAnchor(members: Element[]): AnnotatorAnchor {
 
 type Tolerance = { x: number; y: number }
 
-function toleranceFor(target: Rect): Tolerance {
+function toleranceFor(target: Box): Tolerance {
   return {
     x: Math.max(EDGE_TOLERANCE_PX, (target.right - target.left) * EDGE_TOLERANCE_RATIO),
     y: Math.max(EDGE_TOLERANCE_PX, (target.bottom - target.top) * EDGE_TOLERANCE_RATIO),
   }
 }
 
-function edgeDeltas(base: Rect, target: Rect, tolerance: Tolerance) {
+function edgeDeltas(base: Box, target: Box, tolerance: Tolerance) {
   const pick = (elementEdge: number, modelEdge: number, limit: number) =>
     Math.abs(elementEdge - modelEdge) <= limit ? 0 : modelEdge - elementEdge
   return {
@@ -255,12 +234,12 @@ function edgeDeltas(base: Rect, target: Rect, tolerance: Tolerance) {
   }
 }
 
-function edgesWithin(base: Rect, target: Rect, tolerance: Tolerance): number {
+function edgesWithin(base: Box, target: Box, tolerance: Tolerance): number {
   return Object.values(edgeDeltas(base, target, tolerance)).filter((d) => d === 0).length
 }
 
-function blendAnchor(element: Element, target: Rect, tolerance: Tolerance): AnnotatorAnchor {
-  const delta = edgeDeltas(toRect(element.getBoundingClientRect()), target, tolerance)
+function blendAnchor(element: Element, target: Box, tolerance: Tolerance): AnnotatorAnchor {
+  const delta = edgeDeltas(element.getBoundingClientRect(), target, tolerance)
   return {
     rect: () => {
       const r = liveRect(element)
@@ -286,7 +265,7 @@ function contentRect(host: Element): DOMRect | null {
   return new DOMRect(r.left + (r.width - width) / 2, r.top + (r.height - height) / 2, width, height)
 }
 
-function hostAnchor(host: Element, target: Rect): AnnotatorAnchor {
+function hostAnchor(host: Element, target: Box): AnnotatorAnchor {
   const base = contentRect(host) ?? host.getBoundingClientRect()
   const fraction = {
     left: (target.left - base.left) / base.width,
@@ -308,23 +287,11 @@ function hostAnchor(host: Element, target: Rect): AnnotatorAnchor {
   }
 }
 
-function isOnScreen(target: Rect): boolean {
-  return (
-    target.right > 0 &&
-    target.bottom > 0 &&
-    target.left < window.innerWidth &&
-    target.top < window.innerHeight
-  )
-}
-
-export function resolveHost(viewportRect: DOMRect, fallback: AnnotatorAnchor): Resolution {
-  const target = toRect(viewportRect)
+export function resolveHost(target: DOMRect, fallback: AnnotatorAnchor): Resolution {
   const raw: Resolution = { kind: 'raw', anchor: fallback, iou: 0, label: 'page' }
-  if (!isOnScreen(target)) return { ...raw, label: 'off screen' }
-  const hit = hitAt(
-    viewportRect.left + viewportRect.width / 2,
-    viewportRect.top + viewportRect.height / 2,
-  )
+  if (!isPartlyOnScreen(target)) return { ...raw, label: 'off screen' }
+  const centre = centreOf(target)
+  const hit = hitAt(centre.x, centre.y)
   let host: Element | null = hit
   for (let depth = 0; host && depth <= MAX_ANCESTOR_DEPTH; depth++) {
     if (GEOMETRY_HOST_TAGS.has(host.tagName)) {
@@ -343,13 +310,12 @@ export function resolveHost(viewportRect: DOMRect, fallback: AnnotatorAnchor): R
 }
 
 export function resolveTarget(
-  viewportRect: DOMRect,
+  target: DOMRect,
   type: AnnotationPrimitive,
   fallback: AnnotatorAnchor,
 ): Resolution {
-  const target = toRect(viewportRect)
   const raw: Resolution = { kind: 'raw', anchor: fallback, iou: 0, label: 'unsnapped' }
-  if (!isOnScreen(target)) return { ...raw, label: 'off screen' }
+  if (!isPartlyOnScreen(target)) return { ...raw, label: 'off screen' }
 
   const { hits, candidates } = gatherCandidates(target)
   const host = hits.find((hit) => HOST_TAGS.has(hit.tagName))
@@ -366,7 +332,7 @@ export function resolveTarget(
   if (!best) return raw
 
   const tolerance = toleranceFor(target)
-  const bestRect = toRect(best.element.getBoundingClientRect())
+  const bestRect = best.element.getBoundingClientRect()
   const bestEdges = best.overlap >= MIN_IOU ? edgesWithin(bestRect, target, tolerance) : 0
   const snapElement: Resolution = {
     kind: 'element',
@@ -379,7 +345,7 @@ export function resolveTarget(
 
   const group = bestGroup(candidates, target)
   if (group && group.overlap > best.overlap) {
-    const groupRect = unionOf(group.members.map((m) => toRect(m.getBoundingClientRect())))
+    const groupRect = unionOf(group.members.map((m) => m.getBoundingClientRect()))
     if (edgesWithin(groupRect, target, tolerance) === 4) {
       return {
         kind: 'group',

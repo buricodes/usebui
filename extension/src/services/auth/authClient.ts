@@ -1,18 +1,12 @@
-import { pushDebugLogs } from '@/lib/debugLog'
+import { sendMessage } from '@/messaging'
 
 import { BUI_HAS_SESSION_MESSAGE } from './protocol'
-import type { HasSessionResponse } from './protocol'
 
 export async function hasSession(): Promise<boolean> {
   try {
-    const response = (await chrome.runtime.sendMessage({
-      type: BUI_HAS_SESSION_MESSAGE,
-    })) as HasSessionResponse
+    const response = await sendMessage({ type: BUI_HAS_SESSION_MESSAGE })
     return !!response?.hasSession
-  } catch (error) {
-    pushDebugLogs([
-      `[auth] hasSession check failed: ${error instanceof Error ? error.message : String(error)}`,
-    ])
+  } catch {
     return true
   }
 }

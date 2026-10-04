@@ -1,15 +1,25 @@
-export const AGENT_NAMES = ['Wren', 'Fig', 'Moss', 'Ash', 'Sable'] as const
-export type AgentName = (typeof AGENT_NAMES)[number]
+import { valuesOf } from '@/lib/valuesOf'
+import type { AgentName, JobStatus, TaskType } from '@/types/api/models.generated'
+
+export type { AgentName }
+
+export const AGENT_NAMES = valuesOf<AgentName>({
+  Wren: true,
+  Fig: true,
+  Moss: true,
+  Ash: true,
+  Sable: true,
+})
 
 export type AgentJob = {
   jobId: number
   agentName: AgentName
-  taskType: string
+  taskType: TaskType
   createdAt: number
   stage?: string
 }
 
-export type PendingJobStatus = 'pending' | 'running' | 'succeeded' | 'failed' | 'cancelled'
+export type PendingJobStatus = JobStatus
 
 const AGENT_JOB_MAX_AGE_MS = 30 * 60 * 1000
 

@@ -1,8 +1,9 @@
-import type { DiscoveryLandmark, PageHeading, PageLink, PageSnapshot } from '@/types/discovery'
+import { HEADING_SELECTOR } from '@/browser/dom/selectors'
+import { JEV_MAX_CHOICES } from '@/const/jev'
+import type { Landmark, DiscoverHeading, DiscoverLink, PageSnapshot } from '@/types/discovery'
 
 import { isCrawlable, normalizeUrl } from './urls'
 
-const MAX_LINKS = 250
 const MAX_HEADINGS = 60
 const MAX_TEXT_CHARS = 12000
 const MAX_LABEL_CHARS = 80
@@ -18,14 +19,14 @@ const HIDDEN_SELECTOR = [
 ].join(', ')
 const NON_CONTENT_SELECTOR =
   'script, style, noscript, template, svg, iframe, nav, aside, header, footer'
-const HEADING_SELECTOR = 'h1, h2, h3'
+const TOP_HEADING_SELECTOR = 'h1, h2, h3'
 const SECTION_LABEL_SELECTOR =
   'h1, h2, h3, h4, h5, h6, [role="heading"], p, span, strong, label, div'
 const TOGGLE_SELECTOR = 'button, summary, [aria-expanded]'
 const SIDEBAR_HINT = /^[\w-]*(sidebar|sidenav|side-nav)[\w-]*$/i
 const NAV_CONTAINER_SELECTOR =
   'aside, nav, header, footer, [role="navigation"], [role="complementary"], [role="banner"], [role="contentinfo"]'
-const LANDMARK_RANK: Record<DiscoveryLandmark, number> = {
+const LANDMARK_RANK: Record<Landmark, number> = {
   sidebar: 0,
   'top nav': 1,
   body: 2,
@@ -51,7 +52,7 @@ function hasSidebarHint(element: Element): boolean {
   return false
 }
 
-function landmarkOf(element: Element): DiscoveryLandmark {
+function landmarkOf(element: Element): Landmark {
   if (element.closest('footer, [role="contentinfo"]')) return 'footer'
   if (element.closest('aside, [role="complementary"]') || hasSidebarHint(element)) {
     return 'sidebar'
@@ -62,7 +63,7 @@ function landmarkOf(element: Element): DiscoveryLandmark {
 }
 
 function cardTitle(anchor: HTMLAnchorElement): string | undefined {
-  const heading = anchor.querySelector('h1, h2, h3, h4, h5, h6, [role="heading"]')
+  const heading = anchor.querySelector(HEADING_SELECTOR)
   if (heading) return spacedText(heading) || undefined
   const blocks = Array.from(anchor.querySelectorAll('span, p, div, strong')).filter(
     (block) => block.children.length === 0 && clean(block.textContent),
@@ -142,16 +143,16 @@ export function extractPage(doc: Document, pageUrl: string): PageSnapshot {
   const origin = new URL(pageUrl).origin
   const selfUrl = normalizeUrl(pageUrl)
 
-  const headings: PageHeading[] = []
-  const linksByUrl = new Map<string, PageLink>()
+  const headings: DiscoverHeading[] = []
+  const linksByUrl = new Map<string, DiscoverLink>()
   let currentHeading: string | undefined
   let location: string[] | undefined
   let locationIsCurrent = false
 
-  for (const element of Array.from(doc.querySelectorAll(`${HEADING_SELECTOR}, a[href]`))) {
+  for (const element of Array.from(doc.querySelectorAll(`${TOP_HEADING_SELECTOR}, a[href]`))) {
     if (element.closest(HIDDEN_SELECTOR)) continue
 
-    if (element.matches(HEADING_SELECTOR)) {
+    if (element.matches(TOP_HEADING_SELECTOR)) {
       const text = spacedText(element)
       if (!text) continue
       if (!element.closest(NAV_CONTAINER_SELECTOR)) currentHeading = text
@@ -194,7 +195,7 @@ export function extractPage(doc: Document, pageUrl: string): PageSnapshot {
 
   const links = Array.from(linksByUrl.values())
     .sort((a, b) => LANDMARK_RANK[a.landmark] - LANDMARK_RANK[b.landmark])
-    .slice(0, MAX_LINKS)
+    .slice(0, JEV_MAX_CHOICES)
     .map((link, index) => ({ ...link, id: `l${index}` }))
 
   return {

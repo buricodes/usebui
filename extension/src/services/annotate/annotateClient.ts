@@ -1,35 +1,36 @@
+import type { BrowserContext } from '@/types/browserContext'
+import { listen, notify, sendMessage } from '@/messaging'
+import { errorFromCaught, isNonFatalStageError } from '@/lib/backendError'
+
+import type { AnnotateEvent } from './annotateEvents'
 import {
   BUI_ANNOTATE_ABORT_MESSAGE,
   BUI_ANNOTATE_EVENT_MESSAGE,
   BUI_ANNOTATE_MESSAGE,
 } from './protocol'
-import type { AnnotateAbortRequest, AnnotateEventMessage, AnnotateMessageRequest } from './protocol'
+import type { AnnotateMessageRequest } from './protocol'
 
 export function streamAnnotation(
   question: string,
-  page: { context: string; reuseCapture: boolean },
-  onEvent: (event: AnnotateEventMessage['event'], data: unknown) => void,
+  page: { context: BrowserContext; reuseCapture: boolean },
+  onEvent: (event: AnnotateEvent) => void,
   signal: AbortSignal,
 ) {
   const annotateId = crypto.randomUUID()
 
-  function listener(message: AnnotateEventMessage) {
-    if (message?.type !== BUI_ANNOTATE_EVENT_MESSAGE || message.annotateId !== annotateId) return
-    onEvent(message.event, message.data)
-    if (message.event === 'done' || message.event === 'error') stop()
-  }
+  const stop = listen(BUI_ANNOTATE_EVENT_MESSAGE, (message) => {
+    if (message.annotateId !== annotateId) return undefined
+    onEvent(message)
+    if (message.event === 'done') stop()
+    if (message.event === 'error' && !isNonFatalStageError(message.data)) stop()
+    return undefined
+  })
 
-  function stop() {
-    chrome.runtime.onMessage.removeListener(listener)
-  }
-
-  chrome.runtime.onMessage.addListener(listener)
   signal.addEventListener(
     'abort',
     () => {
       stop()
-      const abort: AnnotateAbortRequest = { type: BUI_ANNOTATE_ABORT_MESSAGE, annotateId }
-      chrome.runtime.sendMessage(abort).catch(() => {})
+      notify({ type: BUI_ANNOTATE_ABORT_MESSAGE, annotateId })
     },
     { once: true },
   )
@@ -48,8 +49,8 @@ export function streamAnnotation(
       devicePixelRatio: window.devicePixelRatio,
     },
   }
-  chrome.runtime.sendMessage(request).catch(() => {
+  sendMessage(request).catch((error) => {
     stop()
-    onEvent('error', { message: 'background unreachable' })
+    onEvent({ event: 'error', data: errorFromCaught('extension', error) })
   })
 }

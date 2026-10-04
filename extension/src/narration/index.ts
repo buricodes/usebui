@@ -1,2 +1,2 @@
-export { narrateStep } from './narrateStep'
-export type { NarratedMessage } from './narrateStep'
+export type { NarratedMessage } from './narrateJev'
+export { narrateJevCrash, narrateJevEnding, narrateJevRescue, narrateJevStep } from './narrateJev'

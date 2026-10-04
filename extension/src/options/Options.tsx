@@ -1,5 +1,133 @@
+import { useEffect, useState } from 'react'
+
 import { PlaceholderPage } from '@/components/PlaceholderPage'
+import { LOCAL_STORAGE_KEYS } from '@/const/storage'
+import { describeException } from '@/lib/backendError'
+import { micPermission, micSettingsUrl } from '@/services/voice/micPermission'
+
+type GrantStep = 'checking' | 'ask' | 'allowed' | 'blocked'
+
+const GRANT_HASH = '#microphone'
+const GRANTED_BEFORE_KEY = LOCAL_STORAGE_KEYS.micGrantedBefore
+const IS_BRAVE = 'brave' in navigator
+const KEEP_IT = IS_BRAVE
+  ? 'set "Remember my decision" to "forever", then press Allow'
+  : 'choose "Allow while visiting the site"'
+const FIRST_ASK = `When your browser asks, ${KEEP_IT}, so Bui never has to ask again.`
+const ASK_AGAIN = `Your browser forgot the microphone permission, because it was only allowed for a while. This time ${KEEP_IT}.`
+
+async function grantedBefore(): Promise<boolean> {
+  const stored = await chrome.storage.local.get(GRANTED_BEFORE_KEY).catch(() => ({}))
+  return (stored as Record<string, unknown>)[GRANTED_BEFORE_KEY] === true
+}
+
+async function closeThisTab() {
+  const tab = await chrome.tabs.getCurrent()
+  if (tab?.id !== undefined) await chrome.tabs.remove(tab.id)
+}
+
+async function openMicSettings(): Promise<boolean> {
+  try {
+    await chrome.tabs.create({ url: micSettingsUrl() })
+    return true
+  } catch {
+    return false
+  }
+}
+
+async function requestMicrophone(): Promise<string | null> {
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+    stream.getTracks().forEach((track) => track.stop())
+    await chrome.storage.local.set({ [GRANTED_BEFORE_KEY]: true })
+    return null
+  } catch (error) {
+    return describeException(error)
+  }
+}
+
+async function currentStep(): Promise<GrantStep> {
+  const state = await micPermission()
+  if (state === 'granted') return 'allowed'
+  if (state === 'denied') return 'blocked'
+  return 'ask'
+}
+
+function BlockedHelp() {
+  const [settingsFailed, setSettingsFailed] = useState(false)
+
+  function open() {
+    void openMicSettings().then((opened) => setSettingsFailed(!opened))
+  }
+
+  return (
+    <>
+      <p>
+        Your browser is blocking the microphone for Bui. Open its settings and set Microphone to
+        Allow, then come back and talk to Bui.
+      </p>
+      <button className="rounded-md bg-black px-3 py-1.5 text-white" onClick={open}>
+        Open microphone settings
+      </button>
+      {settingsFailed && (
+        <p className="break-all">Copy this into the address bar: {micSettingsUrl()}</p>
+      )}
+    </>
+  )
+}
+
+function MicrophoneGrant() {
+  const [step, setStep] = useState<GrantStep>('checking')
+  const [hint, setHint] = useState(FIRST_ASK)
+  const [error, setError] = useState('')
+
+  async function ask() {
+    const failure = await requestMicrophone()
+    setError(failure ?? '')
+    setStep(await currentStep())
+  }
+
+  useEffect(() => {
+    void (async () => {
+      setHint((await grantedBefore()) ? ASK_AGAIN : FIRST_ASK)
+      const found = await currentStep()
+      setStep(found)
+      if (found === 'ask' && window.location.hash === GRANT_HASH) await ask()
+    })()
+  }, [])
+
+  return (
+    <div className="fixed bottom-6 left-1/2 flex w-[min(560px,90vw)] -translate-x-1/2 flex-col items-center gap-2 text-center text-sm">
+      {step === 'ask' && (
+        <>
+          <p>{hint}</p>
+          <button className="rounded-md bg-black px-3 py-1.5 text-white" onClick={() => void ask()}>
+            Allow microphone
+          </button>
+        </>
+      )}
+      {step === 'allowed' && (
+        <>
+          <p>Bui can use the microphone. Go back to your page and talk to Bui.</p>
+          <button
+            className="rounded-md bg-black px-3 py-1.5 text-white"
+            onClick={() => void closeThisTab()}
+          >
+            Back to my page
+          </button>
+        </>
+      )}
+      {step === 'blocked' && <BlockedHelp />}
+      {error && step !== 'allowed' && <p>Microphone not allowed: {error}</p>}
+    </div>
+  )
+}
 
 export function Options() {
-  return <PlaceholderPage title="Options" />
+  return (
+    <>
+      <PlaceholderPage title="Options" />
+      <MicrophoneGrant />
+    </>
+  )
 }
