@@ -55,6 +55,12 @@ export default defineManifest({
       js: ['src/content/index.tsx'],
       run_at: 'document_idle',
     },
+    {
+      matches: ['<all_urls>'],
+      js: ['src/content/permissionWatch.ts'],
+      run_at: 'document_start',
+      world: 'MAIN',
+    },
   ],
   permissions: [
     'storage',
@@ -62,7 +68,7 @@ export default defineManifest({
     'cookies',
     'declarativeNetRequestWithHostAccess',
     'offscreen',
-    ...(IS_DEVELOPMENT ? ['pageCapture', 'downloads'] : []),
+    ...(IS_DEVELOPMENT ? ['pageCapture', 'downloads', 'debugger'] : []),
   ],
   host_permissions: ['<all_urls>', `${CLERK_SYNC_HOST}/*`, `${CLERK_FRONTEND_API}/*`],
   web_accessible_resources: [

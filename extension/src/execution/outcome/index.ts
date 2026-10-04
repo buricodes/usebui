@@ -1,5 +1,6 @@
 import type { BuiAction } from '@/ai/buiAction'
 import type { ContextVerification } from '@/types/browserContext'
+import { setsValue } from '@/execution/stepTypes'
 
 import type { ObservationEvent } from './events'
 
@@ -28,7 +29,7 @@ export function observeOutcome(
     return { succeeded: false, confidence: 'strong' }
   }
 
-  if (action.type === 'fill') {
+  if (setsValue(action)) {
     return {
       succeeded: events.some((event) => event.type === 'FieldValueConfirmed'),
       confidence: 'strong',

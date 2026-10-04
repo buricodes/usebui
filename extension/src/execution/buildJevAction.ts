@@ -1,5 +1,6 @@
 import type { ExecutableAction } from '@/ai/buiAction'
-import { describeFieldForValue, toRef } from '@/browser/context/domTree'
+import { describeFieldForValue, resolveByRef, toRef } from '@/browser/context/domTree'
+import { readSlider } from '@/browser/dom/slider'
 import type { BackendResult } from '@/lib/backendError'
 import { wordsOf } from '@/lib/text'
 import { generateFieldContent } from '@/services/decide'
@@ -30,44 +31,101 @@ function matchingValue(values: Record<string, string> | undefined, hints: string
   return matches.length === 1 ? (matches[0]?.[1] ?? null) : null
 }
 
-export async function buildJevAction(
-  decision: DecideResult,
-  source: ValueSource,
-): Promise<BackendResult<ExecutableAction | null>> {
-  const built = (action: ExecutableAction | null) => ({ ok: true as const, data: action })
+function isNativeSelect(target: string | undefined): boolean {
+  return !!target && resolveByRef(toRef(target)) instanceof HTMLSelectElement
+}
+
+function isSlider(target: string | undefined): boolean {
+  const element = target ? resolveByRef(toRef(target)) : null
+  return !!element && readSlider(element) !== null
+}
+
+function effectiveAction(decision: DecideResult): DecideResult['action'] {
+  const { action, target } = decision
+  if ((action === 'click' || action === 'fill') && isSlider(target)) return 'slide'
+  return action === 'click' && isNativeSelect(target) ? 'fill' : action
+}
+
+type BuiltAction = BackendResult<ExecutableAction | null>
+
+function built(action: ExecutableAction | null): BuiltAction {
+  return { ok: true, data: action }
+}
+
+async function buildFill(target: string, source: ValueSource): Promise<BuiltAction> {
   const { userRequest, userWords, values } = source
-  switch (decision.action) {
-    case 'point':
-    case 'scroll':
-    case 'click':
-      return built(decision.target ? { type: decision.action, target: decision.target } : null)
-    case 'fill': {
-      if (!decision.target) return built(null)
-      const field = describeFieldForValue(toRef(decision.target))
-      const known = matchingValue(values, field.hints)
-      if (known) return built({ type: 'fill', target: decision.target, value: known })
-      const value = await generateFieldContent({
-        goal: userRequest,
-        userWords,
-        fieldLabel: field.label,
-        placeholder: field.placeholder,
-        fieldKind: field.kind,
-        values,
-      })
-      if (!value.ok) return value
-      return built(value.data ? { type: 'fill', target: decision.target, value: value.data } : null)
-    }
-    case 'search': {
-      const query = await generateFieldContent({
-        goal: userRequest,
-        userWords,
-        fieldLabel: 'search query',
-        values,
-      })
-      if (!query.ok) return query
-      return built(query.data ? { type: 'search', query: query.data } : null)
-    }
+  const field = describeFieldForValue(toRef(target))
+  const known = matchingValue(values, field.hints)
+  if (known) return built({ type: 'fill', target, value: known })
+  const value = await generateFieldContent({
+    goal: userRequest,
+    userWords,
+    fieldLabel: field.label,
+    placeholder: field.placeholder,
+    fieldKind: field.kind,
+    values,
+    options: field.options,
+  })
+  if (!value.ok) return value
+  return built(value.data ? { type: 'fill', target, value: value.data } : null)
+}
+
+async function buildSlide(target: string, source: ValueSource): Promise<BuiltAction> {
+  const { userRequest, userWords, values } = source
+  const field = describeFieldForValue(toRef(target))
+  const answer = await generateFieldContent({
+    goal: userRequest,
+    userWords,
+    fieldLabel: field.label,
+    fieldKind: field.kind,
+    values,
+    range: field.range,
+  })
+  if (!answer.ok) return answer
+  const value = Number(answer.data)
+  return built(answer.data && Number.isFinite(value) ? { type: 'slide', target, to: value } : null)
+}
+
+async function buildSearch(source: ValueSource): Promise<BuiltAction> {
+  const { userRequest, userWords, values } = source
+  const query = await generateFieldContent({
+    goal: userRequest,
+    userWords,
+    fieldLabel: 'search query',
+    values,
+  })
+  if (!query.ok) return query
+  return built(query.data ? { type: 'search', query: query.data } : null)
+}
+
+const TARGET_ONLY_ACTIONS = ['point', 'scroll', 'click', 'check', 'uncheck'] as const
+type TargetOnlyAction = (typeof TARGET_ONLY_ACTIONS)[number]
+
+function isTargetOnly(action: string): action is TargetOnlyAction {
+  return (TARGET_ONLY_ACTIONS as readonly string[]).includes(action)
+}
+
+function buildPress(decision: DecideResult): BuiltAction {
+  const { target, key } = decision
+  return built(target && key ? { type: 'press', target, key } : null)
+}
+
+export function buildJevAction(decision: DecideResult, source: ValueSource): Promise<BuiltAction> {
+  const { target } = decision
+  const action = effectiveAction(decision)
+  if (isTargetOnly(action)) return Promise.resolve(built(target ? { type: action, target } : null))
+  switch (action) {
+    case 'fill':
+      return target ? buildFill(target, source) : Promise.resolve(built(null))
+    case 'press':
+      return Promise.resolve(buildPress(decision))
+    case 'search':
+      return buildSearch(source)
+    case 'back':
+      return Promise.resolve(built({ type: 'back' }))
+    case 'slide':
+      return target ? buildSlide(target, source) : Promise.resolve(built(null))
     case 'done':
-      return built(null)
+      return Promise.resolve(built(null))
   }
 }

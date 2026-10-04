@@ -102,6 +102,7 @@ export interface ContextVerification {
   contextChanged: boolean
   fieldValueConfirmed?: boolean
   targetFound?: boolean
+  trustedInput?: TrustedInputResult
 }
 export interface ObservationEvent {
   type: ObservationEventType
@@ -113,6 +114,8 @@ export interface BuiActionInput {
   value?: string
   query?: string
   text?: string
+  key?: string
+  to?: number
 }
 export interface LastInteraction {
   userRequest: string
@@ -159,6 +162,7 @@ export interface RankedChoice {
 export interface DecideResult {
   isActionable: number
   action: DecideAction
+  key?: PressKey
   target?: string
   confidence: number
   goalProbability: number
@@ -187,6 +191,14 @@ export interface FieldValueRequest {
   placeholder?: string
   fieldKind?: string
   values?: { [key: string]: string }
+  options?: string[]
+  range?: SliderRange
+}
+export interface SliderRange {
+  min: number
+  max: number
+  now: number
+  text?: string
 }
 export interface FieldValueResponse {
   value: string
@@ -374,9 +386,8 @@ export type AnnotationConfidence =
   | typeof AnnotationConfidenceHigh
   | typeof AnnotationConfidenceMedium
   | typeof AnnotationConfidenceLow
-export const AnnotationRoleConstruction = 'construction'
-export const AnnotationRoleBackdrop = 'backdrop'
-export type AnnotationRole = typeof AnnotationRoleConstruction | typeof AnnotationRoleBackdrop
+export type AnnotationRole = string
+export const AnnotationRoleConstruction: AnnotationRole = 'construction'
 export const MediaKindVideo = 'video'
 export const MediaKindCanvas = 'canvas'
 export const MediaKindImage = 'image'
@@ -405,6 +416,11 @@ export const DecideActionScroll = 'scroll'
 export const DecideActionClick = 'click'
 export const DecideActionFill = 'fill'
 export const DecideActionSearch = 'search'
+export const DecideActionPress = 'press'
+export const DecideActionCheck = 'check'
+export const DecideActionUncheck = 'uncheck'
+export const DecideActionBack = 'back'
+export const DecideActionSlide = 'slide'
 export const DecideActionDone = 'done'
 export type DecideAction =
   | typeof DecideActionPoint
@@ -412,10 +428,41 @@ export type DecideAction =
   | typeof DecideActionClick
   | typeof DecideActionFill
   | typeof DecideActionSearch
+  | typeof DecideActionPress
+  | typeof DecideActionCheck
+  | typeof DecideActionUncheck
+  | typeof DecideActionBack
+  | typeof DecideActionSlide
   | typeof DecideActionDone
+export const PressKeyEnter = 'Enter'
+export const PressKeyEscape = 'Escape'
+export const PressKeyTab = 'Tab'
+export const PressKeyArrowDown = 'ArrowDown'
+export const PressKeyArrowUp = 'ArrowUp'
+export const PressKeyArrowLeft = 'ArrowLeft'
+export const PressKeyArrowRight = 'ArrowRight'
+export type PressKey =
+  | typeof PressKeyEnter
+  | typeof PressKeyEscape
+  | typeof PressKeyTab
+  | typeof PressKeyArrowDown
+  | typeof PressKeyArrowUp
+  | typeof PressKeyArrowLeft
+  | typeof PressKeyArrowRight
 export const LocateActionClick = 'click'
 export const LocateActionType = 'type'
 export type LocateAction = typeof LocateActionClick | typeof LocateActionType
+export const TrustedInputResultDone = 'done'
+export const TrustedInputResultCancelled = 'cancelled'
+export const TrustedInputResultUnavailable = 'unavailable'
+export const TrustedInputResultBlocked = 'blocked'
+export const TrustedInputResultFailed = 'failed'
+export type TrustedInputResult =
+  | typeof TrustedInputResultDone
+  | typeof TrustedInputResultCancelled
+  | typeof TrustedInputResultUnavailable
+  | typeof TrustedInputResultBlocked
+  | typeof TrustedInputResultFailed
 
 export interface GestureRect {
   left: number

@@ -9,8 +9,6 @@ const ACCENT_ON_LIGHT = '#cc2f63'
 const BUSY_DEVIATION = 0.12
 const TONES_ON_DARK = ['#ff6f9e', '#5cc8ff', '#ffd166', '#7ee081', '#c49bff']
 const TONES_ON_LIGHT = ['#cc2f63', '#1c7ed6', '#d9480f', '#2b8a3e', '#7048e8']
-const PAPER_ON_DARK = '#121214'
-const PAPER_ON_LIGHT = '#ffffff'
 const HALO_ON_DARK = 'rgba(18, 12, 8, 0.6)'
 const HALO_ON_LIGHT = 'rgba(255, 255, 255, 0.85)'
 const OPAQUE_ALPHA = 0.5
@@ -21,7 +19,6 @@ type Ink = {
   halo: string
   accent: string
   tones: string[]
-  paper: string
   busy: boolean
 }
 
@@ -83,7 +80,6 @@ export function inkFor(rect: DOMRect, capture?: CaptureMetadata): Ink {
         halo: HALO_ON_DARK,
         accent: ACCENT_ON_DARK,
         tones: TONES_ON_DARK,
-        paper: PAPER_ON_DARK,
         busy,
       }
     : {
@@ -91,7 +87,6 @@ export function inkFor(rect: DOMRect, capture?: CaptureMetadata): Ink {
         halo: HALO_ON_LIGHT,
         accent: ACCENT_ON_LIGHT,
         tones: TONES_ON_LIGHT,
-        paper: PAPER_ON_LIGHT,
         busy,
       }
 }

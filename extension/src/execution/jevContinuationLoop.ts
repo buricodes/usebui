@@ -47,6 +47,7 @@ import {
   trackTickedItem,
 } from './jevRules'
 import { actionText, endText, resultText, startText } from './jevTraceText'
+import type { StepTimings } from './jevTraceText'
 import type {
   HistoryEntry,
   JevEndingDetail,
@@ -299,7 +300,7 @@ class JevRun {
       mode: params.mode,
       answerAfter: params.answerAfter,
       pendingAction: action,
-      resumeAnyHost: action.type === 'search',
+      resumeAnyHost: action.type === 'search' || action.type === 'back',
       rescued: params.rescued,
     })
   }
@@ -365,17 +366,33 @@ class JevRun {
     fromVision: boolean,
     iteration: number,
   ): Promise<IterationResult | null> {
+    return (
+      (await this.checkPage(decision, fromVision)) ??
+      (await this.checkEnding(decision)) ??
+      (await this.checkPopup(decision, iteration)) ??
+      this.checkTarget(decision) ??
+      (await this.checkFieldTarget(decision))
+    )
+  }
+
+  private async checkPage(
+    decision: DecideResult,
+    fromVision: boolean,
+  ): Promise<IterationResult | null> {
     const blocked = blockedEnding(decision)
     if (blocked) return this.end(blocked.ending, blocked.detail)
-    if (
+    const thinPage =
       !fromVision &&
       !decision.focused &&
       decision.action !== 'done' &&
-      (decision.candidateCount ?? THIN_PAGE_CANDIDATES) < THIN_PAGE_CANDIDATES &&
-      (await this.visionStep('almost nothing on the page to choose from'))
-    ) {
+      (decision.candidateCount ?? THIN_PAGE_CANDIDATES) < THIN_PAGE_CANDIDATES
+    if (thinPage && (await this.visionStep('almost nothing on the page to choose from'))) {
       return NEXT
     }
+    return null
+  }
+
+  private async checkEnding(decision: DecideResult): Promise<IterationResult | null> {
     const done = doneEnding(decision, this.history, this.steps)
     if (done) {
       const lost = this.ledger.firstLost()
@@ -384,31 +401,40 @@ class JevRun {
     if (decision.stuckProbability >= STUCK_PROBABILITY_THRESHOLD) {
       return this.escalate('stuck score high', 'stuck after recovery', 'stuck')
     }
-    if (decision.focused && this.popupFinished(decision)) {
-      this.trace(
-        'leave popup',
-        `Jev chose ${decision.target ?? 'nothing'} inside the open popup, which means the popup is finished. Deciding again over the whole page.`,
-      )
-      await this.closePopup(this.scopes.release(), iteration)
-      return this.signal.aborted ? this.end('aborted') : NEXT
-    }
-    const targetStop = targetEnding(decision)
-    if (targetStop) return this.end(targetStop.ending, targetStop.detail)
-
-    if (decision.action === 'fill' && decision.target && !isTextField(decision.target)) {
-      if (!this.retriedForField) {
-        this.retriedForField = true
-        this.trace(
-          'field retry',
-          `Jev chose to type into ${decision.target}, which is not a text field. Waiting for the page to settle and deciding again.`,
-        )
-        await waitForSettle(window.location.href)
-        return NEXT
-      }
-      if (await this.visionStep('no text field to type into')) return NEXT
-      return this.end('no-field')
-    }
     return null
+  }
+
+  private async checkPopup(
+    decision: DecideResult,
+    iteration: number,
+  ): Promise<IterationResult | null> {
+    if (!decision.focused || !this.popupFinished(decision)) return null
+    this.trace(
+      'leave popup',
+      `Jev chose ${decision.target ?? 'nothing'} inside the open popup, which means the popup is finished. Deciding again over the whole page.`,
+    )
+    await this.closePopup(this.scopes.release(), iteration)
+    return this.signal.aborted ? this.end('aborted') : NEXT
+  }
+
+  private checkTarget(decision: DecideResult): IterationResult | null {
+    const targetStop = targetEnding(decision)
+    return targetStop ? this.end(targetStop.ending, targetStop.detail) : null
+  }
+
+  private async checkFieldTarget(decision: DecideResult): Promise<IterationResult | null> {
+    if (decision.action !== 'fill' || !decision.target || isTextField(decision.target)) return null
+    if (!this.retriedForField) {
+      this.retriedForField = true
+      this.trace(
+        'field retry',
+        `Jev chose to type into ${decision.target}, which is not a text field. Waiting for the page to settle and deciding again.`,
+      )
+      await waitForSettle(window.location.href)
+      return NEXT
+    }
+    if (await this.visionStep('no text field to type into')) return NEXT
+    return this.end('no-field')
   }
 
   private async closePopup(opener: HTMLElement | null, iteration: number) {
@@ -547,54 +573,56 @@ class JevRun {
       ...formatChangesForModel(lateChanges).map((line) => LATE_CHANGE_PREFIX + line),
     ]
     const { verification, events } = result
-    this.steps.push({
-      index: iteration,
-      action,
-      targetLabel: about.targetLabel,
-      verification,
-      events,
-      changes: changeLines,
-      tripwires,
-      path,
-    })
-    jevLive.result(changeLines, tripwires, path, actMs)
-    this.trace(
-      'result',
-      resultText(
+    this.recordStep(
+      {
+        index: iteration,
+        action,
+        targetLabel: about.targetLabel,
         verification,
         events,
-        path,
-        {
-          decideMs: about.decideMs,
-          valueMs: about.valueMs,
-          actMs,
-          settleMs: observed.settleMs,
-          snapshotMs: before.ms + observed.snapshotMs,
-        },
-        changeLines,
+        changes: changeLines,
         tripwires,
-      ),
+        path,
+      },
+      decision,
+      {
+        decideMs: about.decideMs,
+        valueMs: about.valueMs,
+        actMs,
+        settleMs: observed.settleMs,
+        snapshotMs: before.ms + observed.snapshotMs,
+      },
     )
-    this.params.onStep({ action, verification, events })
-
-    this.lastInteraction = {
-      userRequest: this.params.userRequest,
-      action,
-      verification,
-      events,
-      contextChanges: changeLines,
-      tripwires,
-      expected: decision.expected,
-    }
     if (decision.stage === 'controls' && lastStepConfirmed(this.steps)) return this.end('done')
-    this.stepsWithoutChange =
-      changeLines.length === 0 && tripwires.length === 0 ? this.stepsWithoutChange + 1 : 0
-    if (this.stepsWithoutChange >= MAX_STEPS_WITHOUT_CHANGE) return this.end('stuck')
+    if (this.noteProgress(changeLines, tripwires)) return this.end('stuck')
     this.history.push(historyEntry)
     if (about.target) trackTickedItem(this.tickedItems, toRef(about.target), tripwires)
     this.previousSnapshot = observed.after
     this.scopes.update(changes, observed.after, expandedByAction(tripwires), about.actedElement)
     return NEXT
+  }
+
+  private recordStep(step: JevStepRecord, decision: DecideResult, timings: StepTimings) {
+    const { action, verification, events, changes, tripwires, path } = step
+    this.steps.push(step)
+    jevLive.result(changes, tripwires, path, timings.actMs)
+    this.trace('result', resultText(verification, events, path, timings, changes, tripwires))
+    this.params.onStep({ action, verification, events })
+    this.lastInteraction = {
+      userRequest: this.params.userRequest,
+      action,
+      verification,
+      events,
+      contextChanges: changes,
+      tripwires,
+      expected: decision.expected,
+    }
+  }
+
+  private noteProgress(changeLines: string[], tripwires: string[]): boolean {
+    const changed = changeLines.length > 0 || tripwires.length > 0
+    this.stepsWithoutChange = changed ? 0 : this.stepsWithoutChange + 1
+    return this.stepsWithoutChange >= MAX_STEPS_WITHOUT_CHANGE
   }
 
   private checkFieldsKept(

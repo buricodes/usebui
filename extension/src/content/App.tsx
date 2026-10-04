@@ -42,6 +42,8 @@ export function App() {
     scrollToElement,
     clickElement,
     fillElement,
+    pressKeyOn,
+    slideElement,
     readRelatedStatus,
   } = useElementActions(moveTo)
   const isGestureHeld = useGestureShortcut()
@@ -54,10 +56,14 @@ export function App() {
 
   const { isUnauthenticated, workspaceBlocks, isWorkspaceOpen, dismissWorkspace, discovery } =
     useBuiConversation({
-      onPointToElement: pointToElement,
-      onScrollToElement: scrollToElement,
-      onClickElement: clickElement,
-      onFillElement: fillElement,
+      actions: {
+        onPointToElement: pointToElement,
+        onScrollToElement: scrollToElement,
+        onClickElement: clickElement,
+        onFillElement: fillElement,
+        onPressKey: pressKeyOn,
+        onSlide: slideElement,
+      },
       onReadRelatedStatus: readRelatedStatus,
       onTraceCursor: trace,
       onThinkingChange: setIsThinking,

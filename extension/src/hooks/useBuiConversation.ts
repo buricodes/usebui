@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 
 import { requestSignedOutNotice } from '@/services/speech/requestSpeech'
+import { usePermissionPrompts } from '@/hooks/usePermissionPrompts'
 import { parseTurnAction } from '@/ai/actionSchema'
 import { runAnnotation } from '@/annotation/runAnnotation'
 import type { PenTrace } from '@/annotation/renderAnnotations'
@@ -46,7 +47,8 @@ import type { ActionEvent, PendingReply } from '@/types/api/models.generated'
 
 const SIGNED_OUT_REPEAT_MS = 4000
 
-type BuiConversationHandlers = ActionHandlers & {
+type BuiConversationHandlers = {
+  actions: ActionHandlers
   onReadRelatedStatus: (target: string) => Promise<string | undefined>
   onTraceCursor?: PenTrace
   onThinkingChange?: (thinking: boolean) => void
@@ -67,10 +69,7 @@ type TurnOrigin =
     }
 
 export function useBuiConversation({
-  onPointToElement,
-  onScrollToElement,
-  onClickElement,
-  onFillElement,
+  actions,
   onReadRelatedStatus,
   onTraceCursor,
   onThinkingChange,
@@ -91,6 +90,7 @@ export function useBuiConversation({
   const followUpTurnIdRef = useRef<string | null>(null)
 
   const speech = useSpeechOutput({ onAwaitingSpeechChange, onSpeakingChange, onAudioErrorChange })
+  usePermissionPrompts((line) => speech.applyNarration({ speech: line }))
   const workspace = useWorkspacePanel()
   const jobs = useAgentJobs({
     onUnauthorized: () => setIsUnauthenticated(true),
@@ -100,10 +100,7 @@ export function useBuiConversation({
     announce: (line) => speech.applyNarration({ speech: line }),
   })
   const doing = useDoingLoop({
-    onPointToElement,
-    onScrollToElement,
-    onClickElement,
-    onFillElement,
+    actions,
     readRelatedStatus: onReadRelatedStatus,
     applyNarration: speech.applyNarration,
     startDiscovery,

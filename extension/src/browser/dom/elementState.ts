@@ -40,3 +40,8 @@ export function getElementState(element: HTMLElement): ElementState {
 
   return state
 }
+
+export function isSwitchedOn(element: HTMLElement): boolean {
+  const state = getElementState(element)
+  return !!(state.checked || state.pressed)
+}

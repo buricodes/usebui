@@ -14,6 +14,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "page-changes": "node scripts/page-changes/run.mjs",
+    "action-lab": "python3 -m http.server 5181 --directory scripts/action-lab",
     "stt-check": "node scripts/stt-check/run.mjs",
     "test": "vitest run"
   },

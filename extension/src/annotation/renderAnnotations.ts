@@ -197,7 +197,6 @@ function arrowCorner(rect: DOMRect): AnnotatorCorner {
 type DrawnMark = { items: TrackedItem[]; rect: DOMRect }
 
 function drawOrder(annotation: Annotation): number {
-  if (annotation.role === 'backdrop') return -2
   if (annotation.role === 'construction') return -1
   switch (annotation.type) {
     case 'box':
@@ -307,12 +306,7 @@ function drawGeometry(
     colour,
   }
   target.underlay =
-    (resolution.kind === 'host' || annotation.space === 'sketch') && ink.busy ? ink.halo : null
-
-  if (annotation.role === 'backdrop') {
-    target.underlay = null
-    return { items: [target.backdrop(anchor, pointsWithin(annotation), ink.paper)], rect }
-  }
+    annotation.space === 'sketch' || (resolution.kind === 'host' && ink.busy) ? ink.halo : null
 
   switch (annotation.type) {
     case 'marker':

@@ -31,8 +31,16 @@ export function actionTarget(action: BuiAction): string | undefined {
     case 'scroll':
     case 'click':
     case 'fill':
+    case 'press':
+    case 'check':
+    case 'uncheck':
+    case 'slide':
       return action.target
     default:
       return undefined
   }
+}
+
+export function setsValue(action: BuiAction): boolean {
+  return action.type === 'fill' || action.type === 'slide'
 }

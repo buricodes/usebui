@@ -1,13 +1,22 @@
 import { useRef, useState } from 'react'
 
+import { centreOf } from '@/lib/geometry'
+import type { Point } from '@/lib/geometry'
 import { CURSOR_ANTICIPATE_DURATION_MS, wait } from '@/lib/timing'
 import {
+  dispatchHover,
   dispatchPointerClick,
   fillElementValue,
-  readElementValue,
+  holdsValue,
 } from '@/browser/actions/elementFiller'
+import { pressKey } from '@/browser/actions/keyPress'
+import { editorShows, isRichEditor, replaceEditorText } from '@/browser/actions/richEditor'
+import { revealOnHover } from '@/browser/actions/reveal'
+import { moveSlider, sliderHolds } from '@/browser/actions/slider'
 import { resolveByRef } from '@/browser/context'
 import { toRef } from '@/browser/context/domTree'
+import type { PressKey } from '@/types/api/models.generated'
+import type { TrustedInputResult } from '@/services/trustedInput/protocol'
 import { readRelatedStatusText } from '@/verification/readRelatedStatusText'
 
 const MAX_SCROLL_SETTLE_MS = 450
@@ -15,6 +24,7 @@ const SCROLL_POLL_MS = 50
 const CLICK_PRESS_DURATION = 80
 const RIPPLE_DURATION = 500
 const FILL_CONFIRM_DELAY_MS = 100
+const EDITOR_CONFIRM_DELAY_MS = 400
 const REF_TARGET_PATTERN = /^#?\d+$/
 
 function resolveTarget(target: string): HTMLElement | null {
@@ -22,14 +32,18 @@ function resolveTarget(target: string): HTMLElement | null {
   return REF_TARGET_PATTERN.test(trimmed) ? resolveByRef(toRef(trimmed)) : null
 }
 
-export type FillResult = { found: boolean; valueConfirmed: boolean }
+export type FillResult = {
+  found: boolean
+  valueConfirmed: boolean
+  trustedInput?: TrustedInputResult
+}
 
 type LocateResult =
   | { status: 'found'; requestId: number; element: HTMLElement; rect: DOMRect }
   | { status: 'stale' }
   | { status: 'not-found' }
 
-type Point = { x: number; y: number }
+type FoundElement = Extract<LocateResult, { status: 'found' }>
 
 function isFullyOnScreen(rect: DOMRect): boolean {
   return (
@@ -82,9 +96,10 @@ export function useElementActions(moveTo: (x: number, y: number) => number) {
     }
 
     if (latestRequest.current !== requestId) return { status: 'stale' }
+    if (!(await revealOnHover(element))) return { status: 'not-found' }
+    if (latestRequest.current !== requestId) return { status: 'stale' }
 
     const rect = element.getBoundingClientRect()
-    if (rect.width === 0 || rect.height === 0) return { status: 'not-found' }
 
     return { status: 'settled', rect }
   }
@@ -101,28 +116,21 @@ export function useElementActions(moveTo: (x: number, y: number) => number) {
     return { status: 'found', requestId, element, rect: settled.rect }
   }
 
-  async function moveCursorTo(
-    located: Extract<LocateResult, { status: 'found' }>,
-  ): Promise<number> {
+  async function moveCursorTo(located: FoundElement): Promise<number> {
     await anticipate()
     if (latestRequest.current !== located.requestId) return 0
-
-    return moveTo(
-      located.rect.left + located.rect.width / 2,
-      located.rect.top + located.rect.height / 2,
-    )
-  }
-
-  async function revealResult(located: LocateResult): Promise<boolean> {
-    if (located.status === 'not-found') return false
-    if (located.status === 'stale') return true
-
-    await moveCursorTo(located)
-    return true
+    const point = centreOf(located.rect)
+    return moveTo(point.x, point.y)
   }
 
   async function pointToElement(target: string): Promise<boolean> {
-    return revealResult(await locateAndSettle(target))
+    const located = await locateAndSettle(target)
+    if (located.status !== 'found') return located.status === 'stale'
+    await wait(await moveCursorTo(located))
+    if (latestRequest.current !== located.requestId) return true
+    const point = centreOf(located.element.getBoundingClientRect())
+    dispatchHover(located.element, point.x, point.y)
+    return true
   }
 
   async function scrollToElement(target: string): Promise<boolean> {
@@ -130,54 +138,61 @@ export function useElementActions(moveTo: (x: number, y: number) => number) {
     return located.status !== 'not-found'
   }
 
-  async function clickResult(located: LocateResult): Promise<boolean> {
-    if (located.status === 'not-found') return false
-    if (located.status === 'stale') return true
-
+  async function pressOn(located: FoundElement): Promise<boolean> {
     await wait(await moveCursorTo(located))
-    if (latestRequest.current !== located.requestId) return true
-
+    if (latestRequest.current !== located.requestId) return false
     setCursorPressed(true)
     await wait(CLICK_PRESS_DURATION)
     setCursorPressed(false)
-    if (latestRequest.current !== located.requestId) return true
-
-    const rect = located.element.getBoundingClientRect()
-    dispatchPointerClick(located.element, rect.left + rect.width / 2, rect.top + rect.height / 2)
-    triggerRipple({
-      x: located.rect.left + located.rect.width / 2,
-      y: located.rect.top + located.rect.height / 2,
-    })
-    return true
+    return latestRequest.current === located.requestId
   }
 
   async function clickElement(target: string): Promise<boolean> {
-    return clickResult(await locateAndSettle(target))
+    const located = await locateAndSettle(target)
+    if (located.status !== 'found') return located.status === 'stale'
+    if (!(await pressOn(located))) return true
+    const point = centreOf(located.element.getBoundingClientRect())
+    dispatchPointerClick(located.element, point.x, point.y)
+    triggerRipple(centreOf(located.rect))
+    return true
+  }
+
+  async function approachField(target: string): Promise<FoundElement | FillResult> {
+    const located = await locateAndSettle(target)
+    if (located.status !== 'found') {
+      return { found: located.status === 'stale', valueConfirmed: false }
+    }
+    return (await pressOn(located)) ? located : { found: true, valueConfirmed: false }
   }
 
   async function fillElement(target: string, value: string): Promise<FillResult> {
-    const located = await locateAndSettle(target)
-    if (located.status === 'not-found') return { found: false, valueConfirmed: false }
-    if (located.status === 'stale') return { found: true, valueConfirmed: false }
+    const ready = await approachField(target)
+    if (!('element' in ready)) return ready
+    const { element } = ready
+    element.focus()
+    const trustedInput = isRichEditor(element) ? await replaceEditorText(element, value) : undefined
+    const replaced = trustedInput === 'done'
+    if (!replaced) fillElementValue(element, value)
+    triggerRipple(centreOf(ready.rect))
+    await wait(replaced ? EDITOR_CONFIRM_DELAY_MS : FILL_CONFIRM_DELAY_MS)
+    const valueConfirmed = replaced ? editorShows(element, value) : holdsValue(element, value)
+    return { found: true, valueConfirmed, trustedInput }
+  }
 
-    await wait(await moveCursorTo(located))
-    if (latestRequest.current !== located.requestId) return { found: true, valueConfirmed: false }
-
-    setCursorPressed(true)
-    await wait(CLICK_PRESS_DURATION)
-    setCursorPressed(false)
-    if (latestRequest.current !== located.requestId) return { found: true, valueConfirmed: false }
-
-    located.element.focus()
-    fillElementValue(located.element, value)
-    triggerRipple({
-      x: located.rect.left + located.rect.width / 2,
-      y: located.rect.top + located.rect.height / 2,
-    })
-
+  async function slideElement(target: string, value: number): Promise<FillResult> {
+    const ready = await approachField(target)
+    if (!('element' in ready)) return ready
+    const trustedInput = await moveSlider(ready.element, value)
     await wait(FILL_CONFIRM_DELAY_MS)
-    const valueConfirmed = readElementValue(located.element) === value
-    return { found: true, valueConfirmed }
+    return { found: true, valueConfirmed: sliderHolds(ready.element, value), trustedInput }
+  }
+
+  async function pressKeyOn(target: string, key: PressKey): Promise<boolean> {
+    const located = await locateAndSettle(target)
+    if (located.status !== 'found') return located.status === 'stale'
+    await wait(await moveCursorTo(located))
+    if (latestRequest.current === located.requestId) pressKey(located.element, key)
+    return true
   }
 
   return {
@@ -188,6 +203,8 @@ export function useElementActions(moveTo: (x: number, y: number) => number) {
     scrollToElement,
     clickElement,
     fillElement,
+    pressKeyOn,
+    slideElement,
     readRelatedStatus,
   }
 }

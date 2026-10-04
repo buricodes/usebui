@@ -7,7 +7,7 @@ import { describeJevStep } from './jevSummary'
 import type { JevEndingDetail, JevLoopEnding, JevLoopParams, JevStepRecord } from './jevTypes'
 import type { GateVerdict } from './safetyGate'
 
-type StepTimings = {
+export type StepTimings = {
   decideMs: number
   valueMs: number
   actMs: number

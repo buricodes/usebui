@@ -11,9 +11,12 @@ import {
   DIALOG_SELECTOR,
   HEADING_SELECTOR,
   isBuiElement,
+  isCollapsed,
   labelledByText,
 } from '@/browser/dom'
+import { readSlider, SLIDER_SELECTOR } from '@/browser/dom/slider'
 import { JEV_MAX_CHOICES } from '@/const/jev'
+import type { SliderRange } from '@/types/api/models.generated'
 import { truncate } from '@/lib/text'
 import type { ContextNode } from '@/types/browserContext'
 
@@ -46,11 +49,13 @@ const INTERACTIVE_SELECTOR = [
   TAB_SELECTOR,
   SWITCH_SELECTOR,
   FILLABLE_SELECTOR,
+  SLIDER_SELECTOR,
   'select',
 ].join(', ')
 const FINGERPRINT_CONTAINER_SELECTOR =
   '[role="dialog"], [role="alertdialog"], dialog, nav, [role="navigation"], header, footer, aside, main, form, [role="menu"], [role="listbox"]'
 const MAX_POINTER_CONTROL_TEXT = 40
+const CONTROL_CURSORS = new Set(['pointer', 'help'])
 const MAX_ROW_NAME_CHARS = 120
 const DECORATION_HOPS = 3
 const MAX_TEXT_LEAF_CHARS = 200
@@ -94,26 +99,31 @@ function describeInputType(element: HTMLElement): string {
   return element.getAttribute('type') ?? 'text'
 }
 
+const SELECTOR_ROLES: [selector: string, role: string][] = [
+  [HEADING_SELECTOR, 'heading'],
+  [DIALOG_SELECTOR, 'dialog'],
+  [SWITCH_SELECTOR, 'switch'],
+  [BUTTON_SELECTOR, 'button'],
+  [LINK_SELECTOR, 'link'],
+  [RADIO_SELECTOR, 'radio'],
+  [CHECKABLE_SELECTOR, 'checkbox'],
+  [OPTION_SELECTOR, 'option'],
+  [MENUITEM_SELECTOR, 'menuitem'],
+  [TAB_SELECTOR, 'tab'],
+]
+
 function detectRole(
   element: HTMLElement,
   style: CSSStyleDeclaration = getComputedStyle(element),
   parentCursor: string | undefined = parentCursorOf(element),
 ): string | null {
-  if (element.matches(HEADING_SELECTOR)) return 'heading'
-  if (element.matches(DIALOG_SELECTOR)) return 'dialog'
-  if (element.matches(SWITCH_SELECTOR)) return 'switch'
-  if (element.matches(BUTTON_SELECTOR)) return 'button'
-  if (element.matches(LINK_SELECTOR)) return 'link'
-  if (element.matches(CHECKABLE_SELECTOR))
-    return element.matches(RADIO_SELECTOR) ? 'radio' : 'checkbox'
-  if (element.matches(OPTION_SELECTOR)) return 'option'
-  if (element.matches(MENUITEM_SELECTOR)) return 'menuitem'
-  if (element.matches(TAB_SELECTOR)) return 'tab'
+  const matched = SELECTOR_ROLES.find(([selector]) => element.matches(selector))
+  if (matched) return matched[1]
   if (isDataRow(element, style)) return 'row'
   if (element instanceof HTMLSelectElement) return 'combobox'
+  if (element.matches(SLIDER_SELECTOR)) return 'slider'
   if (element.matches(FILLABLE_SELECTOR)) return describeInputType(element)
-  if (isPointerControl(element, style, parentCursor)) return 'button'
-  return null
+  return isPointerControl(element, style, parentCursor) ? 'button' : null
 }
 
 function parentCursorOf(element: HTMLElement): string | undefined {
@@ -144,9 +154,9 @@ function isPointerControl(
   style: CSSStyleDeclaration,
   parentCursor: string | undefined,
 ): boolean {
-  if (style.cursor !== 'pointer') return false
+  if (!CONTROL_CURSORS.has(style.cursor)) return false
   if (
-    parentCursor === 'pointer' &&
+    parentCursor === style.cursor &&
     (!hasOwnHint(element) || collapseWhitespace(element.innerText ?? ''))
   ) {
     return false
@@ -229,32 +239,38 @@ function shouldSkipSubtree(element: HTMLElement, style: CSSStyleDeclaration): bo
   return element.offsetParent === null
 }
 
-function describeNode(element: HTMLElement, role: string): ContextNode {
-  if (
-    role === 'heading' ||
-    role === 'button' ||
-    role === 'link' ||
-    role === 'option' ||
-    role === 'menuitem' ||
-    role === 'tab'
-  ) {
-    return { role, name: getAccessibleText(element), ...getElementState(element) }
-  }
-  if (role === 'checkbox' || role === 'radio' || role === 'switch') {
-    return { role, name: getFieldLabel(element) || UNNAMED_CONTROL, ...getElementState(element) }
-  }
-  if (role === 'row') {
-    const name = labelledByText(element) || getAccessibleText(element)
-    return { role, name: truncate(name, MAX_ROW_NAME_CHARS), ...getElementState(element) }
-  }
-  if (role === 'dialog') {
-    const label = element.getAttribute('aria-label')
-    const heading = element.querySelector(HEADING_SELECTOR)
-    return {
-      role,
-      name: label?.trim() || heading?.textContent?.trim() || 'Untitled dialog',
-    }
-  }
+type DescribeNode = (element: HTMLElement, role: string) => ContextNode
+
+function describeNamed(element: HTMLElement, role: string): ContextNode {
+  return { role, name: getAccessibleText(element), ...getElementState(element) }
+}
+
+function controlName(element: HTMLElement): string {
+  return getFieldLabel(element) || getAccessibleText(element) || UNNAMED_CONTROL
+}
+
+function describeCheckable(element: HTMLElement, role: string): ContextNode {
+  return { role, name: controlName(element), ...getElementState(element) }
+}
+
+function describeSlider(element: HTMLElement, role: string): ContextNode {
+  const range = readSlider(element)
+  const value = range ? (range.text ?? `${range.now} of ${range.min} to ${range.max}`) : undefined
+  return { role, name: controlName(element), value }
+}
+
+function describeRow(element: HTMLElement, role: string): ContextNode {
+  const name = labelledByText(element) || getAccessibleText(element)
+  return { role, name: truncate(name, MAX_ROW_NAME_CHARS), ...getElementState(element) }
+}
+
+function describeDialog(element: HTMLElement, role: string): ContextNode {
+  const label = element.getAttribute('aria-label')
+  const heading = element.querySelector(HEADING_SELECTOR)
+  return { role, name: label?.trim() || heading?.textContent?.trim() || 'Untitled dialog' }
+}
+
+function describeField(element: HTMLElement, role: string): ContextNode {
   const label = getFieldLabel(element)
   return {
     role,
@@ -267,6 +283,25 @@ function describeNode(element: HTMLElement, role: string): ContextNode {
         element instanceof HTMLSelectElement) &&
       element.required,
   }
+}
+
+const ROLE_DESCRIBERS: Record<string, DescribeNode> = {
+  heading: describeNamed,
+  button: describeNamed,
+  link: describeNamed,
+  option: describeNamed,
+  menuitem: describeNamed,
+  tab: describeNamed,
+  checkbox: describeCheckable,
+  radio: describeCheckable,
+  switch: describeCheckable,
+  slider: describeSlider,
+  row: describeRow,
+  dialog: describeDialog,
+}
+
+function describeNode(element: HTMLElement, role: string): ContextNode {
+  return (ROLE_DESCRIBERS[role] ?? describeField)(element, role)
 }
 
 function deriveGroupName(element: HTMLElement, children: ContextNode[]): string | undefined {
@@ -299,16 +334,36 @@ type FieldDescription = {
   placeholder?: string
   kind: string
   hints: string[]
+  options?: string[]
+  range?: SliderRange
+}
+
+const MAX_LISTED_OPTIONS = 60
+
+function fieldKind(element: HTMLElement): string {
+  return element.matches(FILLABLE_SELECTOR) ? describeInputType(element) : 'text'
+}
+
+function optionTexts(element: HTMLSelectElement): string[] {
+  return Array.from(element.options)
+    .filter((option) => !option.disabled)
+    .map((option) => option.text.trim())
+    .filter((text) => text !== '')
+    .slice(0, MAX_LISTED_OPTIONS)
 }
 
 export function describeFieldForValue(ref: string): FieldDescription {
   const element = resolveByRef(ref)
   if (!element) return { label: ref, kind: 'text', hints: [] }
+  const select = element instanceof HTMLSelectElement
+  const range = readSlider(element) ?? undefined
   return {
     hints: fieldLabelHints(element),
     label: getFieldLabel(element) || getAccessibleText(element) || ref,
     placeholder: element.getAttribute('placeholder') ?? undefined,
-    kind: element.matches(FILLABLE_SELECTOR) ? describeInputType(element) : 'text',
+    kind: range ? 'slider' : select ? 'select' : fieldKind(element),
+    options: select ? optionTexts(element) : undefined,
+    range,
   }
 }
 
@@ -405,6 +460,22 @@ type WalkContext = {
   hidden: boolean
 }
 
+const ON_HOVER_SUFFIX = ' (appears on hover)'
+
+function actionableLeaf(
+  state: WalkState,
+  element: HTMLElement,
+  role: string,
+  style: CSSStyleDeclaration,
+  context: WalkContext,
+): ContextNode | null {
+  if (isVisible(element, style)) return describeLeaf(state, element, role, context)
+  if (!isCollapsed(element, style)) return null
+  const leaf = describeLeaf(state, element, role, context)
+  leaf.name = `${leaf.name ?? ''}${ON_HOVER_SUFFIX}`
+  return leaf
+}
+
 function walkChildren(state: WalkState, parent: Element, context: WalkContext): ContextNode[] {
   const nodes: ContextNode[] = []
 
@@ -419,8 +490,9 @@ function walkChildren(state: WalkState, parent: Element, context: WalkContext): 
     if (role && ariaHidden) continue
     const inner = { ...context, parentCursor: style.cursor, hidden: context.hidden || ariaHidden }
 
-    if (role && isVisible(child, style)) {
-      nodes.push(describeLeaf(state, child, role, inner))
+    const leaf = role ? actionableLeaf(state, child, role, style, inner) : null
+    if (leaf) {
+      nodes.push(leaf)
       continue
     }
 

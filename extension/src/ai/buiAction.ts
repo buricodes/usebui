@@ -1,5 +1,5 @@
 import type { AgentName } from '@/session/agentJob'
-import type { TaskType } from '@/types/api/models.generated'
+import type { PressKey, TaskType } from '@/types/api/models.generated'
 
 export type CommonBuiAction =
   | { type: 'reply'; text: string }
@@ -10,6 +10,11 @@ export type BuiAction =
   | { type: 'scroll'; target: string }
   | { type: 'click'; target: string }
   | { type: 'fill'; target: string; value: string }
+  | { type: 'press'; target: string; key: PressKey }
+  | { type: 'check'; target: string }
+  | { type: 'uncheck'; target: string }
+  | { type: 'back' }
+  | { type: 'slide'; target: string; to: number }
   | { type: 'search'; query: string }
   | CommonBuiAction
 

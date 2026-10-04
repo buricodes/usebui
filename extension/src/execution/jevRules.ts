@@ -8,7 +8,7 @@ import type { DecideResult } from '@/services/decide'
 import type { LastInteraction } from '@/session/lastInteraction'
 
 import type { HistoryEntry, JevEndingDetail, JevLoopEnding, JevStepRecord } from './jevTypes'
-import { actionTarget, isSameAction } from './stepTypes'
+import { actionTarget, isSameAction, setsValue } from './stepTypes'
 
 const GOAL_PROBABILITY_THRESHOLD = 0.85
 export const STUCK_PROBABILITY_THRESHOLD = 0.85
@@ -66,16 +66,21 @@ export function targetEnding(decision: DecideResult): Ending | null {
 
 export function isTextField(target: string): boolean {
   const element = resolveByRef(toRef(target))
-  return !!element && (element.matches(FILLABLE_SELECTOR) || element.isContentEditable)
+  return (
+    !!element &&
+    (element.matches(FILLABLE_SELECTOR) ||
+      element.isContentEditable ||
+      element instanceof HTMLSelectElement)
+  )
 }
 
 export function lastStepConfirmed(steps: JevStepRecord[]): boolean {
   const last = steps.at(-1)
   if (!last) return true
   if (last.verification.targetFound === false) return false
-  if (last.action.type === 'fill' && last.verification.fieldValueConfirmed === false) return false
+  if (setsValue(last.action) && last.verification.fieldValueConfirmed === false) return false
   const fillsConfirmed = steps.every(
-    (step) => step.action.type !== 'fill' || step.verification.fieldValueConfirmed !== false,
+    (step) => !setsValue(step.action) || step.verification.fieldValueConfirmed !== false,
   )
   return fillsConfirmed && (last.changes.length > 0 || last.tripwires.length > 0)
 }

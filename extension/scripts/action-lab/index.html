@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Bui action lab</title>
+    <link rel="stylesheet" href="lab.css" />
+  </head>
+  <body>
+    <header>
+      <h1>Bui action lab</h1>
+      <p>
+        Each box is one action. Ask Bui the line in quotes, then check the box's status and the log
+        below.
+      </p>
+    </header>
+
+    <main>
+      <section aria-labelledby="select-title">
+        <h2 id="select-title">Select</h2>
+        <p class="ask">"Set the plan to Team"</p>
+        <label
+          >Plan
+          <select id="plan">
+            <option>Free</option>
+            <option>Pro</option>
+            <option>Team</option>
+          </select>
+        </label>
+        <p class="status" id="plan-status">Plan: Free</p>
+      </section>
+
+      <section aria-labelledby="keys-title">
+        <h2 id="keys-title">Keypress</h2>
+        <p class="ask">"Search for invoices" (types, then Enter)</p>
+        <form id="search-form" role="search">
+          <label>Search <input id="search" name="q" type="text" /></label>
+          <button type="submit">Search</button>
+        </form>
+        <p class="status" id="search-status">No search yet</p>
+
+        <p class="ask">Click "Show notice" yourself, then ask "Close the notice with Escape"</p>
+        <button id="show-notice" type="button">Show notice</button>
+        <div id="notice" class="notice" role="dialog" aria-label="Notice" hidden>
+          A notice is open.
+          <button id="close-notice" type="button">Close</button>
+        </div>
+        <p class="status" id="notice-status">Notice: closed</p>
+
+        <p class="ask">"Move down the list to Bananas" (arrow keys)</p>
+        <ul id="fruit" class="list" role="listbox" tabindex="0" aria-label="Fruit">
+          <li role="option" aria-selected="true">Apples</li>
+          <li role="option">Bananas</li>
+          <li role="option">Cherries</li>
+        </ul>
+        <p class="status" id="fruit-status">Highlighted: Apples</p>
+      </section>
+
+      <section aria-labelledby="hover-title">
+        <h2 id="hover-title">Hover</h2>
+        <p class="ask">"Open the Products menu and click Laptops"</p>
+        <nav class="menu">
+          <button id="products" type="button" aria-haspopup="true">Products</button>
+          <div id="products-menu" class="submenu" hidden>
+            <a href="#laptops" id="laptops">Laptops</a>
+            <a href="#phones">Phones</a>
+          </div>
+        </nav>
+        <p class="ask">"Show me the tooltip on the help icon"</p>
+        <span id="help" class="help" aria-label="Help">?</span>
+        <span id="tip" class="tip" hidden>Tooltip: this only shows on hover</span>
+        <p class="status" id="hover-status">Nothing hovered yet</p>
+      </section>
+
+      <section aria-labelledby="toggle-title">
+        <h2 id="toggle-title">Toggle</h2>
+        <p class="ask">
+          "Turn off email updates and turn on dark mode" (then ask again: nothing should flip back)
+        </p>
+        <label><input type="checkbox" id="email" checked /> Email updates</label>
+        <button id="dark" type="button" role="switch" aria-checked="false">Dark mode</button>
+        <button id="bold" type="button" aria-pressed="false">Bold</button>
+        <p class="status" id="toggle-status">Email updates on, dark mode off, bold off</p>
+      </section>
+
+      <section aria-labelledby="slider-title">
+        <h2 id="slider-title">Slider</h2>
+        <p class="ask">"Set the volume to 30"</p>
+        <label>Volume <input id="volume" type="range" min="0" max="100" value="70" /></label>
+        <p class="ask">"Move the timeline to 5 minutes" (drag)</p>
+        <div
+          id="timeline"
+          class="timeline"
+          role="slider"
+          aria-label="Timeline"
+          aria-valuemin="0"
+          aria-valuemax="600"
+          aria-valuenow="0"
+          aria-valuetext="0:00 of 10:00"
+        >
+          <div id="timeline-fill" class="timeline-fill"></div>
+        </div>
+        <p class="ask">
+          "Turn the speaker volume down to 20" (the slider only shows while hovering)
+        </p>
+        <div id="speaker-area" class="speaker-area">
+          <button id="speaker" type="button" aria-label="Mute">🔊</button>
+          <div
+            id="speaker-volume"
+            class="speaker-volume"
+            role="slider"
+            aria-label="Speaker volume"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            aria-valuenow="80"
+          ></div>
+        </div>
+        <p class="status" id="slider-status">Volume 70, timeline at 0:00</p>
+      </section>
+
+      <section aria-labelledby="back-title">
+        <h2 id="back-title">Back</h2>
+        <p class="ask">"Open the second page", then "go back"</p>
+        <a href="page2.html">Second page</a>
+      </section>
+    </main>
+
+    <section aria-labelledby="log-title" class="log" aria-hidden="true">
+      <h2 id="log-title">What the page saw</h2>
+      <ol id="log"></ol>
+    </section>
+
+    <script src="lab.js"></script>
+  </body>
+</html>

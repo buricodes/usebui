@@ -7,6 +7,7 @@ import {
   readFieldText,
 } from '@/browser/dom'
 import type { BuiAction } from '@/ai/buiAction'
+import { enterActivates } from '@/browser/actions/keyPress'
 import type { FinalVerb } from '@/ai/turnAction'
 import { truncate } from '@/lib/text'
 
@@ -81,17 +82,52 @@ function isFormSubmit(element: HTMLElement): boolean {
   return element instanceof HTMLInputElement && element.type === 'submit'
 }
 
+const SEARCH_WORDS = /\b(search|find|filter)\b/i
+
+function isSearchForm(form: HTMLFormElement | null): boolean {
+  if (!form || form.querySelectorAll(FILLABLE_SELECTOR).length > 1) return false
+  if (form.closest('[role="search"]') || form.querySelector('input[type="search"]')) return true
+  return Array.from(form.querySelectorAll<HTMLElement>('input, button')).some((control) =>
+    SEARCH_WORDS.test(`${labelOf(control)} ${control.getAttribute('placeholder') ?? ''}`),
+  )
+}
+
+function formSubmitter(form: HTMLFormElement): HTMLElement | null {
+  return form.querySelector<HTMLElement>(
+    'button[type="submit"], input[type="submit"], button:not([type])',
+  )
+}
+
+function checkEnter(element: HTMLElement): GateVerdict {
+  if (element.isContentEditable || element instanceof HTMLTextAreaElement) {
+    return { kind: 'final', label: getFieldLabel(element) || 'that message', verb: 'send' }
+  }
+  const activated = enterActivates(element)
+  if (!activated) return { kind: 'free' }
+  if (!(activated instanceof HTMLFormElement)) return checkClick(activated)
+  if (isSearchForm(activated)) return { kind: 'free' }
+  const submitter = formSubmitter(activated)
+  return submitter ? checkClick(submitter) : { kind: 'final', label: 'Submit', verb: 'save' }
+}
+
 export function checkAction(action: BuiAction, element: HTMLElement | null): GateVerdict {
   if (!element) return { kind: 'free' }
+  if (action.type === 'press') {
+    return action.key === 'Enter' ? checkEnter(element) : { kind: 'free' }
+  }
 
   if (action.type === 'fill') {
     return isSecretField(element)
       ? { kind: 'blocked', label: getFieldLabel(element) || 'that field', reason: 'secret-field' }
       : { kind: 'free' }
   }
-  if (action.type !== 'click') return { kind: 'free' }
+  const clicks = action.type === 'click' || action.type === 'check' || action.type === 'uncheck'
+  return clicks ? checkClick(element) : { kind: 'free' }
+}
 
+function checkClick(element: HTMLElement): GateVerdict {
   if (element.matches(ITEM_SELECTOR)) return { kind: 'free' }
+  if (isFormSubmit(element) && isSearchForm(element.closest('form'))) return { kind: 'free' }
   const label = labelOf(element)
   if (label.length > MAX_CONTROL_LABEL_CHARS) {
     return isFormSubmit(element)

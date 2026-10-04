@@ -40,6 +40,21 @@ export function describeJevStep(step: JevStepRecord): string {
     case 'search':
       text = `searched for ${quote(action.query)}`
       break
+    case 'press':
+      text = `pressed ${action.key} on ${label}`
+      break
+    case 'check':
+      text = `turned on ${label}`
+      break
+    case 'uncheck':
+      text = `turned off ${label}`
+      break
+    case 'back':
+      text = 'went back to the previous page'
+      break
+    case 'slide':
+      text = `moved ${label} to ${action.to}`
+      break
   }
   return text + describeResult(step)
 }

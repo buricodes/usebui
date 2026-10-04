@@ -1,7 +1,8 @@
 # Bui
 
-Before any work, read `docs/START-HERE.md` (local, gitignored): the reading order for each area, the working rules,
-the standing checks to run after every change, and the live checks still to do.
+Before any work, read `CODING-POLICY.md` (how code is written here) and `docs/START-HERE.md` (local, gitignored): the
+reading order for each area, the working rules, the standing checks to run after every change, and the live checks
+still to do.
 
 ## API types are generated
 

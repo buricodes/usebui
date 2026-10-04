@@ -1,6 +1,7 @@
 import { createClerkClient } from '@clerk/chrome-extension/client'
 
 import { CLERK_PUBLISHABLE_KEY, CLERK_SYNC_HOST } from '@/lib/env'
+import { TIMED_OUT, withTimeout } from '@/lib/timing'
 
 function createBackgroundClerkClient() {
   return createClerkClient({
@@ -26,20 +27,10 @@ export function warmClerkClient(): void {
 }
 
 const CLERK_READY_TIMEOUT_MS = 15000
-const CLERK_TIMED_OUT = Symbol('clerk-timed-out')
-
-function withClerkTimeout<T>(promise: Promise<T>): Promise<T | typeof CLERK_TIMED_OUT> {
-  return Promise.race([
-    promise,
-    new Promise<typeof CLERK_TIMED_OUT>((resolve) =>
-      setTimeout(() => resolve(CLERK_TIMED_OUT), CLERK_READY_TIMEOUT_MS),
-    ),
-  ])
-}
 
 async function readySessionClerk() {
-  const clerk = await withClerkTimeout(getClerkClient())
-  if (clerk === CLERK_TIMED_OUT) {
+  const clerk = await withTimeout(getClerkClient(), CLERK_READY_TIMEOUT_MS)
+  if (clerk === TIMED_OUT) {
     return null
   }
   return clerk

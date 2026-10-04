@@ -186,8 +186,6 @@ let dashCounter = 0
 const UNDERLAY_EXTRA_PX = 4
 const LABEL_NUDGE_STEPS = [0, 1.05, -1.05, 2.1, -2.1]
 const FILL_OPACITY = 0.18
-const BACKDROP_OPACITY = 0.92
-const BACKDROP_FADE_MS = 350
 const FILL_FADE_MS = 300
 const UNDERLAY_OPACITY = 0.55
 
@@ -1032,18 +1030,6 @@ export class Annotator {
           })
         }
       }
-    })
-  }
-
-  backdrop(target: AnnotatorTarget, points: PenPoint[], colour: string): TrackedItem {
-    return this.track(target, (g, r, first) => {
-      const d = `M${points.map((p) => `${f(p.x * r.width)} ${f(p.y * r.height)}`).join(' L')} Z`
-      const shade = svgEl('path', { d, fill: colour, stroke: 'none' })
-      g.append(shade)
-      shade.animate([{ opacity: first ? 0 : BACKDROP_OPACITY }, { opacity: BACKDROP_OPACITY }], {
-        duration: REDUCED || !first ? 1 : BACKDROP_FADE_MS,
-        fill: 'forwards',
-      })
     })
   }
 

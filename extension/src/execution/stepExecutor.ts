@@ -10,12 +10,17 @@ import type { FillResult } from '@/browser/actions/useElementActions'
 import type { DoingTask } from '@/session/doingTask'
 import type { ContextVerification } from '@/types/browserContext'
 import type { StepExecutor } from '@/execution/stepTypes'
+import type { PressKey } from '@/types/api/models.generated'
+import { isSwitchedOn } from '@/browser/dom'
+import { resolveByRef, toRef } from '@/browser/context/domTree'
 
 export type ActionHandlers = {
   onPointToElement: (target: string) => Promise<boolean>
   onScrollToElement: (target: string) => Promise<boolean>
   onClickElement: (target: string) => Promise<boolean>
   onFillElement: (target: string, value: string) => Promise<FillResult>
+  onPressKey: (target: string, key: PressKey) => Promise<boolean>
+  onSlide: (target: string, value: number) => Promise<FillResult>
 }
 
 function openSearch(query: string, task: DoingTask): Promise<boolean> {
@@ -25,6 +30,17 @@ function openSearch(query: string, task: DoingTask): Promise<boolean> {
       () => true,
       () => false,
     )
+}
+
+function switchTo(target: string, on: boolean, handlers: ActionHandlers): Promise<boolean> {
+  const element = resolveByRef(toRef(target))
+  if (!element) return Promise.resolve(false)
+  return isSwitchedOn(element) === on ? Promise.resolve(true) : handlers.onClickElement(target)
+}
+
+function goBack(): boolean {
+  window.history.back()
+  return true
 }
 
 async function performAction(
@@ -41,6 +57,15 @@ async function performAction(
       return handlers.onClickElement(action.target)
     case 'fill':
       return handlers.onFillElement(action.target, action.value)
+    case 'press':
+      return handlers.onPressKey(action.target, action.key)
+    case 'check':
+    case 'uncheck':
+      return switchTo(action.target, action.type === 'check', handlers)
+    case 'back':
+      return goBack()
+    case 'slide':
+      return handlers.onSlide(action.target, action.to)
     case 'search':
       return openSearch(action.query, task)
   }

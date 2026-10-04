@@ -74,6 +74,40 @@ describe('checkAction', () => {
     expect(checkAction(click, filled)).toMatchObject({ kind: 'final', verb: 'send' })
   })
 
+  it('judges Enter by what it would press', () => {
+    const enter = { type: 'press', target: '#1', key: 'Enter' } as const
+    const search = mount(
+      '<form><input data-target name="q"><button type="submit">Search</button></form>',
+    )
+    expect(checkAction(enter, search)).toEqual({ kind: 'free' })
+    const send = mount('<form><input data-target><button type="submit">Send</button></form>')
+    expect(checkAction(enter, send)).toMatchObject({ kind: 'final', verb: 'send' })
+    const pay = mount('<button data-target>Place order</button>')
+    expect(checkAction(enter, pay)).toMatchObject({ kind: 'blocked', reason: 'payment' })
+    const chat = mount('<div data-target contenteditable="true">hi</div>')
+    expect(checkAction(enter, chat)).toMatchObject({ kind: 'final', verb: 'send' })
+    const lone = mount('<input data-target>')
+    expect(checkAction(enter, lone)).toEqual({ kind: 'free' })
+    const signup = mount('<form><input data-target><button type="submit">Join</button></form>')
+    expect(checkAction(enter, signup)).toMatchObject({ kind: 'final', verb: 'save' })
+    const searchButton = mount(
+      '<form role="search"><input><button data-target type="submit">Search</button></form>',
+    )
+    expect(checkAction(enter, searchButton)).toEqual({ kind: 'free' })
+    expect(checkAction(click, searchButton)).toEqual({ kind: 'free' })
+    const address = mount(
+      '<form><input placeholder="Search address"><input name="email"><button data-target type="submit">Sign up</button></form>',
+    )
+    expect(checkAction(click, address)).toMatchObject({ kind: 'final', verb: 'save' })
+  })
+
+  it('lets other keys through', () => {
+    const element = mount('<button data-target>Send</button>')
+    expect(checkAction({ type: 'press', target: '#1', key: 'Escape' }, element)).toEqual({
+      kind: 'free',
+    })
+  })
+
   it('treats a form submit button as a final save', () => {
     const element = mount('<form><button data-target type="submit">Continue</button></form>')
     expect(checkAction(click, element)).toMatchObject({ kind: 'final', verb: 'save' })

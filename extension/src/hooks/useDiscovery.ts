@@ -12,6 +12,7 @@ import {
 } from '@/services/discovery'
 import type { DiscoveryEventMessage } from '@/services/discovery'
 import { showErrorNotice } from '@/lib/errorNotice'
+import { oneOf } from '@/narration/oneOf'
 import type { DiscoveryCandidate, DiscoveryUpdate } from '@/types/discovery'
 
 type UseDiscoveryOptions = {
@@ -43,7 +44,9 @@ function describeRecordRoute(result: DiscoveryCandidate, recordAt: number): stri
 
 function describeProgress(update: DiscoveryUpdate): string {
   const where = update.trail.at(-1)
-  return where && update.trail.length > 1 ? `Still looking, I'm in ${where} now.` : 'Still looking.'
+  return where && update.trail.length > 1
+    ? oneOf(`Still hunting, I'm in ${where} now.`, `Still looking, poking around ${where}.`)
+    : oneOf('Still looking.', 'Still on the hunt.')
 }
 
 function describeOutcome(update: DiscoveryUpdate): string | null {
@@ -54,24 +57,24 @@ function describeOutcome(update: DiscoveryUpdate): string | null {
       if (result.recordAt !== undefined) return describeRecordRoute(result, result.recordAt)
       const [start, ...hops] = result.trail
       if (!start || hops.length === 0) {
-        return `It's right here on this page: ${spokenTitle(result)}.`
+        return `Good news, it's right here on this page: ${spokenTitle(result)}.`
       }
       const via = hops.slice(0, -1)
-      if (via.length === 0) return `Found it: ${spokenTitle(result)}, linked right from ${start}.`
-      return `Found it: ${spokenTitle(result)}. From ${start}, it's under ${joinSteps(via)}.`
+      if (via.length === 0) return `Found it! ${spokenTitle(result)}, linked right from ${start}.`
+      return `Found it! ${spokenTitle(result)}. From ${start}, it's under ${joinSteps(via)}.`
     }
     case 'ambiguous': {
       const [other] = alternatives
       if (!result || !other) return null
-      return `I found two likely pages, ${spokenTitle(result)} and ${spokenTitle(other)}. Pick the one you meant.`
+      return `Two pages look right: ${spokenTitle(result)} and ${spokenTitle(other)}. Which one did you mean?`
     }
     case 'not-found': {
       const [closest] = alternatives
-      const searched = `I looked through ${update.pagesVisited} pages and couldn't find it.`
-      return closest ? `${searched} The closest was ${spokenTitle(closest)}.` : searched
+      const searched = `I went through ${update.pagesVisited} pages and came up empty.`
+      return closest ? `${searched} The closest thing was ${spokenTitle(closest)}.` : searched
     }
     case 'failed':
-      return update.error?.message ?? 'Something went wrong while I was searching the site.'
+      return update.error?.message ?? 'My search went a bit sideways. Want me to try again?'
     default:
       return null
   }

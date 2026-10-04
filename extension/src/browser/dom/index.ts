@@ -1,5 +1,5 @@
 export { isBuiElement, markAsBuiUi } from './buiUi'
-export { getElementState, isDisabled, isNativeCheckable } from './elementState'
+export { getElementState, isDisabled, isNativeCheckable, isSwitchedOn } from './elementState'
 export type { ElementState } from './elementState'
 export {
   FILLABLE_SELECTOR,
@@ -10,4 +10,4 @@ export {
 } from './fields'
 export { collapseWhitespace, getAccessibleText, labelledByText, readFieldText } from './text'
 export { DIALOG_SELECTOR, HEADING_SELECTOR } from './selectors'
-export { isRenderable, isVisible } from './visibility'
+export { isCollapsed, isRenderable, isVisible } from './visibility'

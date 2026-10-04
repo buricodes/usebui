@@ -1,6 +1,7 @@
 import { findDialogNode } from '@/browser/context'
 import type { BuiAction } from '@/ai/buiAction'
 import type { BrowserContext, ContextVerification } from '@/types/browserContext'
+import { setsValue } from '@/execution/stepTypes'
 
 export type ObservationEvent =
   | { type: 'ModalOpened'; label: string }
@@ -28,7 +29,7 @@ export function deriveObservationEvents(
 
   if (verification.targetFound === false) events.push({ type: 'TargetNotFound' })
 
-  if (action.type === 'fill') {
+  if (setsValue(action)) {
     if (verification.fieldValueConfirmed === true) events.push({ type: 'FieldValueConfirmed' })
     if (verification.fieldValueConfirmed === false) events.push({ type: 'FieldValueNotConfirmed' })
   }

@@ -21,3 +21,12 @@ export function isVisible(
   const rect = element.getBoundingClientRect()
   return rect.width > 0 && rect.height > 0
 }
+
+export function isCollapsed(
+  element: HTMLElement,
+  style: CSSStyleDeclaration = getComputedStyle(element),
+): boolean {
+  if (!isRenderable(element, style) || Number(style.opacity) === 0) return false
+  const rect = element.getBoundingClientRect()
+  return (rect.width === 0) !== (rect.height === 0)
+}

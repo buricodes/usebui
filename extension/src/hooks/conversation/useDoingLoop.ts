@@ -5,13 +5,14 @@ import type { ActionHandlers } from '@/execution/stepExecutor'
 import { runJevContinuationLoop } from '@/execution/jevContinuationLoop'
 import { jevLive } from '@/execution/jevLive'
 import { describeTaskForMemory, filledAField, toTaskOutcome } from '@/execution/jevSummary'
-import type { JevLoopEnding, JevLoopParams } from '@/execution/jevTypes'
+import type { JevLoopEnding, JevLoopOutcome, JevLoopParams } from '@/execution/jevTypes'
 import { MAX_ITERATIONS } from '@/execution/stepTypes'
 import { TASK_MEMORY_WAIT_MS } from '@/const/voice'
 import { showErrorNotice } from '@/lib/errorNotice'
 import { wait } from '@/lib/timing'
 import { narrateJevCrash, narrateJevEnding, narrateJevRescue, narrateJevStep } from '@/narration'
 import type { NarratedMessage } from '@/narration'
+import { oneOf } from '@/narration/oneOf'
 import { loadConversationMemory, saveConversationMemory } from '@/services/memory/memoryClient'
 import { clearDoingTask, loadDoingTask, saveDoingTask } from '@/services/tasks/taskClient'
 import { traceJev } from '@/services/trace/traceClient'
@@ -41,7 +42,7 @@ export type DoingRun = Pick<
 
 const RESUME_WINDOW_MS = 20_000
 
-const RESCUE_ENDINGS = new Set<JevLoopEnding>(['stuck', 'capped', 'no-action'])
+const RESCUE_ENDINGS = new Set<JevLoopEnding>(['stuck', 'capped'])
 
 const EXPLAIN_ENDINGS = new Set<JevLoopEnding>(['partly-done', 'unverified', 'value-lost'])
 
@@ -56,7 +57,8 @@ const ANSWER_ENDINGS = new Set<JevLoopEnding>([
   'unverified',
 ])
 
-type DoingLoopDeps = ActionHandlers & {
+type DoingLoopDeps = {
+  actions: ActionHandlers
   readRelatedStatus: (target: string) => Promise<string | undefined>
   applyNarration: (narrated: NarratedMessage | null) => void
   startDiscovery: (
@@ -68,6 +70,30 @@ type DoingLoopDeps = ActionHandlers & {
   onThinkingChange?: (thinking: boolean) => void
 }
 
+function shouldRescue(run: DoingRun, outcome: JevLoopOutcome, aborted: boolean): boolean {
+  return (
+    !aborted &&
+    !run.rescued &&
+    run.mode !== 'demo' &&
+    RESCUE_ENDINGS.has(outcome.ending) &&
+    !filledAField(outcome)
+  )
+}
+
+async function rememberTask(run: DoingRun, outcome: JevLoopOutcome, spoken: string) {
+  const task = toTaskOutcome(outcome, spoken)
+  if (run.memoryReady) await Promise.race([run.memoryReady, wait(TASK_MEMORY_WAIT_MS)])
+  const latest = await loadConversationMemory()
+  await saveConversationMemory(
+    recordTaskOutcome(
+      latest,
+      run.userWords,
+      describeTaskForMemory(task),
+      outcome.ending === 'aborted' ? undefined : task,
+    ),
+  )
+}
+
 function followUpFor(run: DoingRun, ending: JevLoopEnding): string | undefined {
   if (run.fromFollowUp) return undefined
   if (run.answerAfter && ANSWER_ENDINGS.has(ending)) return run.answerAfter
@@ -75,10 +101,7 @@ function followUpFor(run: DoingRun, ending: JevLoopEnding): string | undefined {
 }
 
 export function useDoingLoop({
-  onPointToElement,
-  onScrollToElement,
-  onClickElement,
-  onFillElement,
+  actions,
   readRelatedStatus,
   applyNarration,
   startDiscovery,
@@ -86,12 +109,7 @@ export function useDoingLoop({
   onThinkingChange,
 }: DoingLoopDeps) {
   const controllerRef = useRef<AbortController | null>(null)
-  const executeStep = createStepExecutor({
-    onPointToElement,
-    onScrollToElement,
-    onClickElement,
-    onFillElement,
-  })
+  const executeStep = createStepExecutor(actions)
 
   function start(run: DoingRun) {
     controllerRef.current?.abort()
@@ -114,7 +132,7 @@ export function useDoingLoop({
   }
 
   async function runLoop(run: DoingRun, signal: AbortSignal) {
-    const { goal, memoryReady, ...loopFields } = run
+    const { goal, ...loopFields } = run
     const outcome = await runJevContinuationLoop({
       ...loopFields,
       userRequest: goal,
@@ -127,35 +145,26 @@ export function useDoingLoop({
     void clearDoingTask()
     if (outcome.detail?.error) showErrorNotice(outcome.detail.error)
 
-    const rescue =
-      !signal.aborted &&
-      !run.rescued &&
-      run.mode !== 'demo' &&
-      RESCUE_ENDINGS.has(outcome.ending) &&
-      !filledAField(outcome)
-    const answerAfter = signal.aborted ? undefined : followUpFor(run, outcome.ending)
-    const ending = rescue ? narrateJevRescue() : answerAfter ? null : narrateJevEnding(outcome)
-    applyNarration(ending)
-    traceJev(run.taskId, 'bui said', ending?.speech ?? '(nothing)')
-    if (answerAfter) traceJev(run.taskId, 'answer after', answerAfter)
-    jevLive.spoken(run.taskId, ending?.speech ?? '')
-
-    const task = toTaskOutcome(outcome, ending?.speech ?? '')
-    if (memoryReady) await Promise.race([memoryReady, wait(TASK_MEMORY_WAIT_MS)])
-    const latest = await loadConversationMemory()
-    await saveConversationMemory(
-      recordTaskOutcome(
-        latest,
-        run.userWords,
-        describeTaskForMemory(task),
-        outcome.ending === 'aborted' ? undefined : task,
-      ),
-    )
+    const rescue = shouldRescue(run, outcome, signal.aborted)
+    const followUp = signal.aborted ? undefined : followUpFor(run, outcome.ending)
+    const ending = rescue ? narrateJevRescue() : followUp ? null : narrateJevEnding(outcome)
+    announceEnding(run.taskId, ending, followUp)
+    await rememberTask(run, outcome, ending?.speech ?? '')
 
     if (rescue) rescueWithDiscovery(run, outcome.lastInteraction, signal)
-    if (!answerAfter || signal.aborted) return
+    if (followUp) await askFollowUp(followUp, run.userWords, signal)
+  }
+
+  function announceEnding(taskId: string, ending: NarratedMessage | null, followUp?: string) {
+    applyNarration(ending)
+    traceJev(taskId, 'bui said', ending?.speech ?? '(nothing)')
+    if (followUp) traceJev(taskId, 'answer after', followUp)
+    jevLive.spoken(taskId, ending?.speech ?? '')
+  }
+
+  async function askFollowUp(question: string, userWords: string, signal: AbortSignal) {
     await waitForSettle(window.location.href)
-    if (!signal.aborted) answerAfterTask(answerAfter, run.userWords)
+    if (!signal.aborted) answerAfterTask(question, userWords)
   }
 
   function rescueWithDiscovery(
@@ -217,7 +226,9 @@ export function useDoingLoop({
         'resume',
         `New page loaded: ${document.title} (${window.location.href}). Pending action: ${JSON.stringify(task.pendingAction ?? null)}. Carrying on from step ${task.iterationCount}.`,
       )
-      applyNarration({ speech: 'Picking up where I left off.' })
+      applyNarration({
+        speech: oneOf('Right, picking up where I left off.', "And we're back. Carrying on."),
+      })
       await waitForSettle(window.location.href)
       if (cancelled) return
       start({
