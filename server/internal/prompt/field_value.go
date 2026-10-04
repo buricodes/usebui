@@ -3,10 +3,13 @@ package prompt
 import (
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
+
+	"server-bui/internal/models"
 )
 
-const FieldValuePromptVersion = "v3"
+const FieldValuePromptVersion = "v5"
 
 var FieldValueSystemInstruction = text("field_value.md")
 
@@ -17,6 +20,8 @@ type FieldValueInput struct {
 	Placeholder string
 	FieldKind   string
 	Values      map[string]string
+	Options     []string
+	Range       *models.SliderRange
 }
 
 func ComposeFieldValueMessage(in FieldValueInput) string {
@@ -42,5 +47,24 @@ func ComposeFieldValueMessage(in FieldValueInput) string {
 	if in.FieldKind != "" {
 		lines = append(lines, fmt.Sprintf("Field kind: %s", in.FieldKind))
 	}
+	if len(in.Options) > 0 {
+		quoted := make([]string, len(in.Options))
+		for i, option := range in.Options {
+			quoted[i] = fmt.Sprintf("%q", option)
+		}
+		lines = append(lines, "The field is a list to choose from. Its options: "+strings.Join(quoted, ", "))
+	}
+	if in.Range != nil {
+		lines = append(lines, describeSlider(*in.Range))
+	}
 	return strings.Join(lines, "\n")
+}
+
+func describeSlider(r models.SliderRange) string {
+	now := strconv.FormatFloat(r.Now, 'f', -1, 64)
+	if r.Text != "" {
+		now += fmt.Sprintf(" (%q)", r.Text)
+	}
+	return fmt.Sprintf("The field is a slider from %s to %s, now at %s.",
+		strconv.FormatFloat(r.Min, 'f', -1, 64), strconv.FormatFloat(r.Max, 'f', -1, 64), now)
 }

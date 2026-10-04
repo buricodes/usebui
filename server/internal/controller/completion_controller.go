@@ -39,6 +39,8 @@ func (cc *CompletionController) FieldValue(c *gin.Context) {
 		Placeholder: req.Placeholder,
 		FieldKind:   req.FieldKind,
 		Values:      req.Values,
+		Options:     req.Options,
+		Range:       req.Range,
 	})
 	content, err := cc.service.Fast.Complete(c.Request.Context(), prompt.FieldValueSystemInstruction, message, 0, nil, nil)
 	if err != nil {

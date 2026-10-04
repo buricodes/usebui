@@ -25,6 +25,7 @@ type RankedChoice struct {
 type DecideResult struct {
 	IsActionable        float64            `json:"isActionable"`
 	Action              DecideAction       `json:"action"`
+	Key                 PressKey           `json:"key,omitempty"`
 	Target              string             `json:"target,omitempty"`
 	Confidence          float64            `json:"confidence"`
 	GoalProbability     float64            `json:"goalProbability"`
@@ -54,6 +55,15 @@ type FieldValueRequest struct {
 	Placeholder string            `json:"placeholder,omitempty"`
 	FieldKind   string            `json:"fieldKind,omitempty"`
 	Values      map[string]string `json:"values,omitempty"`
+	Options     []string          `json:"options,omitempty"`
+	Range       *SliderRange      `json:"range,omitempty"`
+}
+
+type SliderRange struct {
+	Min  float64 `json:"min"`
+	Max  float64 `json:"max"`
+	Now  float64 `json:"now"`
+	Text string  `json:"text,omitempty"`
 }
 
 type FieldValueResponse struct {

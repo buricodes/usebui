@@ -23,7 +23,6 @@ type explainRun struct {
 	frames    map[string]*Frame
 	sketches  map[string]*Frame
 	anchorInk *inkMap
-	backdrop  *rawAnnotation
 }
 
 func newExplainRun(svc *ai.AnnotateService, in PipelineInput, assembler *Assembler, catalog *catalogRun, regions []region, frames []*Frame) *explainRun {
@@ -142,17 +141,10 @@ func (e *explainRun) placeSketch(spec *sketchSpec) {
 	}
 	frame := newSketchFrame(*spec, placement)
 	e.sketches[spec.ID] = frame
-	if points, ok := frame.Backdrop(); ok {
-		e.backdrop = &rawAnnotation{Type: "line", Points: points, Space: "sketch", Role: "backdrop", Fill: true, Emphasis: "muted"}
-	}
 }
 
 func (e *explainRun) marksFor(rawMarks []json.RawMessage) []rawAnnotation {
-	marks := make([]rawAnnotation, 0, len(rawMarks)+1)
-	if e.backdrop != nil {
-		marks = append(marks, *e.backdrop)
-		e.backdrop = nil
-	}
+	marks := make([]rawAnnotation, 0, len(rawMarks))
 	for _, rawMark := range rawMarks {
 		var m explainerMark
 		if err := json.Unmarshal(rawMark, &m); err != nil {

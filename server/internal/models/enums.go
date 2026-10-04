@@ -134,7 +134,6 @@ type AnnotationRole string
 
 const (
 	AnnotationRoleConstruction AnnotationRole = "construction"
-	AnnotationRoleBackdrop     AnnotationRole = "backdrop"
 )
 
 type MediaKind string
@@ -168,12 +167,29 @@ const (
 type DecideAction string
 
 const (
-	DecideActionPoint  DecideAction = "point"
-	DecideActionScroll DecideAction = "scroll"
-	DecideActionClick  DecideAction = "click"
-	DecideActionFill   DecideAction = "fill"
-	DecideActionSearch DecideAction = "search"
-	DecideActionDone   DecideAction = "done"
+	DecideActionPoint   DecideAction = "point"
+	DecideActionScroll  DecideAction = "scroll"
+	DecideActionClick   DecideAction = "click"
+	DecideActionFill    DecideAction = "fill"
+	DecideActionSearch  DecideAction = "search"
+	DecideActionPress   DecideAction = "press"
+	DecideActionCheck   DecideAction = "check"
+	DecideActionUncheck DecideAction = "uncheck"
+	DecideActionBack    DecideAction = "back"
+	DecideActionSlide   DecideAction = "slide"
+	DecideActionDone    DecideAction = "done"
+)
+
+type PressKey string
+
+const (
+	PressKeyEnter      PressKey = "Enter"
+	PressKeyEscape     PressKey = "Escape"
+	PressKeyTab        PressKey = "Tab"
+	PressKeyArrowDown  PressKey = "ArrowDown"
+	PressKeyArrowUp    PressKey = "ArrowUp"
+	PressKeyArrowLeft  PressKey = "ArrowLeft"
+	PressKeyArrowRight PressKey = "ArrowRight"
 )
 
 type LocateAction string
@@ -181,4 +197,14 @@ type LocateAction string
 const (
 	LocateActionClick LocateAction = "click"
 	LocateActionType  LocateAction = "type"
+)
+
+type TrustedInputResult string
+
+const (
+	TrustedInputResultDone        TrustedInputResult = "done"
+	TrustedInputResultCancelled   TrustedInputResult = "cancelled"
+	TrustedInputResultUnavailable TrustedInputResult = "unavailable"
+	TrustedInputResultBlocked     TrustedInputResult = "blocked"
+	TrustedInputResultFailed      TrustedInputResult = "failed"
 )

@@ -144,6 +144,9 @@ func (s *JevService) traceDecide(req models.DecideRequest, state string, answers
 
 	fmt.Fprintf(&b, "\n--- DECISION SENT TO BUI ---\naction=%s target=%s goalDone=%.2f lastStepOk=%.2f stuck=%.2f blocker=%s expected=%s multipleItems=%.2f itemCount=%s\n",
 		result.Action, result.Target, result.GoalDone, result.LastStepOk, result.StuckProbability, result.Blocker, result.Expected, result.MultipleItems, result.ItemCount)
+	if result.Key != "" {
+		fmt.Fprintf(&b, "key=%s\n", result.Key)
+	}
 	fmt.Fprintf(&b, "jev %d ms · %d input tokens · $%.6f\n", result.LatencyMs, result.InputTokens, result.CostUSD)
 	s.tracer.write(req.TaskID, b.String())
 }

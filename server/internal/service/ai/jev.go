@@ -289,6 +289,9 @@ func (s *JevService) decide(ctx context.Context, state string, candidates []refC
 	if err := s.refineFillTarget(ctx, state, candidates, &result); err != nil {
 		global.Logger.Warn("decide field refinement failed", "error", err.Error())
 	}
+	if err := s.choosePressKey(ctx, state, &result); err != nil {
+		global.Logger.Warn("decide key choice failed", "error", err.Error())
+	}
 
 	return decideOutcome{
 		result:      result,
@@ -389,10 +392,30 @@ func (s *JevService) askTarget(ctx context.Context, state, stage, instructions s
 	result.Target = answer.Choice
 	result.TargetConfidence = answer.Confidence
 	result.TargetRanking = rankChoices(answer.Probabilities, labels, decideRankingSize)
+	addUsage(result, start, parsed)
+	return nil
+}
+
+func (s *JevService) choosePressKey(ctx context.Context, state string, result *models.DecideResult) error {
+	if result.Action != models.DecideActionPress {
+		return nil
+	}
+	start := time.Now()
+	parsed, err := s.call(ctx, state, map[string]jevQuestion{
+		"key": {Type: "choice", Instructions: decideKeyInstruction, Criteria: jevKeyDescriptions},
+	})
+	if err != nil {
+		return err
+	}
+	result.Key = models.PressKey(parsed.Answers["key"].Choice)
+	addUsage(result, start, parsed)
+	return nil
+}
+
+func addUsage(result *models.DecideResult, start time.Time, parsed jevResponse) {
 	result.LatencyMs += time.Since(start).Milliseconds()
 	result.CostUSD += parsed.Usage.Cost
 	result.InputTokens += parsed.Usage.InputTokens
-	return nil
 }
 
 func topChoices(ranking []models.RankedChoice, n int) string {

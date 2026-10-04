@@ -212,27 +212,27 @@ func messageFor(reason Reason, provider string) string {
 	case ReasonUnauthorized:
 		return "You're signed out. Sign in to keep using Bui."
 	case ReasonInvalidRequest:
-		return "I couldn't make sense of that request. Mind trying again?"
+		return "I couldn't make sense of that one. Mind trying again?"
 	case ReasonNotFound:
-		return "I couldn't find what I was looking for."
+		return "I couldn't find what I was after."
 	case ReasonConflict:
-		return "That isn't ready yet. Give it a moment."
+		return "That's not quite ready yet. Give it a sec."
 	case ReasonTooLarge:
-		return "That's too big for me to handle in one go."
+		return "That's a bit too much for me in one go."
 	case ReasonOutOfCredits:
 		return service + " has run out of credits, so I can't " + blocked + " right now."
 	case ReasonUpstreamAuth:
 		return service + " isn't accepting my key, so I can't " + blocked + " right now."
 	case ReasonRateLimited:
-		return service + " is getting too many requests. Give it a moment and try again."
+		return service + " is a bit overwhelmed right now. Give it a moment and try again."
 	case ReasonBusy:
 		return "I'm a little swamped right now. Give me a second and try again."
 	case ReasonTimeout:
-		return service + " took too long to respond. Mind trying again?"
+		return service + " is taking ages to answer. Mind trying again?"
 	case ReasonUpstreamUnavailable:
-		return service + " is down at the moment. Try again in a bit."
+		return service + " is down for the moment. Try me again in a bit."
 	case ReasonCancelled:
-		return "That request was cancelled."
+		return "Okay, I've stopped that."
 	}
-	return "Something went wrong on my side. Mind trying that again?"
+	return "Oops, something broke on my side. Mind trying that again?"
 }

@@ -65,12 +65,29 @@ var jevExpectedDescriptions = map[string]string{
 }
 
 var jevActionDescriptions = map[string]string{
-	"point":  "point the cursor at an element without clicking it",
-	"scroll": "scroll the page to reveal something",
-	"click":  "click or activate an element",
-	"fill":   "type a specific value into a form field",
-	"search": "search the web or navigate to a URL",
-	"done":   "what the user asked for already looks done on the current page, nothing left to do",
+	"point":   "hover over an element without clicking it: to open a hover menu, show a tooltip, or reveal a control that only appears on hover, such as a volume slider next to a speaker icon",
+	"scroll":  "scroll the page to reveal something",
+	"click":   "click or activate an element",
+	"fill":    "type a specific value into a form field",
+	"search":  "search the web or navigate to a URL",
+	"press":   "press a key on an element: Enter to submit or confirm, Escape to close, Tab to move on, an arrow key to move through a list",
+	"check":   "turn a checkbox, radio button or switch on (nothing happens if it is already on)",
+	"uncheck": "turn a checkbox or switch off (nothing happens if it is already off)",
+	"back":    "go back to the previous page",
+	"slide":   "move a slider, such as a video timeline, a volume or a price range, to a value",
+	"done":    "what the user asked for already looks done on the current page, nothing left to do",
+}
+
+const decideKeyInstruction = "The next action presses a key on the chosen element. Which key?"
+
+var jevKeyDescriptions = map[string]string{
+	string(models.PressKeyEnter):      "Enter: submit, confirm or choose the highlighted item",
+	string(models.PressKeyEscape):     "Escape: close a popup, menu or dialog",
+	string(models.PressKeyTab):        "Tab: move to the next field",
+	string(models.PressKeyArrowDown):  "ArrowDown: move down a list or menu",
+	string(models.PressKeyArrowUp):    "ArrowUp: move up a list or menu",
+	string(models.PressKeyArrowLeft):  "ArrowLeft: move left",
+	string(models.PressKeyArrowRight): "ArrowRight: move right",
 }
 
 var goalProbabilityScale = []string{"Not satisfied at all", "Fully satisfied"}

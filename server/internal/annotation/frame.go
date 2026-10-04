@@ -33,8 +33,7 @@ const (
 )
 
 type sketchInfo struct {
-	overContent bool
-	box         [4]float64
+	box [4]float64
 }
 
 type singleAxis struct {

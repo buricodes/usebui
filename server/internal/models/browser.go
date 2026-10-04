@@ -51,13 +51,14 @@ type MediaSurface struct {
 }
 
 type ContextVerification struct {
-	URLChanged            bool  `json:"urlChanged"`
-	TitleChanged          bool  `json:"titleChanged"`
-	FocusedElementChanged bool  `json:"focusedElementChanged"`
-	DialogsChanged        bool  `json:"dialogsChanged"`
-	ContextChanged        bool  `json:"contextChanged"`
-	FieldValueConfirmed   *bool `json:"fieldValueConfirmed,omitempty"`
-	TargetFound           *bool `json:"targetFound,omitempty"`
+	URLChanged            bool               `json:"urlChanged"`
+	TitleChanged          bool               `json:"titleChanged"`
+	FocusedElementChanged bool               `json:"focusedElementChanged"`
+	DialogsChanged        bool               `json:"dialogsChanged"`
+	ContextChanged        bool               `json:"contextChanged"`
+	FieldValueConfirmed   *bool              `json:"fieldValueConfirmed,omitempty"`
+	TargetFound           *bool              `json:"targetFound,omitempty"`
+	TrustedInput          TrustedInputResult `json:"trustedInput,omitempty"`
 }
 
 type ObservationEvent struct {
@@ -66,11 +67,13 @@ type ObservationEvent struct {
 }
 
 type BuiActionInput struct {
-	Type   string `json:"type"`
-	Target string `json:"target,omitempty"`
-	Value  string `json:"value,omitempty"`
-	Query  string `json:"query,omitempty"`
-	Text   string `json:"text,omitempty"`
+	Type   string   `json:"type"`
+	Target string   `json:"target,omitempty"`
+	Value  string   `json:"value,omitempty"`
+	Query  string   `json:"query,omitempty"`
+	Text   string   `json:"text,omitempty"`
+	Key    string   `json:"key,omitempty"`
+	To     *float64 `json:"to,omitempty"`
 }
 
 type LastInteraction struct {

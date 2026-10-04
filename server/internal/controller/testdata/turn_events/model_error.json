@@ -9,7 +9,7 @@
     "event": "error",
     "data": {
       "stage": "llm",
-      "message": "Something went wrong on my side. Mind trying that again?",
+      "message": "Oops, something broke on my side. Mind trying that again?",
       "reason": "internal",
       "provider": "anthropic",
       "retryable": true,

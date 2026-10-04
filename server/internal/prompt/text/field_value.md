@@ -5,6 +5,10 @@ the user's words), and the field: its label, placeholder and kind.
 
 Reply with only the text to type into that field. No quotes, no explanation, no greeting.
 
+- If the field is a list to choose from, reply with exactly one of its options, copied as written, or NONE if none
+  fits.
+- If the field is a slider, reply with only the number to set it to, within its range, in the slider's own units.
+  A video or audio timeline counts in seconds, so "5 minutes" is 300.
 - If one of the pieces of text the task needs belongs in this field, reply with it exactly.
 - If the user gave the text (a message, a name, an address), use their wording exactly. Leave out filler such as
   "uh", "can you" or "for me".

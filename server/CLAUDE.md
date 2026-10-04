@@ -1,5 +1,7 @@
 # server-bui
 
+Before any work, read `../Bui/CODING-POLICY.md`: how code is written in both repos.
+
 ## The extension's API types are generated from this repo
 
 The Bui extension (`../Bui`) gets its TypeScript API types from the Go structs here, with `tygo`
