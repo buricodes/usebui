@@ -478,3 +478,9 @@ func describeJobFailure(rawError string) string {
 		return "an internal problem on my end, nothing you did wrong"
 	}
 }
+
+func FormatTaskFollowUp(followUp models.TaskFollowUp) string {
+	return "No user message this turn: Bui has just finished the previous request above, and the page above is where it ended. " +
+		"The user also asked for this once it was done, which only you can give (§7.5): " + orNone(followUp.Question) + "\n" +
+		`Respond with the JSON object of §12, "type": "reply".`
+}

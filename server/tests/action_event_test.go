@@ -17,6 +17,10 @@ func TestActionEventJSONIsUnchanged(t *testing.T) {
 			want:  `{"type":"doing","text":"On it","goal":"Reply to Sam","synonyms":["a"],"values":{"body":"hi"},"finalAction":"send","mode":"demo"}`,
 		},
 		{
+			event: models.ActionEvent{TurnAction: models.TurnAction{Type: "doing", Goal: "Open the latest email", AnswerAfter: "read the email out loud"}},
+			want:  `{"type":"doing","goal":"Open the latest email","answerAfter":"read the email out loud"}`,
+		},
+		{
 			event: models.ActionEvent{TurnAction: models.TurnAction{Type: "background_task"}, AgentName: "Wren", JobID: 7, TaskType: "download_markdown"},
 			want:  `{"type":"background_task","agentName":"Wren","jobId":7,"taskType":"download_markdown"}`,
 		},

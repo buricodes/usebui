@@ -83,7 +83,7 @@ func (r *run) handOff(parsed turnCompletion, s *stream) {
 	if s.spokeRealSentence() && parsed.Type == models.TurnTypeAnnotate {
 		global.Logger.Warn("annotate turn spoke its own text; the type key probably came after text", "sentencesSpoken", r.spoken)
 	}
-	global.Logger.Info("turn done (action)", "elapsedMs", r.elapsedMs(), "type", parsed.Type, global.UserText("goal", parsed.Goal), "finalAction", parsed.FinalAction, "mode", parsed.Mode, "values", len(parsed.Values), "ackSpoken", s.ackSpoken, "turnSentencesDropped", s.droppedSentences)
+	global.Logger.Info("turn done (action)", "elapsedMs", r.elapsedMs(), "type", parsed.Type, global.UserText("goal", parsed.Goal), "finalAction", parsed.FinalAction, "mode", parsed.Mode, "values", len(parsed.Values), global.UserText("answerAfter", parsed.AnswerAfter), "ackSpoken", s.ackSpoken, "turnSentencesDropped", s.droppedSentences)
 	if !(s.earlyActionEmitted && parsed.Type == models.TurnTypeAnnotate) {
 		r.out.Emit(models.TurnEventNameAction, models.ActionEvent{TurnAction: parsed.TurnAction})
 	}

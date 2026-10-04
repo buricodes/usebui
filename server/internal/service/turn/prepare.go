@@ -79,7 +79,7 @@ func (r *run) composePrompt(transcript string, pendingJob *models.PendingJob) (s
 	req := r.req
 	agentsBusy := !r.jobs.AgentLikelyFree()
 	activity, journeyShrunk := prompt.FitSpokenActivity(req.Activity, global.Config.Turn.JourneyBudgetChars)
-	message, prefixLen := prompt.ComposeActionPrompt(transcript, req.BrowserContext, req.HistorySummary, req.RecentTurns, req.LastInteraction, req.GestureCandidates, activity, req.PendingReply, pendingJob, agentsBusy)
+	message, prefixLen := prompt.ComposeActionPrompt(transcript, req.BrowserContext, req.HistorySummary, req.RecentTurns, req.LastInteraction, req.GestureCandidates, activity, req.PendingReply, pendingJob, req.FollowUp, agentsBusy)
 	contextBytes := len(req.ContextRaw)
 	global.Logger.Info("composed turn prompt",
 		"elapsedMs", r.elapsedMs(),
@@ -97,6 +97,7 @@ func (r *run) composePrompt(transcript string, pendingJob *models.PendingJob) (s
 		"journeyShrunk", journeyShrunk,
 		"activityBytes", len(prompt.FormatSpokenActivity(activity)),
 		"proactive", req.Proactive,
+		"followUp", req.FollowUp != nil,
 	)
 	if contextBytes > global.Config.Turn.LargeContextWarnBytes {
 		global.Logger.Warn("context payload larger than expected",

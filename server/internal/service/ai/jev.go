@@ -347,11 +347,30 @@ func (s *JevService) refineFillTarget(ctx context.Context, state string, candida
 			labels[candidate.ref] = candidate.label
 		}
 	}
-	if len(labels) == 0 || labels[result.Target] != "" {
+	if labels[result.Target] != "" || clickInstead(candidates, result, len(labels) == 0) {
+		return nil
+	}
+	if len(labels) == 0 {
 		return nil
 	}
 
 	return s.askTarget(ctx, state, decideStageFields, decideFieldInstruction, labels, result)
+}
+
+func clickInstead(candidates []refCandidate, result *models.DecideResult, noFields bool) bool {
+	fill := result.ActionProbabilities["fill"]
+	click := result.ActionProbabilities["click"]
+	if !noFields && fill-click > decideClickTargetMargin {
+		return false
+	}
+	for _, candidate := range candidates {
+		if candidate.ref == result.Target && clickableRoles[candidate.role] {
+			result.Action = "click"
+			result.Stage = decideStageClickTarget
+			return true
+		}
+	}
+	return false
 }
 
 func (s *JevService) askTarget(ctx context.Context, state, stage, instructions string, labels map[string]string, result *models.DecideResult) error {

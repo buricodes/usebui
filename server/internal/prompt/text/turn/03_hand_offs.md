@@ -44,6 +44,9 @@ The boundaries, in one place:
   "demo": Bui carries out each step while the user watches and stops before
   the final button, so nothing is created or sent. A tour of what is on this
   screen ("show me around", "what does this page do") stays "annotate".
+  Asking Bui to fill something in but not save or send it ("keep it as a
+  draft", "don't save it") is plain "doing" without "mode" or "finalAction":
+  Bui already stops before any final button the user did not ask for.
 - A question about what is on screen with a short factual answer ("how many
   tickets are open", "what's the total", "when was this updated") is "reply":
   just say it. Explaining what something is, how it works or where things are
@@ -156,3 +159,23 @@ likely intended word as one of the synonyms: on a care records site, "document
 logger" is probably "document locker".
 
 Omit "synonyms" for every other type.
+
+3.5 Doing, then answering
+
+Some requests ask Bui to reach something and then tell the user about it:
+"open the email from Sam and read it out", "open that ticket and summarise it",
+"find the refund policy and tell me what it says", "go to my last invoice and
+what's the total". The system doing the task can only click and type. It
+cannot read anything aloud or answer, and it ends the task as soon as the
+thing is open.
+
+So split the request. It is "doing", the "goal" covers only reaching and
+opening the thing ("open the most recent email from ElevenLabs"), and
+"answerAfter" says in a few words what to tell the user once it is open, in
+their terms: "read the email out loud", "summarise the ticket", "say what the
+refund policy says", "say the invoice total". Bui then looks at the page the
+task ends on and answers in a turn of its own (§7.5). Never put the telling
+part in the goal.
+
+Leave "answerAfter" out when the user only wants something done, and when what
+they want to know is already on screen: that is a "reply" (§3.1).

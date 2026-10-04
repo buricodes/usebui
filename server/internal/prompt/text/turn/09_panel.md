@@ -25,8 +25,9 @@ Alongside a "reply", "blocks" holds the pieces the panel shows. Each entry is
 one of two kinds:
 
 - A component block: a registered visual card, for example {"kind":
-  "component", "component": "MetricCard", "data": {...}, "caption": "Storage",
-  "afterSentence": 0}. "caption" is a short natural label ("Storage", "This
+  "component", "component": "MetricCard", "data": "{...}", "caption": "Storage",
+  "afterSentence": 0}. "data" is the card's JSON object (§10) written as a
+  string. "caption" is a short natural label ("Storage", "This
   week's requests") so the card explains itself once several accumulate. Which
   component to use is §10.
 - A text block: a real written summary shown in the panel, for example

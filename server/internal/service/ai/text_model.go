@@ -46,7 +46,7 @@ func (p *TextModel) Complete(
 	ctx context.Context,
 	systemInstruction, message string,
 	cacheablePrefixLen int,
-	_ json.RawMessage,
+	format json.RawMessage,
 	onDelta func(string),
 ) (string, error) {
 	release, err := slots.Acquire(ctx, p.sem)
@@ -67,6 +67,12 @@ func (p *TextModel) Complete(
 	if p.effort != "" {
 		req.Thinking = &anthropic.Thinking{Type: "adaptive"}
 		req.OutputConfig = &anthropic.OutputConfig{Effort: p.effort}
+	}
+	if len(format) > 0 {
+		if req.OutputConfig == nil {
+			req.OutputConfig = &anthropic.OutputConfig{}
+		}
+		req.OutputConfig.Format = &anthropic.OutputFormat{Type: "json_schema", Schema: format}
 	}
 	result, err := p.client.Stream(timeoutCtx, p.label, req, onDelta)
 	if err != nil {

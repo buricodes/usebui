@@ -57,5 +57,6 @@ func parseTurnPayload(c *gin.Context) (req turn.Request, ok bool) {
 	req.PendingReply = payload.PendingReply
 	req.Activity = models.SpokenActivity{Journey: payload.Journey, PageChanges: payload.PageChanges}
 	req.PendingJobID = payload.PendingJobID
+	req.FollowUp = payload.FollowUp
 	return req, true
 }

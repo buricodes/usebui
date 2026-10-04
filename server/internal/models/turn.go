@@ -2,6 +2,7 @@ package models
 
 import (
 	"encoding/json"
+	"fmt"
 
 	"server-bui/pkg/apperr"
 )
@@ -29,13 +30,14 @@ type AcknowledgmentEvent struct {
 }
 
 type TurnAction struct {
-	Type        TurnType          `json:"type"`
-	Text        string            `json:"text,omitempty"`
-	Goal        string            `json:"goal,omitempty"`
-	Synonyms    []string          `json:"synonyms,omitempty"`
-	Values      map[string]string `json:"values,omitempty"`
-	FinalAction FinalAction       `json:"finalAction,omitempty"`
-	Mode        TurnMode          `json:"mode,omitempty"`
+	Type        TurnType    `json:"type"`
+	Text        string      `json:"text,omitempty"`
+	Goal        string      `json:"goal,omitempty"`
+	Synonyms    []string    `json:"synonyms,omitempty"`
+	Values      TextValues  `json:"values,omitempty"`
+	FinalAction FinalAction `json:"finalAction,omitempty"`
+	Mode        TurnMode    `json:"mode,omitempty"`
+	AnswerAfter string      `json:"answerAfter,omitempty"`
 }
 
 type ActionEvent struct {
@@ -112,4 +114,48 @@ type TurnPayload struct {
 	Journey           []JourneyPage      `json:"journey,omitempty"`
 	Proactive         bool               `json:"proactive,omitempty"`
 	PendingJobID      int64              `json:"pendingJobId,omitempty"`
+	FollowUp          *TaskFollowUp      `json:"followUp,omitempty"`
+}
+
+type TaskFollowUp struct {
+	Question string `json:"question"`
+}
+
+type TextValues map[string]string
+
+func (v *TextValues) UnmarshalJSON(raw []byte) error {
+	var named map[string]string
+	if err := json.Unmarshal(raw, &named); err == nil {
+		*v = named
+		return nil
+	}
+	var listed []struct {
+		Name string `json:"name"`
+		Text string `json:"text"`
+	}
+	if err := json.Unmarshal(raw, &listed); err != nil {
+		return err
+	}
+	*v = make(TextValues, len(listed))
+	for _, entry := range listed {
+		(*v)[entry.Name] = entry.Text
+	}
+	return nil
+}
+
+func (b *UIBlockInstruction) UnmarshalJSON(raw []byte) error {
+	type plain UIBlockInstruction
+	var decoded plain
+	if err := json.Unmarshal(raw, &decoded); err != nil {
+		return err
+	}
+	var encoded string
+	if json.Unmarshal(decoded.Data, &encoded) == nil {
+		if !json.Valid([]byte(encoded)) {
+			return fmt.Errorf("block data is not JSON")
+		}
+		decoded.Data = json.RawMessage(encoded)
+	}
+	*b = UIBlockInstruction(decoded)
+	return nil
 }

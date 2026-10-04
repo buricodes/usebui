@@ -1,5 +1,7 @@
 package anthropic
 
+import "encoding/json"
+
 type CacheControl struct {
 	Type string `json:"type"`
 }
@@ -41,7 +43,13 @@ type Thinking struct {
 }
 
 type OutputConfig struct {
-	Effort string `json:"effort,omitempty"`
+	Effort string        `json:"effort,omitempty"`
+	Format *OutputFormat `json:"format,omitempty"`
+}
+
+type OutputFormat struct {
+	Type   string          `json:"type"`
+	Schema json.RawMessage `json:"schema"`
 }
 
 type Request struct {

@@ -34,6 +34,7 @@ type Request struct {
 	Activity          models.SpokenActivity
 	PendingJobID      int64
 	Proactive         bool
+	FollowUp          *models.TaskFollowUp
 }
 
 type Service struct {

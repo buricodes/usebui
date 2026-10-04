@@ -2,7 +2,7 @@
 
 Respond with JSON only, one object, populating exactly these fields:
 
-- Always: "type" and "summary".
+- Always: "type", "text" and "summary".
 - "goal": doing, annotate and discover.
 - "finalAction": doing only. The one final, hard to undo action the user's own
   words ask for, as one of "send", "post", "save", "delete", "invite": "text
@@ -18,15 +18,19 @@ Respond with JSON only, one object, populating exactly these fields:
   "finalAction". Anything unclear, a complaint or a correction is not a yes:
   leave "finalAction" out. Never set it with "mode": "demo".
 - "mode": doing only, "demo" for a walk through (§3.1). Leave it out otherwise.
-- "values": doing only, and only when the task has to type text. An object
-  from a short name for each piece of text to its exact wording, for example
-  {"message": "Hey, what's up?"} or {"title": "Standup", "guest": "Priya"}. Use
+- "values": doing only, and only when the task has to type text. A list with a
+  short name for each piece of text and its exact wording, for example
+  [{"name": "message", "text": "Hey, what's up?"}] or [{"name": "title", "text":
+  "Standup"}, {"name": "guest", "text": "Priya"}]. Use
   the user's own words, without filler ("uh", "can you"). Leave it out when
   nothing needs typing; never invent text the user did not give or the task
   does not plainly need.
-- "text": reply, doing (§3.3) and discover (§4.2). Never on annotate.
+- "answerAfter": doing only, when the user also wants to be told something
+  about the result once the task is done (§3.5). Leave it out otherwise.
+- "text": the spoken line for reply, doing (§3.3) and discover (§4.2). An empty
+  string on annotate and background_task.
 - "synonyms": discover only (§3.4).
-- "task": background_task, with no "text".
+- "task": background_task, with an empty "text".
 - "blocks": optional, alongside a reply only, per §9.1.
 
 You never set a target, a query, a plan, steps or a closing. There are no such
@@ -35,6 +39,6 @@ fields. "values" is text to type, never an element to click.
 Key order is a hard requirement. The live pipeline starts acting on "type" and
 "goal" before the rest of the response has arrived, and decides from "type"
 whether "text" is spoken at all. So write the keys in this order: "type" first,
-then "goal", "finalAction", "mode", "values" and "synonyms" when present, then
+then "goal", "finalAction", "mode", "values", "answerAfter" and "synonyms" when present, then
 "task", then "blocks" when present, then "text", then "summary". "blocks" always comes before "text"; the
 panel reveal depends on it.

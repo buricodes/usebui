@@ -110,6 +110,9 @@ func validateTurnCompletion(parsed turnCompletion, firstKey string) []string {
 	if len(parsed.Values) > 0 && parsed.Type != "doing" {
 		add("values set on %s", parsed.Type)
 	}
+	if parsed.AnswerAfter != "" && parsed.Type != "doing" {
+		add("answerAfter set on %s", parsed.Type)
+	}
 	if len(parsed.Synonyms) > maxDiscoverSynonyms {
 		add("%d synonyms, max %d", len(parsed.Synonyms), maxDiscoverSynonyms)
 	}

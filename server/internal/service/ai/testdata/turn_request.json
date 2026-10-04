@@ -27,7 +27,13 @@
       ],
       "model": "turn-model",
       "output_config": {
-        "effort": "high"
+        "effort": "high",
+        "format": {
+          "schema": {
+            "type": "object"
+          },
+          "type": "json_schema"
+        }
       },
       "stream": true,
       "system": [

@@ -6,7 +6,7 @@ import (
 	"server-bui/internal/uicomponent"
 )
 
-const TurnActionPromptVersion = "v27"
+const TurnActionPromptVersion = "v30"
 
 var TurnActionSystemInstruction = turnSection0Identity +
 	"\n\n" + turnSection1Inputs +
@@ -58,6 +58,7 @@ func buildTurnActionResponseSchema() json.RawMessage {
 
 	return json.RawMessage(`{
   "type": "object",
+  "additionalProperties": false,
   "properties": {
     "type": {
       "type": "string",
@@ -66,20 +67,30 @@ func buildTurnActionResponseSchema() json.RawMessage {
     "goal": { "type": "string" },
     "finalAction": { "type": "string", "enum": ["send", "post", "save", "delete", "invite"] },
     "mode": { "type": "string", "enum": ["demo"] },
-    "values": { "type": "object", "additionalProperties": { "type": "string" } },
+    "values": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": { "name": { "type": "string" }, "text": { "type": "string" } },
+        "required": ["name", "text"]
+      }
+    },
+    "answerAfter": { "type": "string" },
     "synonyms": { "type": "array", "items": { "type": "string" } },
     "task": { "type": "string", "enum": ["download_markdown"] },
     "blocks": {
       "type": "array",
       "items": {
         "type": "object",
+        "additionalProperties": false,
         "properties": {
           "kind": { "type": "string", "enum": ["component", "text"] },
           "component": { "type": "string", "enum": ` + string(componentNamesJSON) + ` },
-          "data": { "type": "object" },
+          "data": { "type": "string" },
           "caption": { "type": "string" },
           "text": { "type": "string" },
-          "afterSentence": { "type": "integer", "minimum": 0 }
+          "afterSentence": { "type": "integer" }
         },
         "required": ["kind", "afterSentence"]
       }
@@ -87,6 +98,6 @@ func buildTurnActionResponseSchema() json.RawMessage {
     "text": { "type": "string" },
     "summary": { "type": "string" }
   },
-  "required": ["type", "summary"]
+  "required": ["type", "text", "summary"]
 }`)
 }

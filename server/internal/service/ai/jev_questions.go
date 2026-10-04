@@ -7,12 +7,19 @@ const (
 	decideStageItems              = "items"
 	decideStageControls           = "controls"
 	decideStageFields             = "fields"
+	decideStageClickTarget        = "click-target"
+	decideClickTargetMargin       = 0.2
 	decideTargetInstruction       = "Which element ref should the chosen action target? Only meaningful if the action isn't \"done\"."
 	decideItemsInstruction        = decideTargetInstruction + " When picking which items to select, only pick items whose label matches " +
 		"what the user asked for, such as unread; \"the first two\" means the first two that match, not the first two on the page."
 )
 
 var itemRoles = map[string]bool{"checkbox": true, "radio": true, "option": true}
+
+var clickableRoles = map[string]bool{
+	"button": true, "link": true, "checkbox": true, "radio": true, "option": true,
+	"menuitem": true, "tab": true, "row": true, "switch": true,
+}
 
 var nonFieldRoles = map[string]bool{
 	"heading": true, "dialog": true, "button": true, "link": true, "checkbox": true, "radio": true,
