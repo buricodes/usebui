@@ -2,131 +2,61 @@ package controller
 
 import (
 	"encoding/json"
-	"io"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 
 	"server-bui/global"
 	"server-bui/internal/models"
+	"server-bui/internal/service/turn"
 	"server-bui/pkg/response"
 )
 
-type turnRequest struct {
-	audio             []byte
-	audioContentType  string
-	aiProvider        string
-	ttsProvider       string
-	sttProvider       string
-	contextRaw        string
-	browserCtx        models.BrowserContext
-	historySummary    string
-	recentTurns       []models.ConversationTurn
-	lastInteraction   *models.LastInteraction
-	plan              []string
-	gestureCandidates []models.GestureCandidate
-	pendingReply      *models.PendingReply
-	pendingJobID      int64
-	proactive         bool
-}
-
-func bindOptionalJSONForm(c *gin.Context, field string, dest any) (present bool, err error) {
-	raw := c.PostForm(field)
-	if raw == "" {
-		return false, nil
-	}
-	return true, json.Unmarshal([]byte(raw), dest)
-}
-
-func parseTurnRequest(c *gin.Context) (req turnRequest, ok bool) {
-	req.proactive = c.PostForm("proactive") == "true"
-
-	if !req.proactive {
-		fileHeader, err := c.FormFile("audio")
-		if err != nil {
-			response.Fail(c, http.StatusBadRequest, "missing audio file")
-			return req, false
-		}
-		file, err := fileHeader.Open()
-		if err != nil {
-			response.Fail(c, http.StatusBadRequest, "could not open audio file")
-			return req, false
-		}
-		defer file.Close()
-
-		audio, err := io.ReadAll(file)
-		if err != nil {
-			response.Fail(c, http.StatusBadRequest, "could not read audio file")
-			return req, false
-		}
-		req.audio = audio
-		req.audioContentType = fileHeader.Header.Get("Content-Type")
-	}
-
-	req.aiProvider = c.PostForm("aiProvider")
-	if req.aiProvider == "" {
-		req.aiProvider = global.Config.Turn.DefaultAIProvider
-		if req.aiProvider == "" {
-			req.aiProvider = "claude-cli"
-		}
-	}
-
-	req.contextRaw = c.PostForm("context")
-	if err := json.Unmarshal([]byte(req.contextRaw), &req.browserCtx); err != nil {
-		global.Logger.Warn("context parse failed",
-			"contextBytes", len(req.contextRaw),
-			"contextPreview", previewString(req.contextRaw, 200),
+func parseTurnPayload(c *gin.Context) (req turn.Request, ok bool) {
+	raw := []byte(c.PostForm("payload"))
+	var payload models.TurnPayload
+	if err := json.Unmarshal(raw, &payload); err != nil {
+		global.Logger.Warn("turn payload parse failed",
+			"payloadBytes", len(raw),
+			global.UserPreview("payloadPreview", string(raw), 200),
 			"error", err.Error(),
 		)
-		response.Fail(c, http.StatusBadRequest, "context is required and must be valid BrowserContext JSON")
+		response.Fail(c, http.StatusBadRequest, "payload is required and must be valid TurnPayload JSON")
+		return req, false
+	}
+	var sized struct {
+		Context json.RawMessage `json:"context"`
+	}
+	_ = json.Unmarshal(raw, &sized)
+	if len(sized.Context) == 0 || string(sized.Context) == "null" {
+		response.Fail(c, http.StatusBadRequest, "payload.context is required")
 		return req, false
 	}
 
-	req.historySummary = c.PostForm("historySummary")
-
-	if _, err := bindOptionalJSONForm(c, "recentTurns", &req.recentTurns); err != nil {
-		response.Fail(c, http.StatusBadRequest, "recentTurns must be a valid JSON array of {user, bui} turns")
-		return req, false
+	req.Proactive = payload.Proactive
+	req.Transcript = strings.TrimSpace(payload.Transcript)
+	if payload.ClientSttMs > 0 {
+		req.ClientSttMs = strconv.Itoa(payload.ClientSttMs)
 	}
-
-	var li models.LastInteraction
-	if present, err := bindOptionalJSONForm(c, "lastInteraction", &li); err != nil {
-		response.Fail(c, http.StatusBadRequest, "lastInteraction must be valid JSON")
-		return req, false
-	} else if present {
-		req.lastInteraction = &li
-	}
-
-	if _, err := bindOptionalJSONForm(c, "plan", &req.plan); err != nil {
-		response.Fail(c, http.StatusBadRequest, "plan must be a valid JSON array of strings")
-		return req, false
-	}
-
-	if _, err := bindOptionalJSONForm(c, "gestureCandidates", &req.gestureCandidates); err != nil {
-		response.Fail(c, http.StatusBadRequest, "gestureCandidates must be a valid JSON array of candidate objects")
-		return req, false
-	}
-
-	var pr models.PendingReply
-	if present, err := bindOptionalJSONForm(c, "pendingReply", &pr); err != nil {
-		response.Fail(c, http.StatusBadRequest, "pendingReply must be valid JSON")
-		return req, false
-	} else if present {
-		req.pendingReply = &pr
-	}
-
-	if raw := c.PostForm("pendingJobId"); raw != "" {
-		id, err := strconv.ParseInt(raw, 10, 64)
-		if err != nil {
-			response.Fail(c, http.StatusBadRequest, "pendingJobId must be a valid integer")
+	if !req.Proactive && req.Transcript == "" {
+		audio, ok := readFormFile(c, "audio", 0)
+		if !ok {
 			return req, false
 		}
-		req.pendingJobID = id
+		req.Audio = audio.data
+		req.AudioContentType = audio.contentType
 	}
-
-	req.ttsProvider = c.PostForm("ttsProvider")
-	req.sttProvider = c.PostForm("sttProvider")
-
+	req.ContextRaw = string(sized.Context)
+	req.BrowserContext = payload.Context
+	req.HistorySummary = payload.HistorySummary
+	req.RecentTurns = payload.RecentTurns
+	req.LastInteraction = payload.LastInteraction
+	req.GestureCandidates = payload.GestureCandidates
+	req.PendingReply = payload.PendingReply
+	req.Activity = models.SpokenActivity{Journey: payload.Journey, PageChanges: payload.PageChanges}
+	req.PendingJobID = payload.PendingJobID
+	req.FollowUp = payload.FollowUp
 	return req, true
 }

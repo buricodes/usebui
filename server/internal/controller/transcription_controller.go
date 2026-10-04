@@ -1,60 +1,26 @@
 package controller
 
 import (
-	"errors"
-	"io"
-	"net/http"
-
 	"github.com/gin-gonic/gin"
 
 	"server-bui/internal/models"
-	"server-bui/internal/service/stt"
+	"server-bui/internal/service/elevenlabs"
 	"server-bui/pkg/response"
 )
 
 type TranscriptionController struct {
-	service *stt.STTService
+	service *elevenlabs.Client
 }
 
-func NewTranscriptionController(service *stt.STTService) *TranscriptionController {
+func NewTranscriptionController(service *elevenlabs.Client) *TranscriptionController {
 	return &TranscriptionController{service: service}
 }
 
-func (tc *TranscriptionController) Transcribe(c *gin.Context) {
-	fileHeader, err := c.FormFile("audio")
+func (tc *TranscriptionController) RealtimeToken(c *gin.Context) {
+	token, err := tc.service.RealtimeToken(c.Request.Context())
 	if err != nil {
-		response.Fail(c, http.StatusBadRequest, "missing audio file")
+		failWith(c, "realtime-token", err)
 		return
 	}
-
-	file, err := fileHeader.Open()
-	if err != nil {
-		response.Fail(c, http.StatusBadRequest, "could not open audio file")
-		return
-	}
-	defer file.Close()
-
-	audio, err := io.ReadAll(file)
-	if err != nil {
-		response.Fail(c, http.StatusBadRequest, "could not read audio file")
-		return
-	}
-
-	provider := c.PostForm("provider")
-	contentType := fileHeader.Header.Get("Content-Type")
-
-	text, languageCode, err := tc.service.Transcribe(c.Request.Context(), provider, audio, contentType)
-	if err != nil {
-		status := http.StatusInternalServerError
-		switch {
-		case errors.Is(err, stt.ErrUnknownProvider):
-			status = http.StatusBadRequest
-		case errors.Is(err, stt.ErrProviderDisabled):
-			status = http.StatusServiceUnavailable
-		}
-		response.Fail(c, status, err.Error())
-		return
-	}
-
-	response.OK(c, models.TranscriptionResponse{Text: text, LanguageCode: languageCode})
+	response.OK(c, models.RealtimeTokenResponse{Token: token})
 }

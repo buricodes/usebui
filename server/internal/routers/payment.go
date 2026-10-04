@@ -7,6 +7,6 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-func registerPaymentRoutes(router *gin.RouterGroup, controllers *controller.Container, middlewares *middlewares.Container){
-	router.POST("/checkout", middlewares.ClerkAuth, controllers.Checkout)
+func registerPaymentRoutes(router *gin.RouterGroup, controllers *controller.Container, middlewares *middlewares.Container) {
+	router.POST("/checkout", middlewares.ClerkAuthFresh, controllers.Checkout)
 }

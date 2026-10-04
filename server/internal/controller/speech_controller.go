@@ -1,29 +1,35 @@
 package controller
 
 import (
-	"errors"
 	"net/http"
 	"sync"
 
 	"github.com/gin-gonic/gin"
 
 	"server-bui/internal/models"
-	"server-bui/internal/service/tts"
+	"server-bui/internal/service/elevenlabs"
+	"server-bui/pkg/apperr"
 	"server-bui/pkg/response"
 )
 
-const NotAuthenticatedNotice = "Looks like you're not logged in, mind signing back in?"
-
-type SpeechController struct {
-	service *tts.TTSService
-
-	notAuthMu    sync.Mutex
-	notAuthAudio []byte
-	notAuthType  string
+var spokenNotices = map[string]string{
+	"signed-out": apperr.Message(apperr.ReasonUnauthorized),
 }
 
-func NewSpeechController(service *tts.TTSService) *SpeechController {
-	return &SpeechController{service: service}
+type noticeAudio struct {
+	audio       []byte
+	contentType string
+}
+
+type SpeechController struct {
+	service *elevenlabs.Client
+
+	noticesMu sync.Mutex
+	notices   map[string]noticeAudio
+}
+
+func NewSpeechController(service *elevenlabs.Client) *SpeechController {
+	return &SpeechController{service: service, notices: map[string]noticeAudio{}}
 }
 
 func (sc *SpeechController) Synthesize(c *gin.Context) {
@@ -33,37 +39,36 @@ func (sc *SpeechController) Synthesize(c *gin.Context) {
 		return
 	}
 
-	audio, contentType, err := sc.service.Synthesize(c.Request.Context(), req.Provider, req.Text, req.Voice)
+	audio, contentType, err := sc.service.Synthesize(c.Request.Context(), req.Text)
 	if err != nil {
-		status := http.StatusInternalServerError
-		if errors.Is(err, tts.ErrUnknownProvider) {
-			status = http.StatusBadRequest
-		}
-		response.Fail(c, status, err.Error())
+		failWith(c, "speech", err)
 		return
 	}
 
 	c.Data(http.StatusOK, contentType, audio)
 }
 
-// Deliberately not behind clerkAuth, and takes no input: only ever serves
-// audio for the one fixed NotAuthenticatedNotice string, cached after first synthesis.
-func (sc *SpeechController) UnauthenticatedNotice(c *gin.Context) {
-	sc.notAuthMu.Lock()
-	audio, contentType := sc.notAuthAudio, sc.notAuthType
-	sc.notAuthMu.Unlock()
-
-	if audio == nil {
-		var err error
-		audio, contentType, err = sc.service.Synthesize(c.Request.Context(), "", NotAuthenticatedNotice, "")
-		if err != nil {
-			response.Fail(c, http.StatusInternalServerError, "could not synthesize notice")
-			return
-		}
-		sc.notAuthMu.Lock()
-		sc.notAuthAudio, sc.notAuthType = audio, contentType
-		sc.notAuthMu.Unlock()
+func (sc *SpeechController) Notice(c *gin.Context) {
+	reason := c.Param("reason")
+	text, known := spokenNotices[reason]
+	if !known {
+		response.Fail(c, http.StatusNotFound, "unknown notice")
+		return
 	}
 
-	c.Data(http.StatusOK, contentType, audio)
+	sc.noticesMu.Lock()
+	cached, ok := sc.notices[reason]
+	if !ok {
+		audio, contentType, err := sc.service.Synthesize(c.Request.Context(), text)
+		if err != nil {
+			sc.noticesMu.Unlock()
+			failWith(c, "speech-notice", err)
+			return
+		}
+		cached = noticeAudio{audio: audio, contentType: contentType}
+		sc.notices[reason] = cached
+	}
+	sc.noticesMu.Unlock()
+
+	c.Data(http.StatusOK, cached.contentType, cached.audio)
 }

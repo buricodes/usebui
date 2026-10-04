@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"server-bui/internal/models"
 	"sort"
 	"strconv"
 	"strings"
@@ -32,8 +33,7 @@ const (
 )
 
 type sketchInfo struct {
-	overContent bool
-	box         [4]float64
+	box [4]float64
 }
 
 type singleAxis struct {
@@ -163,14 +163,14 @@ func (f *Frame) FitAt(x float64) (float64, bool) {
 	return f.Y.fromLinear(f.Fit.Intercept + f.Fit.Slope*x), true
 }
 
-func (f *Frame) Space() string {
+func (f *Frame) Space() models.AnnotationSpace {
 	if f.sketch != nil {
 		return "sketch"
 	}
 	return "frame"
 }
 
-func (f *Frame) Confidence() string {
+func (f *Frame) Confidence() models.AnnotationConfidence {
 	if f.Repaired {
 		return "medium"
 	}
@@ -248,7 +248,7 @@ func ReadFrames(ctx context.Context, svc *ai.AnnotateService, in PipelineInput) 
 	var frames []*Frame
 	var rejected []string
 	seen := map[string]bool{}
-	ink, inkOK := newInkMap(in.Image)
+	ink, inkOK := in.inkMap()
 	for i, reading := range parsed.Frames {
 		if len(frames) == maxFrames {
 			break

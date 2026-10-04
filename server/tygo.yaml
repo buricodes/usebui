@@ -1,0 +1,26 @@
+packages:
+  - path: "server-bui/internal/models"
+    output_path: "../Bui/src/types/api/models.generated.ts"
+    enum_style: "union"
+    fallback_type: "unknown"
+    exclude_files:
+      - "server_only.go"
+      - "clerk.go"
+      - "payment.go"
+    type_mappings:
+      json.RawMessage: "unknown"
+      apperr.Info: "Info"
+    frontmatter: |
+      import type { Info } from './apperr.generated'
+  - path: "server-bui/pkg/apperr"
+    output_path: "../Bui/src/types/api/apperr.generated.ts"
+    enum_style: "union"
+    include_files:
+      - "wire.go"
+  - path: "server-bui/pkg/response"
+    output_path: "../Bui/src/types/api/response.generated.ts"
+    fallback_type: "unknown"
+    type_mappings:
+      apperr.Info: "Info"
+    frontmatter: |
+      import type { Info } from './apperr.generated'

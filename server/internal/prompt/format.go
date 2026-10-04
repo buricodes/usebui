@@ -27,7 +27,12 @@ func findDialogNode(node models.ContextNode) *models.ContextNode {
 	return nil
 }
 
+const staticTextRole = "statictext"
+
 func describeContextNode(node models.ContextNode) string {
+	if node.Role == staticTextRole {
+		return fmt.Sprintf(`static text "%s"`, node.Name)
+	}
 	parts := []string{node.Role}
 	if node.Name != "" {
 		parts = append(parts, fmt.Sprintf(`"%s"`, node.Name))
@@ -38,11 +43,26 @@ func describeContextNode(node models.ContextNode) string {
 	if node.Current {
 		parts = append(parts, "(current page)")
 	}
+	if node.Checked {
+		parts = append(parts, "(checked)")
+	}
+	if node.Pressed {
+		parts = append(parts, "(pressed)")
+	}
+	if node.Expanded {
+		parts = append(parts, "(expanded)")
+	}
+	if node.Disabled {
+		parts = append(parts, "(disabled)")
+	}
 	if node.Required {
 		parts = append(parts, "(required)")
 	}
 	if node.Placeholder != "" {
 		parts = append(parts, fmt.Sprintf(`(placeholder: "%s")`, node.Placeholder))
+	}
+	if node.Value != "" {
+		parts = append(parts, fmt.Sprintf(`(current value: "%s")`, node.Value))
 	}
 	if node.Ref != "" {
 		parts = append(parts, node.Ref)
@@ -70,7 +90,22 @@ func renderContextTree(tree models.ContextNode) string {
 	return strings.Join(lines, "\n")
 }
 
+type audience int
+
+const (
+	forActing audience = iota
+	forTalking
+)
+
 func FormatBrowserContext(ctx models.BrowserContext) string {
+	return formatBrowserContext(ctx, forActing)
+}
+
+func FormatBrowserContextForTurn(ctx models.BrowserContext) string {
+	return formatBrowserContext(ctx, forTalking)
+}
+
+func formatBrowserContext(ctx models.BrowserContext, reader audience) string {
 	lines := []string{
 		fmt.Sprintf(`Page: "%s" (%s)`, ctx.Title, ctx.URL),
 	}
@@ -96,10 +131,19 @@ func FormatBrowserContext(ctx models.BrowserContext) string {
 		lines = append(lines, describeMedia(ctx.Media))
 	}
 
-	lines = append(lines, "Page structure (interactive elements carry a #ref you can use as the action target):")
+	if reader == forTalking {
+		lines = append(lines, "Page structure:")
+	} else {
+		lines = append(lines, "Page structure (interactive elements carry a #ref you can use as the action target):")
+	}
 	lines = append(lines, renderContextTree(ctx.Tree))
 
-	if dialog := findDialogNode(ctx.Tree); dialog != nil {
+	if dialog := findDialogNode(ctx.Tree); dialog != nil && reader == forTalking {
+		lines = append(lines, fmt.Sprintf(
+			`A dialog titled "%s" is currently open, shown as the "dialog" node above. The rest of the page is behind it.`,
+			dialog.Name,
+		))
+	} else if dialog != nil {
 		lines = append(lines, fmt.Sprintf(
 			`A dialog titled "%s" is currently open — it's the "dialog" node above. The rest of the `+
 				`page is not directly interactable while this dialog is open — prefer a target from `+
@@ -118,7 +162,7 @@ func clock(seconds int) string {
 func describeMedia(media []models.MediaSurface) string {
 	parts := make([]string, 0, len(media))
 	for _, m := range media {
-		part := m.Kind
+		part := string(m.Kind)
 		if m.Label != "" {
 			part += fmt.Sprintf(` "%s"`, m.Label)
 		}
@@ -143,7 +187,7 @@ type observation struct {
 	confidence string
 }
 
-func hasEventType(events []models.ObservationEvent, t string) bool {
+func hasEventType(events []models.ObservationEvent, t models.ObservationEventType) bool {
 	for _, e := range events {
 		if e.Type == t {
 			return true
@@ -153,21 +197,13 @@ func hasEventType(events []models.ObservationEvent, t string) bool {
 }
 
 func observeOutcome(action models.BuiActionInput, verification models.ContextVerification, events []models.ObservationEvent) observation {
-	if hasEventType(events, "TargetNotFound") {
+	if hasEventType(events, models.ObservationEventTypeTargetNotFound) {
 		return observation{succeeded: false, confidence: "strong"}
 	}
 	if action.Type == "fill" {
-		return observation{succeeded: hasEventType(events, "FieldValueConfirmed"), confidence: "strong"}
+		return observation{succeeded: hasEventType(events, models.ObservationEventTypeFieldValueConfirmed), confidence: "strong"}
 	}
-	if action.Type == "autofill" {
-		for _, e := range events {
-			if e.Type == "FieldsAutofilled" {
-				return observation{succeeded: e.Count > 0, confidence: "strong"}
-			}
-		}
-		return observation{succeeded: false, confidence: "strong"}
-	}
-	if hasEventType(events, "ModalOpened") {
+	if hasEventType(events, models.ObservationEventTypeModalOpened) {
 		return observation{succeeded: true, confidence: "strong"}
 	}
 
@@ -188,11 +224,31 @@ func formatObservationEvent(event models.ObservationEvent) string {
 		return "the field value was confirmed set"
 	case "FieldValueNotConfirmed":
 		return "the field value was NOT actually set"
-	case "FieldsAutofilled":
-		return fmt.Sprintf("%d field(s) were autofilled", event.Count)
 	default:
 		return ""
 	}
+}
+
+func describeOutcomeFacts(action models.BuiActionInput, verification models.ContextVerification, events []models.ObservationEvent) string {
+	obs := observeOutcome(action, verification, events)
+	verdict := "That action did not appear to change the page."
+	if obs.succeeded {
+		verdict = "That action appeared to succeed."
+	}
+	if action.Type == "fill" && !obs.succeeded {
+		verdict = "The fill did not take."
+	}
+	if hasEventType(events, models.ObservationEventTypeTargetNotFound) {
+		verdict = ""
+	}
+	if len(events) == 0 {
+		return verdict
+	}
+	parts := make([]string, len(events))
+	for i, e := range events {
+		parts[i] = formatObservationEvent(e)
+	}
+	return strings.TrimSpace(fmt.Sprintf("Observation: %s. %s", strings.Join(parts, "; "), verdict))
 }
 
 func describeOutcome(action models.BuiActionInput, verification models.ContextVerification, events []models.ObservationEvent) string {
@@ -208,7 +264,7 @@ func describeOutcome(action models.BuiActionInput, verification models.ContextVe
 		eventSummary = strings.Join(parts, "; ")
 	}
 
-	if hasEventType(events, "TargetNotFound") {
+	if hasEventType(events, models.ObservationEventTypeTargetNotFound) {
 		return fmt.Sprintf(
 			"Observation: %s. Don't reuse that exact wording — look carefully at the "+
 				"current snapshot for text that appears there verbatim, or reconsider whether this is "+
@@ -250,18 +306,104 @@ func describeOutcome(action models.BuiActionInput, verification models.ContextVe
 }
 
 func FormatLastInteraction(last models.LastInteraction) string {
-	actionJSON, _ := json.Marshal(last.Action)
-	lines := []string{
-		fmt.Sprintf(`Previous request: "%s"`, last.UserRequest),
-		fmt.Sprintf("Previous action taken: %s", string(actionJSON)),
-		describeOutcome(last.Action, last.Verification, last.Events),
+	return formatLastInteraction(last, forActing)
+}
+
+func FormatLastInteractionForTurn(last models.LastInteraction) string {
+	return formatLastInteraction(last, forTalking)
+}
+
+func formatLastInteraction(last models.LastInteraction, reader audience) string {
+	outcome := describeOutcome
+	if reader == forTalking {
+		outcome = describeOutcomeFacts
+	}
+	lines := []string{fmt.Sprintf(`Previous request: "%s"`, last.UserRequest)}
+	if len(last.Steps) > 0 {
+		lines = append(lines, "Steps taken for it, in order:")
+		for _, step := range last.Steps {
+			lines = append(lines, "- "+step)
+		}
+	}
+	if last.Outcome != "" {
+		lines = append(lines, "How it ended: "+last.Outcome)
+	}
+	if last.Action.Type != "" {
+		actionJSON, _ := json.Marshal(last.Action)
+		lines = append(lines,
+			fmt.Sprintf("Previous action taken: %s", string(actionJSON)),
+			outcome(last.Action, last.Verification, last.Events),
+		)
+	}
+	if last.Expected != "" {
+		lines = append(lines, "What that action was expected to do: "+strings.ReplaceAll(last.Expected, "_", " "))
 	}
 	if len(last.ContextChanges) > 0 {
 		lines = append(lines, "Exactly what changed on the page since that action, detected independently of the observation above:")
 		for _, change := range last.ContextChanges {
 			lines = append(lines, "- "+change)
 		}
-		lines = append(lines, "If this already shows the intended result and lists no further change, treat the goal as satisfied rather than repeating that action or a close variant of it.")
+		if reader == forActing {
+			lines = append(lines, "If this already shows the intended result and lists no further change, treat the goal as satisfied rather than repeating that action or a close variant of it.")
+		}
+	}
+	if len(last.Tripwires) > 0 {
+		lines = append(lines, "Independent checks on the page after that action:")
+		for _, check := range last.Tripwires {
+			lines = append(lines, "- "+check)
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
+func seconds(ms int) string {
+	return fmt.Sprintf("%.1f s", float64(ms)/1000)
+}
+
+func appendPageChanges(lines []string, changes []models.PageChange, indent string) []string {
+	for _, change := range changes {
+		line := fmt.Sprintf("%s- %s: %s", indent, seconds(change.AtMs), change.Line)
+		if change.Content == nil {
+			lines = append(lines, line)
+			continue
+		}
+		lines = append(lines, line+", it showed:")
+		for _, child := range change.Content.Children {
+			renderContextNode(child, len(indent)/2+2, &lines)
+		}
+	}
+	return lines
+}
+
+func FormatSpokenActivity(activity models.SpokenActivity) string {
+	var lines []string
+	if len(activity.Journey) > 0 {
+		lines = append(lines, "Pages the user went through while speaking, before the page they are on now, in order (times are seconds after they started speaking). Each shows what was on it when they arrived and what changed there:")
+		for i, page := range activity.Journey {
+			header := fmt.Sprintf("Page %d, from %s: \"%s\" (%s)", i+1, seconds(page.AtMs), page.Title, page.Address)
+			if page.PassedThrough {
+				header += ", passed through on the way, nothing done there"
+			}
+			lines = append(lines, header)
+			if page.Content != nil {
+				lines = append(lines, "  It showed:")
+				for _, child := range page.Content.Children {
+					renderContextNode(child, 2, &lines)
+				}
+			}
+			if len(page.Changes) > 0 {
+				lines = append(lines, "  What changed there:")
+				lines = appendPageChanges(lines, page.Changes, "  ")
+			}
+		}
+	}
+	if len(activity.PageChanges) > 0 {
+		heading := "What changed on the page while the user was speaking, detected by Bui, in order (seconds after they started speaking):"
+		if len(activity.Journey) > 0 {
+			heading = "What changed on the current page since they arrived on it:"
+		}
+		lines = append(lines, heading)
+		lines = appendPageChanges(lines, activity.PageChanges, "")
 	}
 	return strings.Join(lines, "\n")
 }
@@ -278,6 +420,12 @@ func FormatConversationMemory(summary string, recentTurns []models.ConversationT
 				lines = append(lines, fmt.Sprintf(`On "%s":`, turn.Page))
 			}
 			lines = append(lines, fmt.Sprintf(`User: "%s"`, turn.User))
+			if len(turn.Did) > 0 {
+				lines = append(lines, "What the user did on the page while saying it:")
+				for _, did := range turn.Did {
+					lines = append(lines, "  - "+did)
+				}
+			}
 			lines = append(lines, fmt.Sprintf(`Bui: "%s"`, turn.Bui))
 		}
 	}
@@ -301,16 +449,12 @@ func FormatGestureCandidates(candidates []models.GestureCandidate) string {
 }
 
 func FormatPendingReply(pr models.PendingReply) string {
-	lines := []string{
-		"Left unsaid before the navigation: " + orNone(pr.UnspokenText),
-		"Expected landing page: " + orNone(pr.ExpectedPage),
+	if pr.Offered {
+		return "Still unsaid from the reply a navigation cut short, which you came back to last turn: " + orNone(pr.UnspokenText) + "\n" +
+			"That reply was about: " + orNone(pr.PageTitle)
 	}
-	if pr.LandingMatched {
-		lines = append(lines, "The user landed where expected.")
-	} else {
-		lines = append(lines, "The user landed somewhere other than expected.")
-	}
-	return strings.Join(lines, "\n")
+	return "Left unsaid before the navigation: " + orNone(pr.UnspokenText) + "\n" +
+		"The reply was about: " + orNone(pr.PageTitle)
 }
 
 const AllAgentsBusyNotice = "All background agents are currently busy. Do not choose \"background_task\" this turn no matter what's asked — if the request would need one, respond with \"reply\" and say honestly, in character, that everyone's occupied right now."
@@ -326,7 +470,6 @@ func FormatPendingJob(pj models.PendingJob) string {
 	}
 }
 
-// Raw Go error text never reaches voice output, only this description does.
 func describeJobFailure(rawError string) string {
 	switch rawError {
 	case "not_logged_in":
@@ -336,10 +479,8 @@ func describeJobFailure(rawError string) string {
 	}
 }
 
-func FormatPlan(plan []string) string {
-	quoted := make([]string, len(plan))
-	for i, step := range plan {
-		quoted[i] = fmt.Sprintf(`"%s"`, step)
-	}
-	return "Remaining steps after this one: " + strings.Join(quoted, ", ") + "."
+func FormatTaskFollowUp(followUp models.TaskFollowUp) string {
+	return "No user message this turn: Bui has just finished the previous request above, and the page above is where it ended. " +
+		"The user also asked for this once it was done, which only you can give (§7.5): " + orNone(followUp.Question) + "\n" +
+		`Respond with the JSON object of §12, "type": "reply".`
 }

@@ -1,6 +1,11 @@
 package models
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"fmt"
+
+	"server-bui/pkg/apperr"
+)
 
 type TranscriptEvent struct {
 	Text string `json:"text"`
@@ -24,27 +29,32 @@ type AcknowledgmentEvent struct {
 	B64  string `json:"b64"`
 }
 
+type TurnAction struct {
+	Type        TurnType    `json:"type"`
+	Text        string      `json:"text,omitempty"`
+	Goal        string      `json:"goal,omitempty"`
+	Synonyms    []string    `json:"synonyms,omitempty"`
+	Values      TextValues  `json:"values,omitempty"`
+	FinalAction FinalAction `json:"finalAction,omitempty"`
+	Mode        TurnMode    `json:"mode,omitempty"`
+	AnswerAfter string      `json:"answerAfter,omitempty"`
+}
+
 type ActionEvent struct {
-	Type      string   `json:"type"`
-	Target    string   `json:"target,omitempty"`
-	Value     string   `json:"value,omitempty"`
-	Query     string   `json:"query,omitempty"`
-	Text      string   `json:"text,omitempty"`
-	Goal      string   `json:"goal,omitempty"`
-	Synonyms  []string `json:"synonyms,omitempty"`
-	Plan      []string `json:"plan,omitempty"`
-	AgentName string   `json:"agentName,omitempty"`
-	JobID     int64    `json:"jobId,omitempty"`
-	TaskType  string   `json:"taskType,omitempty"`
+	TurnAction `tstype:",extends"`
+	AgentName  AgentName `json:"agentName,omitempty"`
+	JobID      int64     `json:"jobId,omitempty"`
+	TaskType   TaskType  `json:"taskType,omitempty"`
 }
 
 type ErrorEvent struct {
-	Stage   string `json:"stage"`
-	Message string `json:"message"`
+	Stage       ErrorStage `json:"stage"`
+	Message     string     `json:"message"`
+	apperr.Info `tstype:",extends"`
 }
 
 type UIBlockInstruction struct {
-	Kind          string          `json:"kind"`
+	Kind          BlockKind       `json:"kind"`
 	Component     string          `json:"component,omitempty"`
 	Data          json.RawMessage `json:"data,omitempty"`
 	Caption       string          `json:"caption,omitempty"`
@@ -54,7 +64,7 @@ type UIBlockInstruction struct {
 
 type UIBlockEvent struct {
 	ID        string          `json:"id"`
-	Kind      string          `json:"kind"`
+	Kind      BlockKind       `json:"kind"`
 	Component string          `json:"component,omitempty"`
 	Data      json.RawMessage `json:"data,omitempty"`
 	Caption   string          `json:"caption,omitempty"`
@@ -66,12 +76,86 @@ type UIRevealEvent struct {
 }
 
 type PendingJobStatus struct {
-	JobID  int64  `json:"jobId"`
-	Status string `json:"status"`
+	JobID  int64     `json:"jobId"`
+	Status JobStatus `json:"status"`
 }
 
 type DoneEvent struct {
 	TotalSentences int               `json:"totalSentences"`
 	Summary        string            `json:"summary,omitempty"`
 	PendingJob     *PendingJobStatus `json:"pendingJob,omitempty"`
+}
+
+type PageChange struct {
+	AtMs    int          `json:"atMs"`
+	Line    string       `json:"line"`
+	Content *ContextNode `json:"content,omitempty"`
+}
+
+type JourneyPage struct {
+	AtMs          int          `json:"atMs"`
+	Title         string       `json:"title"`
+	Address       string       `json:"address"`
+	PassedThrough bool         `json:"passedThrough,omitempty"`
+	Content       *ContextNode `json:"content,omitempty"`
+	Changes       []PageChange `json:"changes,omitempty"`
+}
+
+type TurnPayload struct {
+	Context           BrowserContext     `json:"context"`
+	Transcript        string             `json:"transcript,omitempty"`
+	ClientSttMs       int                `json:"clientSttMs,omitempty"`
+	HistorySummary    string             `json:"historySummary,omitempty"`
+	RecentTurns       []ConversationTurn `json:"recentTurns,omitempty"`
+	LastInteraction   *LastInteraction   `json:"lastInteraction,omitempty"`
+	GestureCandidates []GestureCandidate `json:"gestureCandidates,omitempty"`
+	PendingReply      *PendingReply      `json:"pendingReply,omitempty"`
+	PageChanges       []PageChange       `json:"pageChanges,omitempty"`
+	Journey           []JourneyPage      `json:"journey,omitempty"`
+	Proactive         bool               `json:"proactive,omitempty"`
+	PendingJobID      int64              `json:"pendingJobId,omitempty"`
+	FollowUp          *TaskFollowUp      `json:"followUp,omitempty"`
+}
+
+type TaskFollowUp struct {
+	Question string `json:"question"`
+}
+
+type TextValues map[string]string
+
+func (v *TextValues) UnmarshalJSON(raw []byte) error {
+	var named map[string]string
+	if err := json.Unmarshal(raw, &named); err == nil {
+		*v = named
+		return nil
+	}
+	var listed []struct {
+		Name string `json:"name"`
+		Text string `json:"text"`
+	}
+	if err := json.Unmarshal(raw, &listed); err != nil {
+		return err
+	}
+	*v = make(TextValues, len(listed))
+	for _, entry := range listed {
+		(*v)[entry.Name] = entry.Text
+	}
+	return nil
+}
+
+func (b *UIBlockInstruction) UnmarshalJSON(raw []byte) error {
+	type plain UIBlockInstruction
+	var decoded plain
+	if err := json.Unmarshal(raw, &decoded); err != nil {
+		return err
+	}
+	var encoded string
+	if json.Unmarshal(decoded.Data, &encoded) == nil {
+		if !json.Valid([]byte(encoded)) {
+			return fmt.Errorf("block data is not JSON")
+		}
+		decoded.Data = json.RawMessage(encoded)
+	}
+	*b = UIBlockInstruction(decoded)
+	return nil
 }

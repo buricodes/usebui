@@ -205,13 +205,13 @@ func run(service *ai.AnnotateService, f fixture) outcome {
 		MediaType:   f.MediaType,
 		Width:       o.Width,
 		Height:      o.Height,
-	}, func(step annotation.Step) {
+	}, func(step models.AnnotateStep) {
 		o.Result.Keep = o.Result.Keep || step.Keep
 		o.Result.Narration = append(o.Result.Narration, step.Text)
 		o.Result.Annotations = append(o.Result.Annotations, step.Annotations...)
 	})
 	o.FirstStepMs, o.CatalogMs, o.Corrections = stats.FirstStepMs, stats.CatalogMs, stats.Corrections
-	o.Rung = annotation.Rung(o.Result.Annotations)
+	o.Rung = annotation.DrawingLevel(o.Result.Annotations)
 	o.FramesRejected, o.FramesRepaired = stats.FramesRejected, stats.FramesRepaired
 	o.ElapsedMs = time.Since(start).Milliseconds()
 	o.Dropped = assembler.Report.Dropped

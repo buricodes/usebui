@@ -1,19 +1,21 @@
 package annotation
 
-import "strings"
+import (
+	"strings"
 
-type StepTracker struct {
+	"server-bui/pkg/jsonscan"
+)
+
+type stepTracker struct {
 	buf        strings.Builder
 	pos        int
 	arrayFound bool
 	finished   bool
-	inString   bool
-	escaping   bool
-	depth      int
+	scanner    jsonscan.Scanner
 	objStart   int
 }
 
-func (t *StepTracker) Feed(delta string) [][]byte {
+func (t *stepTracker) Feed(delta string) [][]byte {
 	t.buf.WriteString(delta)
 	if t.finished {
 		return nil
@@ -30,42 +32,25 @@ func (t *StepTracker) Feed(delta string) [][]byte {
 			return nil
 		}
 		t.arrayFound = true
-		t.depth = 1
-		t.pos = key + open + 1
+		t.pos = key + open
 	}
 
 	var steps [][]byte
 	for ; t.pos < len(s); t.pos++ {
 		b := s[t.pos]
-		if t.inString {
-			switch {
-			case t.escaping:
-				t.escaping = false
-			case b == '\\':
-				t.escaping = true
-			case b == '"':
-				t.inString = false
-			}
+		if !t.scanner.Step(b) {
 			continue
 		}
-		switch b {
-		case '"':
-			t.inString = true
-		case '{', '[':
-			if t.depth == 1 && b == '{' {
-				t.objStart = t.pos
-			}
-			t.depth++
-		case '}', ']':
-			t.depth--
-			if t.depth == 1 && b == '}' {
-				steps = append(steps, []byte(s[t.objStart:t.pos+1]))
-			}
-			if t.depth == 0 {
-				t.finished = true
-				t.pos++
-				return steps
-			}
+		depth := t.scanner.Depth()
+		switch {
+		case b == '{' && depth == 2:
+			t.objStart = t.pos
+		case b == '}' && depth == 1:
+			steps = append(steps, []byte(s[t.objStart:t.pos+1]))
+		case depth == 0:
+			t.finished = true
+			t.pos++
+			return steps
 		}
 	}
 	return steps

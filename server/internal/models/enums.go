@@ -1,0 +1,210 @@
+package models
+
+type TurnType string
+
+const (
+	TurnTypeReply          TurnType = "reply"
+	TurnTypeDoing          TurnType = "doing"
+	TurnTypeAnnotate       TurnType = "annotate"
+	TurnTypeDiscover       TurnType = "discover"
+	TurnTypeBackgroundTask TurnType = "background_task"
+)
+
+type FinalAction string
+
+const (
+	FinalActionSend   FinalAction = "send"
+	FinalActionPost   FinalAction = "post"
+	FinalActionSave   FinalAction = "save"
+	FinalActionDelete FinalAction = "delete"
+	FinalActionInvite FinalAction = "invite"
+)
+
+type TurnMode string
+
+const TurnModeDemo TurnMode = "demo"
+
+type AgentName string
+
+const (
+	AgentNameWren  AgentName = "Wren"
+	AgentNameFig   AgentName = "Fig"
+	AgentNameMoss  AgentName = "Moss"
+	AgentNameAsh   AgentName = "Ash"
+	AgentNameSable AgentName = "Sable"
+)
+
+var AgentNames = []AgentName{AgentNameWren, AgentNameFig, AgentNameMoss, AgentNameAsh, AgentNameSable}
+
+type TaskType string
+
+const TaskTypeDownloadMarkdown TaskType = "download_markdown"
+
+type JobStatus string
+
+const (
+	JobStatusPending   JobStatus = "pending"
+	JobStatusRunning   JobStatus = "running"
+	JobStatusSucceeded JobStatus = "succeeded"
+	JobStatusFailed    JobStatus = "failed"
+	JobStatusCancelled JobStatus = "cancelled"
+)
+
+type ErrorStage string
+
+const (
+	ErrorStageSTT ErrorStage = "stt"
+	ErrorStageLLM ErrorStage = "llm"
+	ErrorStageTTS ErrorStage = "tts"
+	ErrorStageJob ErrorStage = "job"
+)
+
+type BlockKind string
+
+const (
+	BlockKindComponent BlockKind = "component"
+	BlockKindText      BlockKind = "text"
+)
+
+type TurnEventName string
+
+const (
+	TurnEventNameTranscript     TurnEventName = "transcript.final"
+	TurnEventNameAcknowledgment TurnEventName = "acknowledgment"
+	TurnEventNameSentence       TurnEventName = "reply.sentence"
+	TurnEventNameAudioChunk     TurnEventName = "audio.chunk"
+	TurnEventNameBlock          TurnEventName = "ui.block"
+	TurnEventNameReveal         TurnEventName = "ui.reveal"
+	TurnEventNameAction         TurnEventName = "action"
+	TurnEventNameError          TurnEventName = "error"
+	TurnEventNameDone           TurnEventName = "done"
+)
+
+type AnnotateEventName string
+
+const (
+	AnnotateEventNameStep  AnnotateEventName = "step"
+	AnnotateEventNameDone  AnnotateEventName = "done"
+	AnnotateEventNameError AnnotateEventName = "error"
+)
+
+type AnnotationPrimitive string
+
+const (
+	AnnotationPrimitiveBox       AnnotationPrimitive = "box"
+	AnnotationPrimitiveHighlight AnnotationPrimitive = "highlight"
+	AnnotationPrimitiveUnderline AnnotationPrimitive = "underline"
+	AnnotationPrimitiveArrow     AnnotationPrimitive = "arrow"
+	AnnotationPrimitiveCircle    AnnotationPrimitive = "circle"
+	AnnotationPrimitiveLabel     AnnotationPrimitive = "label"
+	AnnotationPrimitiveStrike    AnnotationPrimitive = "strike"
+	AnnotationPrimitiveBracket   AnnotationPrimitive = "bracket"
+	AnnotationPrimitiveLine      AnnotationPrimitive = "line"
+	AnnotationPrimitiveCurve     AnnotationPrimitive = "curve"
+	AnnotationPrimitiveMarker    AnnotationPrimitive = "marker"
+	AnnotationPrimitiveText      AnnotationPrimitive = "text"
+)
+
+type AnnotationEmphasis string
+
+const (
+	AnnotationEmphasisPrimary   AnnotationEmphasis = "primary"
+	AnnotationEmphasisSecondary AnnotationEmphasis = "secondary"
+	AnnotationEmphasisMuted     AnnotationEmphasis = "muted"
+)
+
+type AnnotationSpace string
+
+const (
+	AnnotationSpaceFrame    AnnotationSpace = "frame"
+	AnnotationSpaceRelation AnnotationSpace = "relation"
+	AnnotationSpaceFreehand AnnotationSpace = "freehand"
+	AnnotationSpaceSketch   AnnotationSpace = "sketch"
+)
+
+type AnnotationConfidence string
+
+const (
+	AnnotationConfidenceHigh   AnnotationConfidence = "high"
+	AnnotationConfidenceMedium AnnotationConfidence = "medium"
+	AnnotationConfidenceLow    AnnotationConfidence = "low"
+)
+
+type AnnotationRole string
+
+const (
+	AnnotationRoleConstruction AnnotationRole = "construction"
+)
+
+type MediaKind string
+
+const (
+	MediaKindVideo  MediaKind = "video"
+	MediaKindCanvas MediaKind = "canvas"
+	MediaKindImage  MediaKind = "image"
+	MediaKindEmbed  MediaKind = "embed"
+)
+
+type ObservationEventType string
+
+const (
+	ObservationEventTypeModalOpened            ObservationEventType = "ModalOpened"
+	ObservationEventTypeModalClosed            ObservationEventType = "ModalClosed"
+	ObservationEventTypeTargetNotFound         ObservationEventType = "TargetNotFound"
+	ObservationEventTypeFieldValueConfirmed    ObservationEventType = "FieldValueConfirmed"
+	ObservationEventTypeFieldValueNotConfirmed ObservationEventType = "FieldValueNotConfirmed"
+)
+
+type Landmark string
+
+const (
+	LandmarkSidebar Landmark = "sidebar"
+	LandmarkTopNav  Landmark = "top nav"
+	LandmarkBody    Landmark = "body"
+	LandmarkFooter  Landmark = "footer"
+)
+
+type DecideAction string
+
+const (
+	DecideActionPoint   DecideAction = "point"
+	DecideActionScroll  DecideAction = "scroll"
+	DecideActionClick   DecideAction = "click"
+	DecideActionFill    DecideAction = "fill"
+	DecideActionSearch  DecideAction = "search"
+	DecideActionPress   DecideAction = "press"
+	DecideActionCheck   DecideAction = "check"
+	DecideActionUncheck DecideAction = "uncheck"
+	DecideActionBack    DecideAction = "back"
+	DecideActionSlide   DecideAction = "slide"
+	DecideActionDone    DecideAction = "done"
+)
+
+type PressKey string
+
+const (
+	PressKeyEnter      PressKey = "Enter"
+	PressKeyEscape     PressKey = "Escape"
+	PressKeyTab        PressKey = "Tab"
+	PressKeyArrowDown  PressKey = "ArrowDown"
+	PressKeyArrowUp    PressKey = "ArrowUp"
+	PressKeyArrowLeft  PressKey = "ArrowLeft"
+	PressKeyArrowRight PressKey = "ArrowRight"
+)
+
+type LocateAction string
+
+const (
+	LocateActionClick LocateAction = "click"
+	LocateActionType  LocateAction = "type"
+)
+
+type TrustedInputResult string
+
+const (
+	TrustedInputResultDone        TrustedInputResult = "done"
+	TrustedInputResultCancelled   TrustedInputResult = "cancelled"
+	TrustedInputResultUnavailable TrustedInputResult = "unavailable"
+	TrustedInputResultBlocked     TrustedInputResult = "blocked"
+	TrustedInputResultFailed      TrustedInputResult = "failed"
+)

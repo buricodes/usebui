@@ -1,0 +1,42 @@
+[
+  {
+    "event": "transcript.final",
+    "data": {
+      "text": "text Sam hello"
+    }
+  },
+  {
+    "event": "reply.sentence",
+    "data": {
+      "index": 0,
+      "text": "On it."
+    }
+  },
+  {
+    "event": "audio.chunk",
+    "data": {
+      "sentenceIndex": 0,
+      "seq": 0,
+      "mime": "audio/mpeg",
+      "b64": "YXVkaW86T24gaXQu"
+    }
+  },
+  {
+    "event": "action",
+    "data": {
+      "type": "doing",
+      "text": "On it.",
+      "goal": "send Sam a message saying hello",
+      "values": {
+        "message": "hello"
+      }
+    }
+  },
+  {
+    "event": "done",
+    "data": {
+      "totalSentences": 1,
+      "summary": "Asked to message Sam."
+    }
+  }
+]

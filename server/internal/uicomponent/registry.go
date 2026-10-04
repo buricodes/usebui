@@ -20,12 +20,12 @@ func (s Spec) Validate(data json.RawMessage) (json.RawMessage, error) {
 }
 
 var registry = map[string]Spec{
-	"StatCard":         {Name: "StatCard", validate: validateStatCard},
-	"TrendCard":        {Name: "TrendCard", validate: validateTrendCard},
-	"WorkingOnItCard":  {Name: "WorkingOnItCard", validate: validateWorkingOnItCard},
-	"ShowMeOnPageCard": {Name: "ShowMeOnPageCard", validate: validateShowMeOnPageCard},
-	"TipCallout":       {Name: "TipCallout", validate: validateTipCallout},
-	"SummaryCard":      {Name: "SummaryCard", validate: validateSummaryCard},
+	"MetricCard":        {Name: "MetricCard", validate: validateMetricCard},
+	"TimeSeriesCard":    {Name: "TimeSeriesCard", validate: validateTimeSeriesCard},
+	"ProgressStepsCard": {Name: "ProgressStepsCard", validate: validateProgressStepsCard},
+	"PageLocationsCard": {Name: "PageLocationsCard", validate: validatePageLocationsCard},
+	"TipCallout":        {Name: "TipCallout", validate: validateTipCallout},
+	"SummaryCard":       {Name: "SummaryCard", validate: validateSummaryCard},
 }
 
 func Lookup(name string) (Spec, bool) {

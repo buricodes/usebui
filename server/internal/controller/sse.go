@@ -1,13 +1,9 @@
 package controller
 
 import (
-	"context"
-	"encoding/base64"
-	"time"
-
 	"github.com/gin-gonic/gin"
 
-	"server-bui/internal/service/tts"
+	"server-bui/internal/models"
 )
 
 func startSSE(c *gin.Context) {
@@ -16,17 +12,7 @@ func startSSE(c *gin.Context) {
 	c.Writer.Header().Set("Connection", "keep-alive")
 }
 
-func emitSSE(c *gin.Context, event string, payload any) {
-	c.SSEvent(event, payload)
+func emitSSE[E models.TurnEventName | models.AnnotateEventName](c *gin.Context, event E, payload any) {
+	c.SSEvent(string(event), payload)
 	c.Writer.Flush()
-}
-
-func synthesizeAudio(ctx context.Context, ttsService *tts.TTSService, provider, text string) (mime, b64 string, ttsMs int64, err error) {
-	started := time.Now()
-	audio, mime, err := ttsService.Synthesize(ctx, provider, text, "")
-	ttsMs = time.Since(started).Milliseconds()
-	if err != nil {
-		return "", "", ttsMs, err
-	}
-	return mime, base64.StdEncoding.EncodeToString(audio), ttsMs, nil
 }

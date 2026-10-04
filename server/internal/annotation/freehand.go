@@ -3,6 +3,7 @@ package annotation
 import (
 	"encoding/json"
 	"math"
+	"server-bui/internal/models"
 	"sort"
 )
 
@@ -51,7 +52,7 @@ type freehandMark struct {
 	Via    []viaPoint
 }
 
-func freehandGeometry(m freehandMark, lookup func(string) (relationTarget, bool), w, h float64) (string, [][]float64, string) {
+func freehandGeometry(m freehandMark, lookup func(string) (relationTarget, bool), w, h float64) (models.AnnotationPrimitive, [][]float64, string) {
 	if len(m.Via) > 0 {
 		via := m.Via
 		if len(via) > maxViaPoints {

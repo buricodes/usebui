@@ -1,17 +1,26 @@
 package setting
 
+type AppSettings struct {
+	Env string `yaml:"-"`
+}
+
+func (a AppSettings) IsDevelopment() bool {
+	return a.Env == EnvDevelopment
+}
+
+const (
+	EnvDevelopment = "development"
+	EnvProduction  = "production"
+)
+
 type ServerSettings struct {
 	Port int `yaml:"port"`
 }
 
-type ClaudeSettings struct {
-	Binary         string `yaml:"binary"`
-	TimeoutSeconds int    `yaml:"timeoutSeconds"`
-	MaxConcurrent  int    `yaml:"maxConcurrent"`
-}
-
 type AnthropicSettings struct {
 	Model          string `yaml:"model"`
+	FastModel      string `yaml:"fastModel"`
+	Effort         string `yaml:"effort"`
 	MaxTokens      int    `yaml:"maxTokens"`
 	TimeoutSeconds int    `yaml:"timeoutSeconds"`
 	MaxConcurrent  int    `yaml:"maxConcurrent"`
@@ -39,9 +48,9 @@ type DBSettings struct {
 }
 
 type TurnSettings struct {
-	FillerDelaySeconds    int    `yaml:"fillerDelaySeconds"`
-	DefaultAIProvider     string `yaml:"defaultAIProvider"`
-	LargeContextWarnBytes int    `yaml:"largeContextWarnBytes"`
+	FillerDelaySeconds    int `yaml:"fillerDelaySeconds"`
+	LargeContextWarnBytes int `yaml:"largeContextWarnBytes"`
+	JourneyBudgetChars    int `yaml:"journeyBudgetChars"`
 }
 
 type AcknowledgmentSettings struct {
@@ -52,6 +61,7 @@ type AcknowledgmentSettings struct {
 
 type JevSettings struct {
 	Model          string `yaml:"model"`
+	Trace          bool   `yaml:"-"`
 	TimeoutSeconds int    `yaml:"timeoutSeconds"`
 	MaxConcurrent  int    `yaml:"maxConcurrent"`
 }
@@ -69,15 +79,17 @@ type AnnotateSettings struct {
 	MaxTokens         int    `yaml:"maxTokens"`
 	TimeoutSeconds    int    `yaml:"timeoutSeconds"`
 	MaxConcurrent     int    `yaml:"maxConcurrent"`
+	SaveFixtures      bool   `yaml:"-"`
 }
 
 type LoggingSettings struct {
-	Dir string `yaml:"dir"`
+	Dir         string `yaml:"dir"`
+	UserContent bool   `yaml:"-"`
 }
 
 type Config struct {
+	App            AppSettings            `yaml:"-"`
 	Server         ServerSettings         `yaml:"server"`
-	Claude         ClaudeSettings         `yaml:"claude"`
 	Anthropic      AnthropicSettings      `yaml:"anthropic"`
 	ElevenLabs     ElevenLabsSettings     `yaml:"elevenlabs"`
 	STT            STTSettings            `yaml:"stt"`

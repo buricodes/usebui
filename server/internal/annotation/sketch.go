@@ -12,7 +12,6 @@ const (
 	sketchCellInkShare  = 0.03
 	sketchMaxHeightFrac = 0.5
 	sketchMinHeightFrac = 0.34
-	backdropPaddingPx   = 10.0
 	sketchShapeOverhang = 0.35
 	sketchMarginCells   = 2
 	sketchSideCells     = 24
@@ -36,8 +35,7 @@ type sketchSpec struct {
 }
 
 type sketchPlacement struct {
-	box         [4]float64
-	overContent bool
+	box [4]float64
 }
 
 func placeSketch(m *inkMap, spec sketchSpec, near *[4]float64, w, h float64) (sketchPlacement, bool) {
@@ -124,7 +122,7 @@ func placeSketch(m *inkMap, spec sketchSpec, near *[4]float64, w, h float64) (sk
 	bw := math.Min(aspect*bh, sketchMaxWidthFrac*w)
 	x0 := clamp(target[0]-bw/2, 0, w-bw)
 	y0 := clamp(target[1]-bh/2, 0, h-bh)
-	return sketchPlacement{box: [4]float64{x0, y0, x0 + bw, y0 + bh}, overContent: true}, true
+	return sketchPlacement{box: [4]float64{x0, y0, x0 + bw, y0 + bh}}, true
 }
 
 func newSketchFrame(spec sketchSpec, placement sketchPlacement) *Frame {
@@ -143,7 +141,7 @@ func newSketchFrame(spec sketchSpec, placement sketchPlacement) *Frame {
 		ID:     spec.ID,
 		X:      axisMap{a: offsetX - scaleX*spec.X[0], b: scaleX, min: spec.X[0], max: spec.X[1]},
 		Y:      axisMap{a: offsetY + scaleY*spec.Y[1], b: -scaleY, min: spec.Y[0], max: spec.Y[1]},
-		sketch: &sketchInfo{overContent: placement.overContent, box: placement.box},
+		sketch: &sketchInfo{box: placement.box},
 	}
 }
 
@@ -189,7 +187,7 @@ func (f *Frame) shapeOverhang() float64 {
 	return markerOverhangFrac
 }
 
-func FitLine(points [][2]float64) ([][2]float64, bool) {
+func fitLine(points [][2]float64) ([][2]float64, bool) {
 	if len(points) < 2 {
 		return nil, false
 	}
@@ -223,13 +221,4 @@ func sandwiched(raw []bool, cols, c, r, bw, bh int) bool {
 		}
 	}
 	return float64(both) > sketchSandwichShare*float64(bh)
-}
-
-func (f *Frame) Backdrop() ([][]float64, bool) {
-	if f.sketch == nil || !f.sketch.overContent {
-		return nil, false
-	}
-	b := f.sketch.box
-	p := backdropPaddingPx
-	return [][]float64{{b[0] - p, b[1] - p}, {b[2] + p, b[1] - p}, {b[2] + p, b[3] + p}, {b[0] - p, b[3] + p}, {b[0] - p, b[1] - p}}, true
 }

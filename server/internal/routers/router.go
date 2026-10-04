@@ -10,7 +10,10 @@ import (
 
 func RegisterRoutes(services *service.Container, controllers *controller.Container, middlewares *middlewares.Container) *gin.Engine {
 	router := gin.New()
-	router.Use(gin.Recovery(), middlewares.CORS, middlewares.RequestLogger)
+	if err := router.SetTrustedProxies(nil); err != nil {
+		panic(err)
+	}
+	router.Use(gin.Recovery(), middlewares.CORS, middlewares.RequestLogger, middlewares.BodyLimit)
 
 	router.GET("/", func(c *gin.Context) {
 		c.JSON(200, gin.H{"message": "server-bui is running"})

@@ -1,0 +1,61 @@
+[
+  {
+    "event": "transcript.final",
+    "data": {
+      "text": "summarise this for me"
+    }
+  },
+  {
+    "event": "ui.block",
+    "data": {
+      "id": "block-1",
+      "kind": "text",
+      "text": "Example page summary."
+    }
+  },
+  {
+    "event": "reply.sentence",
+    "data": {
+      "index": 0,
+      "text": "Here is the summary."
+    }
+  },
+  {
+    "event": "audio.chunk",
+    "data": {
+      "sentenceIndex": 0,
+      "seq": 0,
+      "mime": "audio/mpeg",
+      "b64": "YXVkaW86SGVyZSBpcyB0aGUgc3VtbWFyeS4="
+    }
+  },
+  {
+    "event": "ui.reveal",
+    "data": {
+      "id": "block-1"
+    }
+  },
+  {
+    "event": "reply.sentence",
+    "data": {
+      "index": 1,
+      "text": "It is short."
+    }
+  },
+  {
+    "event": "audio.chunk",
+    "data": {
+      "sentenceIndex": 1,
+      "seq": 0,
+      "mime": "audio/mpeg",
+      "b64": "YXVkaW86SXQgaXMgc2hvcnQu"
+    }
+  },
+  {
+    "event": "done",
+    "data": {
+      "totalSentences": 2,
+      "summary": "Summarised the page."
+    }
+  }
+]

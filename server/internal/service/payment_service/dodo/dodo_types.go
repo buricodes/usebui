@@ -36,7 +36,7 @@ type DodoSubscriptionData struct {
 	Customer       DodoCustomer       `json:"customer"`
 	Billing        DodoBillingAddress `json:"billing"`
 	ProductID      string             `json:"product_id"`
-	Quantity       int64          `json:"quantity"`
+	Quantity       int64              `json:"quantity"`
 
 	Status string `json:"status"`
 

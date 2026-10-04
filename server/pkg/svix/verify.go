@@ -54,11 +54,19 @@ func Verify(payload []byte, svixID, svixTimestamp, svixSignature, secret string)
 	return ErrNoMatch
 }
 
+func CheckSecret(secret string) error {
+	_, err := decodeSecret(secret)
+	return err
+}
+
 func decodeSecret(secret string) ([]byte, error) {
 	secret = strings.TrimPrefix(secret, "whsec_")
 	decoded, err := base64.StdEncoding.DecodeString(secret)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrInvalidSecret, err)
+	}
+	if len(decoded) == 0 {
+		return nil, fmt.Errorf("%w: empty", ErrInvalidSecret)
 	}
 	return decoded, nil
 }

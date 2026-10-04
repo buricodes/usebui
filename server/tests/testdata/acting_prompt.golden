@@ -1,0 +1,63 @@
+Page: "Account settings" (https://example.com/settings)
+Selected text: "Pro plan"
+Primary content: "Manage your plan and invoices."
+Currently focused: Invoice note (current value: "Paid by card")
+Page structure (interactive elements carry a #ref you can use as the action target):
+heading "Account settings"
+button "Choose plan" #1
+dialog "Billing"
+  combobox "Month" (expanded) (current value: "March") #2
+  textbox "Invoice note" (required) #3
+  button "Close" (disabled) #4
+A dialog titled "Billing" is currently open — it's the "dialog" node above. The rest of the page is not directly interactable while this dialog is open — prefer a target from inside the dialog instead.
+
+=====
+
+Previous request: "open billing"
+Previous action taken: {"type":"click","target":"#9"}
+Observation: the target didn't match anything on the page at all. Don't reuse that exact wording — look carefully at the current snapshot for text that appears there verbatim, or reconsider whether this is really the right next step.
+
+=====
+
+Previous request: "write a note"
+Previous action taken: {"type":"fill","target":"#3","value":"hi"}
+Observation: the field value was NOT actually set. Do not assume the fill worked, and do not propose the exact same fill again. Try a different, more specific target, or check whether the field is actually fillable.
+
+=====
+
+Previous request: "open billing"
+Previous action taken: {"type":"click","target":"#1"}
+Observation: a dialog opened ("Billing"). That action appeared to succeed — use the new dialog/page state above to decide the next step, do not just repeat the previous action.
+
+=====
+
+Previous request: "close it"
+Previous action taken: {"type":"click","target":"#4"}
+Observation: a dialog closed ("Billing"). That action did not appear to meaningfully change the page — it likely targeted the wrong element. Do NOT propose that exact same action again.
+
+=====
+
+Previous request: "save"
+Previous action taken: {"type":"click","target":"#5"}
+That action appeared to succeed ({"urlChanged":true,"titleChanged":false,"focusedElementChanged":false,"dialogsChanged":false,"contextChanged":false,"targetFound":true}).
+
+=====
+
+Previous request: "save"
+Previous action taken: {"type":"click","target":"#5"}
+That action did not appear to change the page at all — it likely targeted the wrong element. Do NOT propose that exact same action again; choose a different, more specific target instead.
+
+=====
+
+Previous request: "pick March"
+Steps taken for it, in order:
+- clicked "Month"
+How it ended: finished
+Previous action taken: {"type":"click","target":"#2"}
+Observation: the field value was confirmed set. That action did not appear to meaningfully change the page — it likely targeted the wrong element. Do NOT propose that exact same action again.
+What that action was expected to do: open menu
+Exactly what changed on the page since that action, detected independently of the observation above:
+- changed: combobox "Month" from "February" to "March"
+If this already shows the intended result and lists no further change, treat the goal as satisfied rather than repeating that action or a close variant of it.
+Independent checks on the page after that action:
+- acted element expanded: false → true

@@ -12,7 +12,7 @@ func CORS() gin.HandlerFunc {
 	allowed := map[string]bool{}
 	origins := os.Getenv("ALLOWED_ORIGINS")
 	if origins == "" {
-		origins = "http://localhost:3000,https://usebui.com"
+		origins = "https://usebui.com"
 	}
 	for _, o := range strings.Split(origins, ",") {
 		allowed[strings.TrimSpace(o)] = true

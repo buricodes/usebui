@@ -1,8 +1,30 @@
-// Package jsonutil recovers JSON from raw LLM completion text, since
-// claude-cli doesn't strictly enforce structured output.
 package jsonutil
 
-import "strings"
+import (
+	"encoding/json"
+	"errors"
+	"strings"
+
+	"server-bui/pkg/jsonscan"
+)
+
+var ErrNoJSON = errors.New("jsonutil: no JSON object in the text")
+
+func DecodeLenient(raw string, dest any) error {
+	extracted := ExtractJSON(raw)
+	if extracted == nil {
+		return ErrNoJSON
+	}
+	repaired := RepairUnescapedQuotes(extracted)
+	candidates := [][]byte{extracted, repaired, RepairPrematureClose(repaired), ExtractFirstObject(raw)}
+	var err error
+	for _, candidate := range candidates {
+		if err = json.Unmarshal(candidate, dest); err == nil {
+			return nil
+		}
+	}
+	return err
+}
 
 func ExtractJSON(raw string) []byte {
 	start := strings.IndexByte(raw, '{')
@@ -59,44 +81,23 @@ func RepairUnescapedQuotes(jsonLike []byte) []byte {
 
 func RepairPrematureClose(jsonLike []byte) []byte {
 	result := make([]byte, 0, len(jsonLike))
-	inString := false
-	depth := 0
-
-	for i := 0; i < len(jsonLike); i++ {
-		b := jsonLike[i]
-
-		if inString {
-			result = append(result, b)
-			if b == '\\' && i+1 < len(jsonLike) {
-				result = append(result, jsonLike[i+1])
-				i++
-			} else if b == '"' {
-				inString = false
-			}
+	var scanner jsonscan.Scanner
+	for i, b := range jsonLike {
+		if !scanner.InString() && (b == '}' || b == ']') && scanner.Depth() == 1 && closesBeforeComma(jsonLike, i) {
 			continue
 		}
-
-		switch b {
-		case '"':
-			inString = true
-		case '{', '[':
-			depth++
-		case '}', ']':
-			if depth == 1 {
-				next := i + 1
-				for next < len(jsonLike) && strings.ContainsRune(" \t\n\r", rune(jsonLike[next])) {
-					next++
-				}
-				if next < len(jsonLike) && jsonLike[next] == ',' {
-					continue
-				}
-			}
-			depth--
-		}
+		scanner.Step(b)
 		result = append(result, b)
 	}
-
 	return result
+}
+
+func closesBeforeComma(jsonLike []byte, i int) bool {
+	next := i + 1
+	for next < len(jsonLike) && strings.ContainsRune(" \t\n\r", rune(jsonLike[next])) {
+		next++
+	}
+	return next < len(jsonLike) && jsonLike[next] == ','
 }
 
 func ExtractFirstObject(raw string) []byte {
@@ -104,33 +105,9 @@ func ExtractFirstObject(raw string) []byte {
 	if start == -1 {
 		return nil
 	}
-	depth := 0
-	inString := false
-	escaping := false
-	for i := start; i < len(raw); i++ {
-		b := raw[i]
-		if inString {
-			switch {
-			case escaping:
-				escaping = false
-			case b == '\\':
-				escaping = true
-			case b == '"':
-				inString = false
-			}
-			continue
-		}
-		switch b {
-		case '"':
-			inString = true
-		case '{':
-			depth++
-		case '}':
-			depth--
-			if depth == 0 {
-				return []byte(raw[start : i+1])
-			}
-		}
+	end := jsonscan.ValueEnd(raw, start)
+	if end == -1 {
+		return nil
 	}
-	return nil
+	return []byte(raw[start:end])
 }
