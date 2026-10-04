@@ -21,6 +21,7 @@ export type TurnAction =
       values: Record<string, string>
       finalAction?: FinalVerb
       mode?: 'demo'
+      answerAfter?: string
     }
   | { type: 'annotate'; text: string; goal: string }
   | { type: 'discover'; text: string; goal: string; synonyms: string[] }

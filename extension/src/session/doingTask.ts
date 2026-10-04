@@ -16,6 +16,7 @@ export type DoingTask = {
   values?: Record<string, string>
   finalAction?: FinalVerb
   mode?: 'demo'
+  answerAfter?: string
   pendingAction?: BuiAction
   resumeAnyHost?: boolean
   rescued?: boolean

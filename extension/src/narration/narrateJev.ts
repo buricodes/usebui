@@ -156,6 +156,10 @@ export function narrateJevEnding(outcome: JevLoopOutcome): NarratedMessage | nul
       return speak("I've done part of it, but I'm not sure it's all finished. Can you check?")
     case 'unverified':
       return speak("I did that, but I can't see anything on the page that confirms it worked.")
+    case 'value-lost':
+      return speak(
+        `I set "${outcome.detail?.label ?? 'one of the fields'}", but it went back to what it was before, so that part isn't done. Can you check it?`,
+      )
     case 'aborted':
       return null
   }

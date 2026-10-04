@@ -27,6 +27,15 @@ describe('parseTurnAction', () => {
     })
   })
 
+  it('keeps what to tell the user after a doing task, and drops a blank one', () => {
+    expect(
+      parseTurnAction({ type: 'doing', goal: 'Open the email', answerAfter: 'read it out loud' }),
+    ).toMatchObject({ type: 'doing', answerAfter: 'read it out loud' })
+    expect(
+      parseTurnAction({ type: 'doing', goal: 'Open the email', answerAfter: '  ' }),
+    ).toMatchObject({ type: 'doing', answerAfter: undefined })
+  })
+
   it('drops an unknown final verb rather than inventing one', () => {
     const parsed = parseTurnAction({ type: 'doing', text: 'On it', goal: 'g', finalAction: 'pay' })
     expect(parsed).toMatchObject({ type: 'doing', finalAction: undefined })

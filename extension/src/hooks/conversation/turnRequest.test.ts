@@ -73,6 +73,24 @@ describe('buildTurnRequest', () => {
     expect(request.payload.gestureCandidates).toHaveLength(1)
   })
 
+  it('carries what to answer after a finished task', () => {
+    const request = buildTurnRequest({
+      turnId: 't4',
+      source: { kind: 'proactive' },
+      context,
+      memory: null,
+      gestureCandidates: [],
+      pendingReply: null,
+      recorded: empty,
+      followUp: { question: 'read the email out loud' },
+    })
+    expect(request.payload).toEqual({
+      context,
+      proactive: true,
+      followUp: { question: 'read the email out loud' },
+    })
+  })
+
   it('sends recorded audio outside the payload', () => {
     const request = buildTurnRequest({
       turnId: 't3',

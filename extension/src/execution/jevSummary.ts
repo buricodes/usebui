@@ -69,6 +69,14 @@ const ENDING_DESCRIPTIONS: Record<JevLoopEnding, string> = {
     'stopped, Jev chose done but its own score said the request was not fully complete',
   unverified:
     'stopped, the goal looked done but nothing on the page confirmed the last step worked',
+  'value-lost':
+    'stopped, a field Bui had set went back to its earlier value and was not set again, so the task is not finished',
+}
+
+export function filledAField(outcome: JevLoopOutcome): boolean {
+  return outcome.steps.some(
+    (step) => step.action.type === 'fill' && step.verification.fieldValueConfirmed !== false,
+  )
 }
 
 export function toTaskOutcome(outcome: JevLoopOutcome, spokenEnding: string): TaskOutcome {

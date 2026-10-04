@@ -29,7 +29,13 @@ export function readElementValue(element: HTMLElement): string {
   return ''
 }
 
+function innermostAt(element: HTMLElement, x: number, y: number): HTMLElement {
+  const hit = document.elementFromPoint(x, y)
+  return hit instanceof HTMLElement && element.contains(hit) ? hit : element
+}
+
 export function dispatchPointerClick(element: HTMLElement, x: number, y: number): void {
+  const target = innermostAt(element, x, y)
   const mouse = {
     bubbles: true,
     cancelable: true,
@@ -39,12 +45,16 @@ export function dispatchPointerClick(element: HTMLElement, x: number, y: number)
     clientY: y,
   }
   const pointer = { ...mouse, pointerId: 1, pointerType: 'mouse', isPrimary: true }
-  element.dispatchEvent(new PointerEvent('pointerover', pointer))
-  element.dispatchEvent(new MouseEvent('mouseover', mouse))
-  element.dispatchEvent(new PointerEvent('pointerdown', { ...pointer, button: 0, buttons: 1 }))
-  element.dispatchEvent(new MouseEvent('mousedown', { ...mouse, button: 0, buttons: 1 }))
+  target.dispatchEvent(new PointerEvent('pointerover', pointer))
+  target.dispatchEvent(new PointerEvent('pointerenter', { ...pointer, bubbles: false }))
+  target.dispatchEvent(new MouseEvent('mouseover', mouse))
+  target.dispatchEvent(new MouseEvent('mouseenter', { ...mouse, bubbles: false }))
+  target.dispatchEvent(new PointerEvent('pointermove', pointer))
+  target.dispatchEvent(new MouseEvent('mousemove', mouse))
+  target.dispatchEvent(new PointerEvent('pointerdown', { ...pointer, button: 0, buttons: 1 }))
+  target.dispatchEvent(new MouseEvent('mousedown', { ...mouse, button: 0, buttons: 1 }))
   element.focus({ preventScroll: true })
-  element.dispatchEvent(new PointerEvent('pointerup', { ...pointer, button: 0, buttons: 0 }))
-  element.dispatchEvent(new MouseEvent('mouseup', { ...mouse, button: 0, buttons: 0 }))
-  element.click()
+  target.dispatchEvent(new PointerEvent('pointerup', { ...pointer, button: 0, buttons: 0 }))
+  target.dispatchEvent(new MouseEvent('mouseup', { ...mouse, button: 0, buttons: 0 }))
+  target.click()
 }

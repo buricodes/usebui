@@ -10,11 +10,7 @@ import {
   toRef,
 } from '@/browser/context/domTree'
 import type { ContextSnapshot } from '@/browser/context/domTree'
-import {
-  diffContextSnapshots,
-  findFocusRefs,
-  formatChangesForModel,
-} from '@/browser/context/diffContext'
+import { diffContextSnapshots, formatChangesForModel } from '@/browser/context/diffContext'
 import type { ContextChange } from '@/browser/context/diffContext'
 import type { BackendResult } from '@/lib/backendError'
 import { truncate } from '@/lib/text'
@@ -31,6 +27,8 @@ import type { DoingTask } from '@/session/doingTask'
 import { waitForSettle } from '@/verification/waitForSettle'
 
 import { buildJevAction } from './buildJevAction'
+import { describeLostField, FieldLedger, readFieldValues } from './fieldLedger'
+import { FocusScopes } from './focusScopes'
 import { describeJevStep } from './jevSummary'
 import { jevLive } from './jevLive'
 import {
@@ -40,6 +38,7 @@ import {
   isRepeat,
   isTextField,
   lastStepConfirmed,
+  NO_TARGET,
   repeatedOutcome,
   REPEAT_DONE_GOAL,
   STUCK_PROBABILITY_THRESHOLD,
@@ -57,11 +56,12 @@ import type {
   JevStepRecord,
 } from './jevTypes'
 import { checkAction, confirmFinalAction } from './safetyGate'
-import { actionTarget, MAX_ITERATIONS } from './stepTypes'
+import { actionTarget, MAX_DECISIONS, MAX_ITERATIONS } from './stepTypes'
 import type { StepResult } from './stepTypes'
 
 const MAX_LABEL_CHARS = 60
 const MAX_RECOVERY_ATTEMPTS = 2
+const MAX_STEPS_WITHOUT_CHANGE = 3
 const MAX_VISION_USES = 2
 const RECOVERY_SCROLL_SHARE = 0.8
 const ACTIONABLE_SELECTOR =
@@ -159,11 +159,13 @@ class JevRun {
   private lastInteraction: LastInteraction | undefined
   private finalDecision: DecideResult | null = null
   private previousSnapshot: ContextSnapshot | null = null
-  private focusRefs: string[] = []
+  private readonly scopes = new FocusScopes()
+  private readonly ledger = new FieldLedger()
   private readonly history: HistoryEntry[] = []
   private readonly steps: JevStepRecord[] = []
   private readonly tickedItems = new Set<string>()
   private retriedForField = false
+  private stepsWithoutChange = 0
   private recoveryAttempts = 0
   private visionUses = 0
   private pendingVision: DecideResult | null = null
@@ -177,6 +179,10 @@ class JevRun {
 
   private get signal() {
     return this.params.signal
+  }
+
+  get actedSteps(): number {
+    return this.steps.length
   }
 
   start() {
@@ -239,6 +245,7 @@ class JevRun {
   private async recover(reason: string): Promise<boolean> {
     if (this.recoveryAttempts >= MAX_RECOVERY_ATTEMPTS) return false
     this.recoveryAttempts += 1
+    this.scopes.clear()
     const scrolls = this.recoveryAttempts === MAX_RECOVERY_ATTEMPTS
     if (scrolls) {
       window.scrollBy({
@@ -272,7 +279,7 @@ class JevRun {
       context: getBrowserContext(),
       userRequest: this.params.userRequest,
       lastInteraction: this.lastInteraction,
-      focusRefs: this.focusRefs,
+      focusRefs: this.scopes.refs(() => uncappedSnapshot().snapshot),
       userWords: this.params.userWords,
       selectedRefs: Array.from(this.tickedItems),
       taskId: this.params.taskId,
@@ -290,6 +297,7 @@ class JevRun {
       values: params.values,
       finalAction: params.finalAction,
       mode: params.mode,
+      answerAfter: params.answerAfter,
       pendingAction: action,
       resumeAnyHost: action.type === 'search',
       rescued: params.rescued,
@@ -309,7 +317,7 @@ class JevRun {
     this.finalDecision = decision
     jevLive.decided(decision)
 
-    const stop = await this.checkDecision(decision, fromVision)
+    const stop = await this.checkDecision(decision, fromVision, iteration)
     if (stop) return stop
 
     const valueStartedAt = performance.now()
@@ -355,11 +363,13 @@ class JevRun {
   private async checkDecision(
     decision: DecideResult,
     fromVision: boolean,
+    iteration: number,
   ): Promise<IterationResult | null> {
     const blocked = blockedEnding(decision)
     if (blocked) return this.end(blocked.ending, blocked.detail)
     if (
       !fromVision &&
+      !decision.focused &&
       decision.action !== 'done' &&
       (decision.candidateCount ?? THIN_PAGE_CANDIDATES) < THIN_PAGE_CANDIDATES &&
       (await this.visionStep('almost nothing on the page to choose from'))
@@ -367,9 +377,20 @@ class JevRun {
       return NEXT
     }
     const done = doneEnding(decision, this.history, this.steps)
-    if (done) return this.end(done.ending)
+    if (done) {
+      const lost = this.ledger.firstLost()
+      return lost ? this.end('value-lost', { label: lost }) : this.end(done.ending)
+    }
     if (decision.stuckProbability >= STUCK_PROBABILITY_THRESHOLD) {
       return this.escalate('stuck score high', 'stuck after recovery', 'stuck')
+    }
+    if (decision.focused && this.popupFinished(decision)) {
+      this.trace(
+        'leave popup',
+        `Jev chose ${decision.target ?? 'nothing'} inside the open popup, which means the popup is finished. Deciding again over the whole page.`,
+      )
+      await this.closePopup(this.scopes.release(), iteration)
+      return this.signal.aborted ? this.end('aborted') : NEXT
     }
     const targetStop = targetEnding(decision)
     if (targetStop) return this.end(targetStop.ending, targetStop.detail)
@@ -388,6 +409,27 @@ class JevRun {
       return this.end('no-field')
     }
     return null
+  }
+
+  private async closePopup(opener: HTMLElement | null, iteration: number) {
+    if (!opener) return
+    const action: ExecutableAction = { type: 'click', target: refForElement(opener) }
+    this.trace(
+      'close popup',
+      `The popup is still open, so clicking what opened it: ${labelFor(action.target)}.`,
+    )
+    try {
+      await this.params.executeStep(action, this.checkpoint(iteration, action))
+    } catch {
+      return
+    }
+  }
+
+  private popupFinished(decision: DecideResult): boolean {
+    const target = decision.target
+    if (!target || target === NO_TARGET) return true
+    if (this.tickedItems.has(toRef(target))) return true
+    return decision.action === 'fill' && !isTextField(target)
   }
 
   private async handleRepeat(
@@ -493,7 +535,12 @@ class JevRun {
       this.signal,
     )
     if (!observed) return this.end('aborted')
-    const { changes, tripwires, path } = observed
+    const { changes, path } = observed
+    const historyEntry: HistoryEntry = { action, fingerprint: about.fingerprint }
+    const tripwires = [
+      ...observed.tripwires,
+      ...this.checkFieldsKept(before.snapshot, observed.after, action, about, historyEntry),
+    ]
 
     const changeLines = [
       ...formatChangesForModel(changes),
@@ -540,18 +587,52 @@ class JevRun {
       expected: decision.expected,
     }
     if (decision.stage === 'controls' && lastStepConfirmed(this.steps)) return this.end('done')
-    this.history.push({ action, fingerprint: about.fingerprint })
+    this.stepsWithoutChange =
+      changeLines.length === 0 && tripwires.length === 0 ? this.stepsWithoutChange + 1 : 0
+    if (this.stepsWithoutChange >= MAX_STEPS_WITHOUT_CHANGE) return this.end('stuck')
+    this.history.push(historyEntry)
     if (about.target) trackTickedItem(this.tickedItems, toRef(about.target), tripwires)
     this.previousSnapshot = observed.after
-    this.focusRefs = findFocusRefs(changes, expandedByAction(tripwires))
+    this.scopes.update(changes, observed.after, expandedByAction(tripwires), about.actedElement)
     return NEXT
+  }
+
+  private checkFieldsKept(
+    before: ContextSnapshot,
+    after: ContextSnapshot,
+    action: ExecutableAction,
+    about: { actedElement: HTMLElement | null; target?: string },
+    cause: HistoryEntry,
+  ): string[] {
+    const submitted =
+      action.type === 'search' || checkAction(action, about.actedElement).kind === 'final'
+    const lost = this.ledger.record(
+      readFieldValues(before.tree),
+      readFieldValues(after.tree),
+      about.target ? toRef(about.target) : undefined,
+      cause,
+      submitted,
+    )
+    return lost.map((field) => {
+      const undone = new Set(this.ledger.undoneSteps(field))
+      const kept = this.history.filter((entry) => !undone.has(entry))
+      this.history.splice(0, this.history.length, ...kept)
+      const line = describeLostField(field)
+      this.trace('value lost', `${line}. ${undone.size} earlier step(s) may be done again.`)
+      return line
+    })
   }
 }
 
 export async function runJevContinuationLoop(params: JevLoopParams): Promise<JevLoopOutcome> {
   const run = new JevRun(params)
   run.start()
-  for (let iteration = params.startIteration ?? 0; iteration < MAX_ITERATIONS; iteration++) {
+  const first = params.startIteration ?? 0
+  for (
+    let iteration = first;
+    iteration < first + MAX_DECISIONS && first + run.actedSteps < MAX_ITERATIONS;
+    iteration++
+  ) {
     const result = await run.iteration(iteration)
     if (result !== NEXT) return result
   }

@@ -4,7 +4,8 @@ import type { DoingTask } from '@/session/doingTask'
 import type { ContextVerification } from '@/types/browserContext'
 import type { SettleResult } from '@/verification/waitForSettle'
 
-export const MAX_ITERATIONS = 8
+export const MAX_ITERATIONS = 20
+export const MAX_DECISIONS = 30
 
 export type StepResult = {
   verification: ContextVerification

@@ -16,8 +16,19 @@ function parseValues(values: unknown): Record<string, string> {
 
 export function parseTurnAction(parsed: unknown): TurnAction | null {
   if (typeof parsed !== 'object' || parsed === null) return null
-  const { type, text, goal, synonyms, values, finalAction, mode, agentName, jobId, taskType } =
-    parsed as Record<string, unknown>
+  const {
+    type,
+    text,
+    goal,
+    synonyms,
+    values,
+    finalAction,
+    mode,
+    answerAfter,
+    agentName,
+    jobId,
+    taskType,
+  } = parsed as Record<string, unknown>
 
   if (type === 'reply' && typeof text === 'string') {
     return { type: 'reply', text }
@@ -38,6 +49,8 @@ export function parseTurnAction(parsed: unknown): TurnAction | null {
       values: parseValues(values),
       finalAction: isOneOf(FINAL_VERBS, finalAction) ? finalAction : undefined,
       mode: mode === 'demo' ? 'demo' : undefined,
+      answerAfter:
+        typeof answerAfter === 'string' && answerAfter.trim() !== '' ? answerAfter : undefined,
     }
   }
   if (type === 'annotate' && typeof goal === 'string') {

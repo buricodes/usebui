@@ -23,7 +23,7 @@ const AMBIGUOUS_TOP_PROBABILITY = 0.35
 const AMBIGUOUS_MARGIN = 0.08
 const MULTIPLE_ITEMS_CONFIDENCE = 0.6
 const MIN_SHARED_WORD_CHARS = 3
-const NO_TARGET = 'none'
+export const NO_TARGET = 'none'
 
 type Ending = { ending: JevLoopEnding; detail?: JevEndingDetail }
 

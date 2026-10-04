@@ -83,6 +83,35 @@ describe('turn session', () => {
     expect(calls).toEqual(['stage:b1', 'reveal:b1'])
   })
 
+  it('adds the answer after a task to the exchange that asked for it', async () => {
+    const memory: ConversationMemory = {
+      summary: '',
+      recentTurns: [
+        { user: 'open the email and read it', bui: 'On it. [Then did: clicked]', page: 'Inbox' },
+      ],
+    }
+    const { send, saved } = setup({
+      memory,
+      answeringFor: 'open the email and read it',
+      memoryStore: {
+        load: async () => memory,
+        save: async (next) => {
+          saved.push(next)
+        },
+      },
+    })
+    send({ event: 'reply.sentence', data: { index: 0, text: 'It is a receipt.' } })
+    send({ event: 'done', data: { totalSentences: 1 } })
+    await vi.waitFor(() => expect(saved).toHaveLength(1))
+    expect(saved[0]!.recentTurns).toEqual([
+      {
+        user: 'open the email and read it',
+        bui: 'On it. [Then did: clicked] It is a receipt.',
+        page: 'Inbox',
+      },
+    ])
+  })
+
   it('remembers the exchange, resolves the job and finishes on done', async () => {
     const { send, saved, calls, stop } = setup()
     send({ event: 'transcript.final', data: { text: 'what is this' } })

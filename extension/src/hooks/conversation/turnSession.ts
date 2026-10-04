@@ -4,7 +4,7 @@ import type { BackendError } from '@/lib/backendError'
 import type { TurnEventMessage } from '@/services/turn/protocol'
 import type { SpeechItem } from '@/services/speech'
 import type { VoiceErrorReason } from '@/services/voice'
-import { mergeConversationMemory } from '@/session/conversationMemory'
+import { mergeConversationMemory, recordTaskOutcome } from '@/session/conversationMemory'
 import type { ConversationMemory, ConversationTurn } from '@/session/conversationMemory'
 import type { ActionEvent, PendingJobStatus, UIBlockEvent } from '@/types/api/models.generated'
 import { base64ToArrayBuffer } from '@/lib/audioEncoding'
@@ -27,6 +27,7 @@ export type TurnActionContext = {
 export type TurnSessionDeps = {
   turnId: string
   memory: ConversationMemory | null
+  answeringFor?: string
   isActive: () => boolean
   pendingSpeech: () => PendingSpeech | null
   enqueueClip: (item: SpeechItem) => void
@@ -135,9 +136,12 @@ export function createTurnSession(deps: TurnSessionDeps) {
       transcript && reply ? withActivity({ user: transcript, bui: reply, page: pageTitle }) : null
     void deps.memoryStore
       .load()
-      .then((latest) =>
-        deps.memoryStore.save(mergeConversationMemory(latest ?? deps.memory, summary, exchange)),
-      )
+      .then((latest) => {
+        const merged = mergeConversationMemory(latest ?? deps.memory, summary, exchange)
+        const answered =
+          deps.answeringFor && reply ? recordTaskOutcome(merged, deps.answeringFor, reply) : merged
+        return deps.memoryStore.save(answered)
+      })
       .then(markMemorySaved)
   }
 

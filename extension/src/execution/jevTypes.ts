@@ -30,6 +30,7 @@ export type JevLoopEnding =
   | 'demo-stopped'
   | 'needs-consent'
   | 'no-field'
+  | 'value-lost'
 
 export type JevStepRecord = {
   index: number
@@ -68,6 +69,7 @@ export type JevLoopParams = {
   values?: Record<string, string>
   finalAction?: FinalVerb
   mode?: 'demo'
+  answerAfter?: string
   lastInteraction?: LastInteraction
   executeStep: StepExecutor
   onStep: (step: ExecutionStep) => void

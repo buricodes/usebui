@@ -6,11 +6,16 @@ import type { StepResult } from './stepTypes'
 
 const elements: Record<string, HTMLElement> = {}
 const decisions: DecideResult[] = []
+const fieldValues: string[] = []
 const calls = { decide: 0, act: 0, scroll: 0, vision: 0 }
 
 vi.mock('@/browser/context', () => ({ getBrowserContext: () => ({}) }))
 vi.mock('@/browser/context/domTree', () => ({
-  buildContextSnapshot: () => ({}),
+  buildContextSnapshot: () => {
+    const value = fieldValues.shift()
+    const children = value === undefined ? [] : [{ role: 'text', name: 'Date', ref: 't1', value }]
+    return { tree: { role: 'root', children }, elements: new Map() }
+  },
   describeRefTarget: (ref: string) => `button ${elements[ref]?.textContent ?? ref}`,
   elementAtPoint: () => null,
   fingerprintOfRef: (ref: string) => `fp-${ref}`,
@@ -128,6 +133,7 @@ async function run(script: DecideResult[]) {
 
 beforeEach(() => {
   Object.assign(calls, { decide: 0, act: 0, scroll: 0, vision: 0 })
+  fieldValues.splice(0)
   for (const key of Object.keys(elements)) delete elements[key]
   const open = document.createElement('button')
   open.textContent = 'Open'
@@ -184,6 +190,17 @@ describe('runJevContinuationLoop', () => {
 
   it('tries vision on a thin page before acting', async () => {
     expect(await run([decision({ candidateCount: 2 }), done()])).toMatchSnapshot()
+  })
+
+  it('does not call it done when a field Bui set went back to its old value', async () => {
+    fieldValues.push('Sun 04 Oct', 'Thu 01 Oct', 'Thu 01 Oct', 'Sun 04 Oct')
+    expect(
+      await run([decision({ action: 'fill', target: 't1' }), decision(), done()]),
+    ).toMatchObject({
+      ending: 'value-lost',
+      detail: { label: 'Date' },
+      steps: ['fill t1', 'click b1'],
+    })
   })
 
   it('ends when the decide request fails', async () => {

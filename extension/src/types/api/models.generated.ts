@@ -482,9 +482,10 @@ export interface TurnAction {
   text?: string
   goal?: string
   synonyms?: string[]
-  values?: { [key: string]: string }
+  values?: TextValues
   finalAction?: FinalAction
   mode?: TurnMode
+  answerAfter?: string
 }
 export interface ActionEvent extends TurnAction {
   agentName?: AgentName
@@ -549,4 +550,9 @@ export interface TurnPayload {
   journey?: JourneyPage[]
   proactive?: boolean
   pendingJobId?: number
+  followUp?: TaskFollowUp
 }
+export interface TaskFollowUp {
+  question: string
+}
+export type TextValues = { [key: string]: string }

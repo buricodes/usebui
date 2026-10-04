@@ -4,7 +4,7 @@ import { createStepExecutor } from '@/execution/stepExecutor'
 import type { ActionHandlers } from '@/execution/stepExecutor'
 import { runJevContinuationLoop } from '@/execution/jevContinuationLoop'
 import { jevLive } from '@/execution/jevLive'
-import { describeTaskForMemory, toTaskOutcome } from '@/execution/jevSummary'
+import { describeTaskForMemory, filledAField, toTaskOutcome } from '@/execution/jevSummary'
 import type { JevLoopEnding, JevLoopParams } from '@/execution/jevTypes'
 import { MAX_ITERATIONS } from '@/execution/stepTypes'
 import { TASK_MEMORY_WAIT_MS } from '@/const/voice'
@@ -24,16 +24,37 @@ import { waitForSettle } from '@/verification/waitForSettle'
 
 export type DoingRun = Pick<
   JevLoopParams,
-  'taskId' | 'values' | 'finalAction' | 'mode' | 'lastInteraction' | 'startIteration' | 'rescued'
+  | 'taskId'
+  | 'values'
+  | 'finalAction'
+  | 'mode'
+  | 'answerAfter'
+  | 'lastInteraction'
+  | 'startIteration'
+  | 'rescued'
 > & {
   goal: string
   userWords: string
   memoryReady?: Promise<void>
+  fromFollowUp?: boolean
 }
 
 const RESUME_WINDOW_MS = 20_000
 
-const RESCUE_ENDINGS = new Set<JevLoopEnding>(['stuck', 'repeated-stuck', 'capped', 'no-action'])
+const RESCUE_ENDINGS = new Set<JevLoopEnding>(['stuck', 'capped', 'no-action'])
+
+const EXPLAIN_ENDINGS = new Set<JevLoopEnding>(['partly-done', 'unverified', 'value-lost'])
+
+const EXPLAIN_QUESTION =
+  'say in a sentence or two what got done and what is still not done, and why, if the page shows a reason'
+
+const ANSWER_ENDINGS = new Set<JevLoopEnding>([
+  'done',
+  'goal-reached',
+  'repeated-done',
+  'partly-done',
+  'unverified',
+])
 
 type DoingLoopDeps = ActionHandlers & {
   readRelatedStatus: (target: string) => Promise<string | undefined>
@@ -43,7 +64,14 @@ type DoingLoopDeps = ActionHandlers & {
     synonyms: string[],
     onSettled?: (update: DiscoveryUpdate) => void,
   ) => void
+  answerAfterTask: (question: string, userWords: string) => void
   onThinkingChange?: (thinking: boolean) => void
+}
+
+function followUpFor(run: DoingRun, ending: JevLoopEnding): string | undefined {
+  if (run.fromFollowUp) return undefined
+  if (run.answerAfter && ANSWER_ENDINGS.has(ending)) return run.answerAfter
+  return EXPLAIN_ENDINGS.has(ending) ? EXPLAIN_QUESTION : undefined
 }
 
 export function useDoingLoop({
@@ -54,6 +82,7 @@ export function useDoingLoop({
   readRelatedStatus,
   applyNarration,
   startDiscovery,
+  answerAfterTask,
   onThinkingChange,
 }: DoingLoopDeps) {
   const controllerRef = useRef<AbortController | null>(null)
@@ -99,10 +128,16 @@ export function useDoingLoop({
     if (outcome.detail?.error) showErrorNotice(outcome.detail.error)
 
     const rescue =
-      !signal.aborted && !run.rescued && run.mode !== 'demo' && RESCUE_ENDINGS.has(outcome.ending)
-    const ending = rescue ? narrateJevRescue() : narrateJevEnding(outcome)
+      !signal.aborted &&
+      !run.rescued &&
+      run.mode !== 'demo' &&
+      RESCUE_ENDINGS.has(outcome.ending) &&
+      !filledAField(outcome)
+    const answerAfter = signal.aborted ? undefined : followUpFor(run, outcome.ending)
+    const ending = rescue ? narrateJevRescue() : answerAfter ? null : narrateJevEnding(outcome)
     applyNarration(ending)
     traceJev(run.taskId, 'bui said', ending?.speech ?? '(nothing)')
+    if (answerAfter) traceJev(run.taskId, 'answer after', answerAfter)
     jevLive.spoken(run.taskId, ending?.speech ?? '')
 
     const task = toTaskOutcome(outcome, ending?.speech ?? '')
@@ -118,6 +153,9 @@ export function useDoingLoop({
     )
 
     if (rescue) rescueWithDiscovery(run, outcome.lastInteraction, signal)
+    if (!answerAfter || signal.aborted) return
+    await waitForSettle(window.location.href)
+    if (!signal.aborted) answerAfterTask(answerAfter, run.userWords)
   }
 
   function rescueWithDiscovery(
@@ -150,6 +188,7 @@ export function useDoingLoop({
         values: run.values,
         finalAction: run.finalAction,
         mode: run.mode,
+        answerAfter: run.answerAfter,
         rescued: true,
       })
       void saveDoingTask(checkpoint).then(() => location.assign(found.url))
@@ -188,6 +227,7 @@ export function useDoingLoop({
         values: task.values,
         finalAction: task.finalAction,
         mode: task.mode,
+        answerAfter: task.answerAfter,
         lastInteraction,
         startIteration: task.iterationCount + (task.pendingAction ? 1 : 0),
         rescued: task.rescued,

@@ -59,7 +59,12 @@ type BuiConversationHandlers = ActionHandlers & {
 
 type TurnOrigin =
   | { kind: 'voice'; recording: VoiceRecordingEvent }
-  | { kind: 'proactive'; pendingReply: PendingReply | null; pendingJobId?: number }
+  | {
+      kind: 'proactive'
+      pendingReply: PendingReply | null
+      pendingJobId?: number
+      followUp?: { question: string; userWords: string }
+    }
 
 export function useBuiConversation({
   onPointToElement,
@@ -83,6 +88,7 @@ export function useBuiConversation({
   const annotationControllerRef = useRef<AbortController | null>(null)
   const resumeOfferRef = useRef<PendingReply | null>(null)
   const lastSignedOutNoticeRef = useRef(0)
+  const followUpTurnIdRef = useRef<string | null>(null)
 
   const speech = useSpeechOutput({ onAwaitingSpeechChange, onSpeakingChange, onAudioErrorChange })
   const workspace = useWorkspacePanel()
@@ -101,6 +107,12 @@ export function useBuiConversation({
     readRelatedStatus: onReadRelatedStatus,
     applyNarration: speech.applyNarration,
     startDiscovery,
+    answerAfterTask: (question, userWords) =>
+      void sendTurnRequest({
+        kind: 'proactive',
+        pendingReply: null,
+        followUp: { question, userWords },
+      }),
     onThinkingChange,
   })
 
@@ -172,6 +184,8 @@ export function useBuiConversation({
       values: action.values,
       finalAction: action.finalAction,
       mode: action.mode,
+      answerAfter: turn.turnId === followUpTurnIdRef.current ? undefined : action.answerAfter,
+      fromFollowUp: turn.turnId === followUpTurnIdRef.current,
       memoryReady: turn.memorySaved,
     })
   }
@@ -207,6 +221,8 @@ export function useBuiConversation({
   async function sendTurnRequest(origin: TurnOrigin) {
     const turnId = crypto.randomUUID()
     activeTurnIdRef.current = turnId
+    const followUp = origin.kind === 'proactive' ? origin.followUp : undefined
+    followUpTurnIdRef.current = followUp ? turnId : null
     onThinkingChange?.(true)
     speech.setIsAwaitingSpeech(true)
     speech.setAudioError(false)
@@ -225,6 +241,7 @@ export function useBuiConversation({
     const session = createTurnSession({
       turnId,
       memory,
+      answeringFor: followUp?.userWords,
       isActive: () => activeTurnIdRef.current === turnId,
       pendingSpeech: () => pendingSpeechRef.current,
       enqueueClip: speech.enqueueClip,
@@ -265,6 +282,7 @@ export function useBuiConversation({
       pendingReply: pendingReplyFor(origin),
       recorded,
       pendingJobId,
+      followUp: followUp && { question: followUp.question },
     })
 
     sendMessage(request).catch((error) => session.failToSend(errorFromCaught('extension', error)))

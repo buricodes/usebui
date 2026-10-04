@@ -6,6 +6,7 @@ import type {
   BrowserContext,
   GestureCandidate,
   PendingReply,
+  TaskFollowUp,
   TurnPayload,
 } from '@/types/api/models.generated'
 
@@ -23,6 +24,7 @@ type TurnRequestInput = {
   pendingReply: PendingReply | null
   recorded: RecordedTurn
   pendingJobId?: number
+  followUp?: TaskFollowUp
 }
 
 function nonEmpty<T>(list: T[] | undefined): T[] | undefined {
@@ -41,6 +43,7 @@ export function buildTurnRequest(input: TurnRequestInput): TurnMessageRequest {
     pageChanges: nonEmpty(recorded.pageChanges),
     journey: nonEmpty(recorded.journey),
     pendingJobId: input.pendingJobId,
+    followUp: input.followUp,
   }
   const base = { type: BUI_TURN_MESSAGE, turnId: input.turnId } as const
 

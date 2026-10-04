@@ -10,8 +10,12 @@ const CONFUSED_REPLY_PATTERNS = [
   /\bpage snapshot\b/i,
 ]
 
-function looksLikeConfusedReply(value: string): boolean {
-  if (value.length > 240) return true
+const MULTI_LINE_KINDS = new Set(['textarea', 'contenteditable'])
+const MAX_SINGLE_LINE_CHARS = 240
+
+export function looksLikeConfusedReply(value: string, fieldKind?: string): boolean {
+  const multiLine = fieldKind !== undefined && MULTI_LINE_KINDS.has(fieldKind)
+  if (!multiLine && value.length > MAX_SINGLE_LINE_CHARS) return true
   return CONFUSED_REPLY_PATTERNS.some((pattern) => pattern.test(value))
 }
 
@@ -34,5 +38,8 @@ export async function generateFieldContent(
   const result = await requestFromBackground(request)
   if (!result.ok) return result
   const value = typeof result.data === 'string' ? result.data.trim() : ''
-  return { ok: true, data: value && !looksLikeConfusedReply(value) ? value : '' }
+  return {
+    ok: true,
+    data: value && !looksLikeConfusedReply(value, question.fieldKind) ? value : '',
+  }
 }
