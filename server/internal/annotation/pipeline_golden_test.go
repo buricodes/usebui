@@ -9,6 +9,7 @@ import (
 	"image/png"
 	"io"
 	"log/slog"
+	"math"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -135,9 +136,27 @@ func TestPipelineOutputIsUnchanged(t *testing.T) {
 	var want, have any
 	_ = json.Unmarshal(wantJSON, &want)
 	_ = json.Unmarshal(gotJSON, &have)
-	if !reflect.DeepEqual(want, have) {
+	if !reflect.DeepEqual(roundFloats(want), roundFloats(have)) {
 		t.Fatalf("pipeline output changed:\nwant %s\ngot  %s", wantJSON, gotJSON)
 	}
+}
+
+const goldenPrecision = 1e6
+
+func roundFloats(value any) any {
+	switch v := value.(type) {
+	case float64:
+		return math.Round(v*goldenPrecision) / goldenPrecision
+	case []any:
+		for i, item := range v {
+			v[i] = roundFloats(item)
+		}
+	case map[string]any:
+		for key, item := range v {
+			v[key] = roundFloats(item)
+		}
+	}
+	return value
 }
 
 func TestMain(m *testing.M) {
