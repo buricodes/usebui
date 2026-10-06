@@ -6,7 +6,7 @@ import (
 	"server-bui/internal/uicomponent"
 )
 
-const TurnActionPromptVersion = "v31"
+const TurnActionPromptVersion = "v33"
 
 var TurnActionSystemInstruction = turnSection0Identity +
 	"\n\n" + turnSection1Inputs +

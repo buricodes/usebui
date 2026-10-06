@@ -92,7 +92,9 @@ func (r *run) composePrompt(transcript string, pendingJob *models.PendingJob) (s
 		"recentTurnCount", len(req.RecentTurns),
 		"hasPendingReply", req.PendingReply != nil,
 		"pageChanges", len(req.Activity.PageChanges),
+		global.UserText("page", req.BrowserContext.Title),
 		"journeyPages", len(req.Activity.Journey),
+		global.UserText("journeyTitles", req.Activity.JourneyTitles()),
 		"journeyPassedThrough", req.Activity.PassedThrough(),
 		"journeyShrunk", journeyShrunk,
 		"activityBytes", len(prompt.FormatSpokenActivity(activity)),
@@ -116,6 +118,7 @@ func (r *run) say(text string) {
 	}
 	index := r.spoken
 	r.spoken++
+	global.Logger.Info("bui said", "index", index, global.UserText("text", text))
 	r.out.Emit(models.TurnEventNameSentence, models.ReplySentenceEvent{Index: index, Text: text})
 	if err != nil {
 		r.out.Error(models.ErrorStageTTS, err)

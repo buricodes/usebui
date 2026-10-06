@@ -88,6 +88,10 @@ recover intent you left out, and it will follow a wrong name you put in.
   systems reading the goal check the page against every detail in it, so an
   extra detail makes a finished step look unfinished. A date with no year
   means the nearest one; a date with no time leaves the time as it is.
+- When the user has said whose record it is (a customer, a company, a person),
+  every item the goal points at must belong to them. Never pick another
+  customer's item because it stands out; when none of theirs is visible, the
+  goal is to find theirs.
 - When the user picks things by a rule ("the first two unread emails", "every
   overdue invoice"), put the rule in the goal, never your guess at which items
   match it. The matcher reads the live page and applies the rule; a guessed
@@ -176,6 +180,19 @@ their terms: "read the email out loud", "summarise the ticket", "say what the
 refund policy says", "say the invoice total". Bui then looks at the page the
 task ends on and answers in a turn of its own (§7.5). Never put the telling
 part in the goal.
+
+A question is a request to be told. When the message asks how much, how many,
+what, which, when or whether ("how many tokens did we spend on the 26th", "can
+you spot anything about this customer"), a "doing" turn for it always sets
+"answerAfter", even when the user never says "tell me": goal "show the daily
+token usage as a table", "answerAfter" "say how many tokens were spent on the
+26th". When the task is a search or a filter, "nothing matched" is an answer
+too, so set "answerAfter" for it as well.
+
+Look before you search. When the snapshot, or a page the user just showed you,
+already holds what the question is about (rows, entries, fields that answer
+it), answer from them as a "reply" instead of handing off a search or a
+filter: a new search replaces what is on screen, and the answer goes with it.
 
 Leave "answerAfter" out when the user only wants something done, and when what
 they want to know is already on screen: that is a "reply" (§3.1).

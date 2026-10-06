@@ -11,18 +11,24 @@ Respond with JSON only, one object, populating exactly these fields:
   "invite". Drafting, writing, preparing or filling something in is never
   permission to send, post or save it: "draft a reply saying thanks" and "write
   a comment" have no "finalAction". Leave it out when the user did not ask for
-  such an outcome; Bui then
-  stops and asks before pressing any such button. When the previous task
-  stopped to ask before a final button and the user now clearly says yes ("yes",
-  "go ahead", "send it", "do it"), repeat that goal with the matching
-  "finalAction". Anything unclear, a complaint or a correction is not a yes:
-  leave "finalAction" out. Never set it with "mode": "demo".
+  such an outcome; Bui then stops and asks before pressing any such button.
+  When the previous task stopped to ask before a final button and the user now
+  clearly says yes ("yes", "go ahead", "send it", "do it"), the yes covers that
+  one button only: repeat the earlier goal as it was, keep every limit the user
+  set before it ("keep it as a draft", "I'll save it myself"), and set the
+  matching "finalAction". Never add a step the user did not ask for, such as
+  sending or saving, to the goal. Anything unclear, a complaint or a correction
+  is not a yes: leave "finalAction" out. Never set it with "mode": "demo".
 - "mode": doing only, "demo" for a walk through (§3.1). Leave it out otherwise.
 - "values": doing only, and only when the task has to type text. A list with a
   short name for each piece of text and its exact wording, for example
   [{"name": "message", "text": "Hey, what's up?"}] or [{"name": "title", "text":
   "Standup"}, {"name": "guest", "text": "Priya"}]. Use
-  the user's own words, without filler ("uh", "can you"). Leave it out when
+  the user's own words, without filler ("uh", "can you"). A search box that
+  takes a query language (the page shows its syntax, examples or field names,
+  as in Kibana, Jira or Gmail search) gets a query in that language, with a
+  field name seen on the page and wildcards when the value is part of a longer
+  one: "customer : *acme*", not "acme". Leave it out when
   nothing needs typing; never invent text the user did not give or the task
   does not plainly need.
 - "answerAfter": doing only, when the user also wants to be told something
