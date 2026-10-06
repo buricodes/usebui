@@ -28,6 +28,7 @@ export type JevLoopEnding =
   | 'partly-done'
   | 'refused'
   | 'demo-stopped'
+  | 'left-for-user'
   | 'needs-consent'
   | 'no-field'
   | 'value-lost'

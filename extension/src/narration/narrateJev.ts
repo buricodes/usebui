@@ -218,6 +218,13 @@ const ENDING_LINES: Record<JevLoopEnding, EndingLine> = {
   refused: refusedLine,
   'demo-stopped': (outcome) =>
     `That's the whole process, right up to "${labelOf(outcome, 'the last button')}". I stopped before pressing it, so nothing's saved.`,
+  'left-for-user': (outcome) => {
+    const label = labelOf(outcome, 'the last button')
+    return oneOf(
+      `All filled in. I've left "${label}" for you to press.`,
+      `That's ready for you. "${label}" is all yours.`,
+    )
+  },
   'needs-consent': (outcome) => {
     const label = labelOf(outcome, 'that')
     return oneOf(`Ready to press "${label}". Shall I go ahead?`, `Want me to hit "${label}"?`)

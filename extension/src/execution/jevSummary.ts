@@ -77,8 +77,10 @@ const ENDING_DESCRIPTIONS: Record<JevLoopEnding, string> = {
   refused:
     'stopped, the next click was a payment or account step or a secret field, which Bui never does',
   'demo-stopped': 'demo finished: stopped before the final button, nothing was saved or sent',
+  'left-for-user':
+    'finished: everything is filled in and the final button is left for the user, as they asked to keep it as a draft',
   'needs-consent':
-    'paused before a final button the user did not ask for; waiting for the user to say yes (then repeat the goal with that finalAction)',
+    'paused before a final button the user did not ask for; a yes covers that one button only (repeat the same goal, keep its limits, with that finalAction)',
   'no-field': 'stopped, Jev wanted to type but no text field was on the page, even after waiting',
   'partly-done':
     'stopped, Jev chose done but its own score said the request was not fully complete',

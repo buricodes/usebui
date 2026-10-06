@@ -53,6 +53,7 @@ const ANSWER_ENDINGS = new Set<JevLoopEnding>([
   'done',
   'goal-reached',
   'repeated-done',
+  'left-for-user',
   'partly-done',
   'unverified',
 ])

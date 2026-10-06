@@ -31,6 +31,11 @@ export function goalScoreOf(decision: DecideResult): number {
   return decision.goalDone ?? decision.goalProbability
 }
 
+function doneScoreOf(decision: DecideResult): number {
+  const goalScore = goalScoreOf(decision)
+  return decision.action === 'done' ? Math.max(goalScore, decision.goalProbability) : goalScore
+}
+
 export function blockedEnding(decision: DecideResult): Ending | null {
   if (
     decision.blocker &&
@@ -39,7 +44,9 @@ export function blockedEnding(decision: DecideResult): Ending | null {
   ) {
     return { ending: 'blocked', detail: { blocker: decision.blocker } }
   }
-  if (decision.isActionable < MIN_ACTIONABLE_CONFIDENCE) return { ending: 'not-actionable' }
+  if (decision.action !== 'done' && decision.isActionable < MIN_ACTIONABLE_CONFIDENCE) {
+    return { ending: 'not-actionable' }
+  }
   return null
 }
 
@@ -54,7 +61,7 @@ export function doneEnding(
     (goalScore >= GOAL_PROBABILITY_THRESHOLD && !isConfidentNewStep(decision, history))
   if (!claimsDone) return null
   if (!lastStepConfirmed(steps)) return { ending: 'unverified' }
-  if (goalScore < GOAL_PROBABILITY_THRESHOLD) return { ending: 'partly-done' }
+  if (doneScoreOf(decision) < GOAL_PROBABILITY_THRESHOLD) return { ending: 'partly-done' }
   return { ending: decision.action === 'done' ? 'done' : 'goal-reached' }
 }
 

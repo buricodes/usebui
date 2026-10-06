@@ -40,6 +40,10 @@ describe('blockedEnding', () => {
   it('stops when the request is not actionable on this page', () => {
     expect(blockedEnding(decision({ isActionable: 0.2 }))).toEqual({ ending: 'not-actionable' })
   })
+
+  it('lets Jev finish on a page with nothing left to do', () => {
+    expect(blockedEnding(decision({ action: 'done', isActionable: 0.46 }))).toBeNull()
+  })
 })
 
 describe('targetEnding', () => {
@@ -82,6 +86,16 @@ describe('doneEnding', () => {
     expect(doneEnding(done, [], [step({ changes: [], tripwires: [] })])).toEqual({
       ending: 'unverified',
     })
+  })
+
+  it('counts a done as finished when Jev is sure the goal is reached', () => {
+    const done = decision({ action: 'done', goalDone: 0.58, goalProbability: 0.94 })
+    expect(doneEnding(done, [], [step({})])).toEqual({ ending: 'done' })
+  })
+
+  it('calls a done partly done when Jev doubts the goal', () => {
+    const doubtful = decision({ action: 'done', goalDone: 0.4, goalProbability: 0.36 })
+    expect(doneEnding(doubtful, [], [step({})])).toEqual({ ending: 'partly-done' })
   })
 
   it('does not end while Jev still wants a step', () => {

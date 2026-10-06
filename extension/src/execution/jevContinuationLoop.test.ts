@@ -95,7 +95,7 @@ function decision(overrides: Partial<DecideResult> = {}): DecideResult {
 const done = () =>
   decision({ action: 'done', target: undefined, goalDone: 0.95, goalProbability: 0.95 })
 
-async function run(script: DecideResult[]) {
+async function run(script: DecideResult[], userWords = 'open it') {
   decisions.splice(0, decisions.length, ...script)
   const result: StepResult = {
     verification: {
@@ -111,7 +111,7 @@ async function run(script: DecideResult[]) {
   const outcome = await runJevContinuationLoop({
     taskId: 'task',
     userRequest: 'open the first email',
-    userWords: 'open it',
+    userWords,
     executeStep: async () => {
       calls.act += 1
       return result
@@ -180,6 +180,17 @@ describe('runJevContinuationLoop', () => {
       targetRanking: [{ id: 'b2', label: 'button Send', probability: 0.95 }],
     })
     expect(await run([send])).toMatchSnapshot()
+  })
+
+  it('leaves the final button to the user who asked for a draft', async () => {
+    const send = decision({
+      target: 'b2',
+      targetRanking: [{ id: 'b2', label: 'button Send', probability: 0.95 }],
+    })
+    expect(await run([send], "fill it in, I'll send it myself")).toMatchObject({
+      ending: 'left-for-user',
+      detail: { verb: 'send' },
+    })
   })
 
   it('recovers from repeating a step, then gives up', async () => {

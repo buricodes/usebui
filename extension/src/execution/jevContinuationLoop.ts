@@ -56,7 +56,7 @@ import type {
   JevLoopParams,
   JevStepRecord,
 } from './jevTypes'
-import { checkAction, confirmFinalAction } from './safetyGate'
+import { checkAction, confirmFinalAction, keepsAsDraft } from './safetyGate'
 import { actionTarget, MAX_DECISIONS, MAX_ITERATIONS } from './stepTypes'
 import type { StepResult } from './stepTypes'
 
@@ -346,6 +346,7 @@ class JevRun {
       fromVision,
       target,
       targetLabel,
+      expected: decision.expected,
     })
     if (refused) return refused
 
@@ -481,9 +482,9 @@ class JevRun {
     action: ExecutableAction,
     actedElement: HTMLElement | null,
     iteration: number,
-    about: { fromVision: boolean; target?: string; targetLabel?: string },
+    about: { fromVision: boolean; target?: string; targetLabel?: string; expected?: string },
   ): JevLoopOutcome | null {
-    const verdict = checkAction(action, actedElement)
+    const verdict = checkAction(action, actedElement, about.expected)
     const { mode } = this.params
     const finalAllowed =
       verdict.kind === 'final' && verdict.verb === this.allowedFinalAction && mode !== 'demo'
@@ -518,7 +519,8 @@ class JevRun {
       return this.end('demo-stopped', { label: verdict.label, verb: verdict.verb })
     }
     if (verdict.kind === 'final' && this.allowedFinalAction !== verdict.verb) {
-      return this.end('needs-consent', { label: verdict.label, verb: verdict.verb })
+      const ending = keepsAsDraft(this.params.userWords) ? 'left-for-user' : 'needs-consent'
+      return this.end(ending, { label: verdict.label, verb: verdict.verb })
     }
     return null
   }
