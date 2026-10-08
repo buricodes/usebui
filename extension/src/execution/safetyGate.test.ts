@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 
-import { checkAction, confirmFinalAction } from './safetyGate'
+import { checkAction, confirmFinalAction, keepsAsDraft } from './safetyGate'
 
 function mount(html: string): HTMLElement {
   document.body.innerHTML = html
@@ -108,6 +108,17 @@ describe('checkAction', () => {
     })
   })
 
+  it('lets an ordinary button through when it only sits inside a form', () => {
+    const element = mount(
+      '<form><input name="qty"><button data-target>Price history</button></form>',
+    )
+    expect(checkAction(click, element)).toEqual({ kind: 'free' })
+    const addToBasket = mount(
+      '<form><input data-target type="submit" value="Add to basket"></form>',
+    )
+    expect(checkAction(click, addToBasket)).toMatchObject({ kind: 'final' })
+  })
+
   it('treats a form submit button as a final save', () => {
     const element = mount('<form><button data-target type="submit">Continue</button></form>')
     expect(checkAction(click, element)).toMatchObject({ kind: 'final', verb: 'save' })
@@ -116,6 +127,29 @@ describe('checkAction', () => {
   it('never stops on ticking a checkbox or option', () => {
     const element = mount('<div data-target role="checkbox">Delete after reading</div>')
     expect(checkAction(click, element)).toEqual({ kind: 'free' })
+  })
+
+  it('lets a button through when it only opens the form', () => {
+    for (const html of [
+      '<button data-target aria-haspopup="dialog">Send feedback</button>',
+      '<button data-target aria-expanded="false">Schedule</button>',
+    ]) {
+      expect(checkAction(click, mount(html))).toEqual({ kind: 'free' })
+    }
+    const invite = mount('<input placeholder="Search"><button data-target>Invite user</button>')
+    expect(checkAction(click, invite, 'dialog_opens')).toEqual({ kind: 'free' })
+    expect(checkAction(click, invite)).toMatchObject({ kind: 'final', verb: 'invite' })
+  })
+
+  it('still stops on an opener once something has been typed, or on delete', () => {
+    for (const html of [
+      '<input value="hi there"><button data-target>Send</button>',
+      '<textarea>hi there</textarea><button data-target>Publish</button>',
+      '<button data-target aria-haspopup="dialog">Delete project</button>',
+      '<div role="dialog"><button data-target>Invite</button></div>',
+    ]) {
+      expect(checkAction(click, mount(html), 'dialog_opens')).toMatchObject({ kind: 'final' })
+    }
   })
 
   it('lets a long label through unless it submits a form', () => {
@@ -141,5 +175,22 @@ describe('confirmFinalAction', () => {
 
   it('keeps it when there are no user words to check', () => {
     expect(confirmFinalAction('save', undefined)).toBe('save')
+  })
+})
+
+describe('keepsAsDraft', () => {
+  it('hears a request to stop before the final button', () => {
+    for (const words of [
+      'try drafting that invite, just keep it draft',
+      "fill it in but don't send it",
+      "set the role to owner, I'll save it myself",
+    ]) {
+      expect(keepsAsDraft(words)).toBe(true)
+    }
+  })
+
+  it('does not hear it in a plain request', () => {
+    expect(keepsAsDraft('invite Sam as an owner')).toBe(false)
+    expect(keepsAsDraft(undefined)).toBe(false)
   })
 })

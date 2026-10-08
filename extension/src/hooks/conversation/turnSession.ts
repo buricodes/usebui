@@ -31,6 +31,7 @@ export type TurnSessionDeps = {
   isActive: () => boolean
   pendingSpeech: () => PendingSpeech | null
   enqueueClip: (item: SpeechItem) => void
+  pointAt?: (refs: string[]) => void
   stopAllAudio: () => void
   setAwaitingSpeech: (waiting: boolean) => void
   setSpeaking: (speaking: boolean) => void
@@ -64,6 +65,10 @@ function toWorkspaceBlock(raw: UIBlockEvent): WorkspaceBlock {
   }
 }
 
+function markSaid(pending: PendingSpeech | null, id: string) {
+  if (pending) pending.unsaid = pending.unsaid.filter((sentence) => sentence.id !== id)
+}
+
 export function createTurnSession(deps: TurnSessionDeps) {
   const { turnId } = deps
   let stopListening = () => {}
@@ -75,6 +80,7 @@ export function createTurnSession(deps: TurnSessionDeps) {
   let transcript = ''
   let pageTitle = ''
   let activity: string[] = []
+  const pointers = new Map<string, string[]>()
   let markMemorySaved: () => void = () => {}
   const memorySaved = new Promise<void>((resolve) => {
     markMemorySaved = resolve
@@ -91,11 +97,6 @@ export function createTurnSession(deps: TurnSessionDeps) {
     if (voiceFailed) deps.setUnspokenText(spokenText)
   }
 
-  function markSaid(id: string) {
-    const pending = deps.pendingSpeech()
-    if (pending) pending.unsaid = pending.unsaid.filter((sentence) => sentence.id !== id)
-  }
-
   function enqueueTurnAudio(id: string, text: string, b64: string) {
     clipsQueued += 1
     deps.enqueueClip({
@@ -105,9 +106,10 @@ export function createTurnSession(deps: TurnSessionDeps) {
       onStart: () => {
         deps.setAwaitingSpeech(false)
         deps.setSpeaking(true)
+        deps.pointAt?.(pointers.get(id) ?? [])
       },
       onEnd: () => {
-        markSaid(id)
+        markSaid(deps.pendingSpeech(), id)
         clipsEnded += 1
         if (streamDone && clipsEnded >= clipsQueued) deps.setSpeaking(false)
       },
@@ -166,13 +168,13 @@ export function createTurnSession(deps: TurnSessionDeps) {
           withActivity,
         })
         break
-      case 'reply.sentence':
+      case 'reply.sentence': {
+        const id = `${turnId}-sentence-${message.data.index}`
         appendSpokenText(message.data.text)
-        deps.pendingSpeech()?.unsaid.push({
-          id: `${turnId}-sentence-${message.data.index}`,
-          text: message.data.text,
-        })
+        deps.pendingSpeech()?.unsaid.push({ id, text: message.data.text })
+        if (message.data.refs) pointers.set(id, message.data.refs)
         break
+      }
       case 'audio.chunk':
         enqueueTurnAudio(`${turnId}-sentence-${message.data.sentenceIndex}`, '', message.data.b64)
         break
@@ -230,4 +232,13 @@ export function createTurnSession(deps: TurnSessionDeps) {
       finish()
     },
   }
+}
+
+export function noteActionLine(
+  pending: PendingSpeech | null,
+  action: { type: string; text: string },
+): void {
+  if (!pending) return
+  pending.replyText = action.text
+  pending.finished = action.type !== 'discover'
 }

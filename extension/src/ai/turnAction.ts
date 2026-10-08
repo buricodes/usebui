@@ -25,3 +25,5 @@ export type TurnAction =
     }
   | { type: 'annotate'; text: string; goal: string }
   | { type: 'discover'; text: string; goal: string; synonyms: string[] }
+  | { type: 'open'; text: string; url: string }
+  | { type: 'research'; text: string; goal: string; refs: string[] }

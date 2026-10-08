@@ -86,6 +86,11 @@ import {
   type LoadTaskRequest,
   type SaveTaskRequest,
 } from '@/services/tasks/protocol'
+import {
+  BUI_RESEARCH_MESSAGE,
+  type ResearchedPage,
+  type ResearchRequest,
+} from '@/services/research/protocol'
 import { BUI_TRACE_MESSAGE, type TraceMessageRequest } from '@/services/trace/protocol'
 import {
   BUI_TRUSTED_INPUT_MESSAGE,
@@ -167,6 +172,7 @@ export interface MessageMap {
   [BUI_TRACE_MESSAGE]: Entry<TraceMessageRequest>
   [BUI_SPEAK_MESSAGE]: Entry<SpeakMessageRequest, BackendResult<SpeechPayload>>
   [BUI_TRUSTED_INPUT_MESSAGE]: Entry<TrustedInputRequest, TrustedInputResult>
+  [BUI_RESEARCH_MESSAGE]: Entry<ResearchRequest, ResearchedPage[]>
   [BUI_SIGNED_OUT_NOTICE_MESSAGE]: Entry<SignedOutNoticeRequest, BackendResult<SpeechPayload>>
 
   [BUI_TURN_MESSAGE]: Entry<TurnMessageRequest>

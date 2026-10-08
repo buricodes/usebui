@@ -77,8 +77,10 @@ const ENDING_DESCRIPTIONS: Record<JevLoopEnding, string> = {
   refused:
     'stopped, the next click was a payment or account step or a secret field, which Bui never does',
   'demo-stopped': 'demo finished: stopped before the final button, nothing was saved or sent',
+  'left-for-user':
+    'finished: everything is filled in and the final button is left for the user, as they asked to keep it as a draft',
   'needs-consent':
-    'paused before a final button the user did not ask for; waiting for the user to say yes (then repeat the goal with that finalAction)',
+    'paused before a final button the user did not ask for; a yes covers that one button only (repeat the same goal, keep its limits, with that finalAction)',
   'no-field': 'stopped, Jev wanted to type but no text field was on the page, even after waiting',
   'partly-done':
     'stopped, Jev chose done but its own score said the request was not fully complete',
@@ -88,17 +90,43 @@ const ENDING_DESCRIPTIONS: Record<JevLoopEnding, string> = {
     'stopped, a field Bui had set went back to its earlier value and was not set again, so the task is not finished',
 }
 
-export function filledAField(outcome: JevLoopOutcome): boolean {
-  return outcome.steps.some(
-    (step) => step.action.type === 'fill' && step.verification.fieldValueConfirmed !== false,
+const ON_PAGE_ACTIONS = new Set(['fill', 'slide', 'check', 'uncheck', 'press'])
+
+export function workedOnThisPage(outcome: JevLoopOutcome): boolean {
+  const wanted = outcome.finalDecision?.action
+  return (
+    outcome.steps.some((step) => ON_PAGE_ACTIONS.has(step.action.type)) ||
+    (!!wanted && ON_PAGE_ACTIONS.has(wanted))
   )
 }
 
-export function toTaskOutcome(outcome: JevLoopOutcome, spokenEnding: string): TaskOutcome {
+export function describeEndingContext(outcome: JevLoopOutcome): string {
+  const last = outcome.steps.at(-1)
+  const options = outcome.detail?.options
+  const wanted = outcome.finalDecision
+  const target = wanted?.targetRanking?.[0]?.label
+  return [
+    last ? `Last step: ${describeJevStep(last)}.` : '',
+    wanted && target ? `It was trying to ${wanted.action} ${target}.` : '',
+    options?.length ? `The look-alike choices: ${options.join(' or ')}.` : '',
+  ]
+    .filter(Boolean)
+    .join(' ')
+}
+
+export function actedIn(outcome: JevLoopOutcome): boolean {
+  return outcome.steps.length > 0 || outcome.stepsBeforeResume > 0
+}
+
+export function describeEnding(outcome: JevLoopOutcome): string {
   const label = outcome.detail?.label
   const verb = outcome.detail?.verb
-  const detail = label ? ` (button "${label}"${verb ? `, a ${verb} action` : ''})` : ''
-  const described = ENDING_DESCRIPTIONS[outcome.ending] + detail
+  const detail = label ? ` (button "${label}"${verb ? `, a final ${verb} step` : ''})` : ''
+  return ENDING_DESCRIPTIONS[outcome.ending] + detail
+}
+
+export function toTaskOutcome(outcome: JevLoopOutcome, spokenEnding: string): TaskOutcome {
+  const described = describeEnding(outcome)
   const last = outcome.lastInteraction
   return {
     userRequest: outcome.goal,

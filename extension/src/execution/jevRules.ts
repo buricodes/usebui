@@ -23,12 +23,40 @@ const AMBIGUOUS_TOP_PROBABILITY = 0.35
 const AMBIGUOUS_MARGIN = 0.08
 const MULTIPLE_ITEMS_CONFIDENCE = 0.6
 const MIN_SHARED_WORD_CHARS = 3
+const UNSURE_DONE_MARGIN = 0.15
+const UNFINISHED_GOAL = 0.5
+const CLEAR_STEP_CONFIDENCE = 0.7
+const SURE_NOT_ACTIONABLE = 0.3
 export const NO_TARGET = 'none'
 
 type Ending = { ending: JevLoopEnding; detail?: JevEndingDetail }
 
 export function goalScoreOf(decision: DecideResult): number {
   return decision.goalDone ?? decision.goalProbability
+}
+
+function doneScoreOf(decision: DecideResult): number {
+  const goalScore = goalScoreOf(decision)
+  return decision.action === 'done' ? Math.max(goalScore, decision.goalProbability) : goalScore
+}
+
+export function settleUnsureDone(decision: DecideResult): DecideResult {
+  if (decision.action !== 'done' || goalScoreOf(decision) >= UNFINISHED_GOAL) return decision
+  const scores = decision.actionProbabilities ?? {}
+  const [runnerUp] = Object.entries(scores)
+    .filter(([action]) => action !== 'done')
+    .sort(([, a], [, b]) => b - a)
+  if (!runnerUp || (scores.done ?? 1) - runnerUp[1] > UNSURE_DONE_MARGIN) return decision
+  return { ...decision, action: runnerUp[0] as DecideResult['action'] }
+}
+
+function hasClearStep(decision: DecideResult): boolean {
+  return (
+    !!decision.target &&
+    decision.target !== NO_TARGET &&
+    decision.confidence >= CLEAR_STEP_CONFIDENCE &&
+    decision.targetConfidence >= CLEAR_STEP_CONFIDENCE
+  )
 }
 
 export function blockedEnding(decision: DecideResult): Ending | null {
@@ -39,8 +67,9 @@ export function blockedEnding(decision: DecideResult): Ending | null {
   ) {
     return { ending: 'blocked', detail: { blocker: decision.blocker } }
   }
-  if (decision.isActionable < MIN_ACTIONABLE_CONFIDENCE) return { ending: 'not-actionable' }
-  return null
+  if (decision.action === 'done' || decision.isActionable >= MIN_ACTIONABLE_CONFIDENCE) return null
+  if (decision.isActionable >= SURE_NOT_ACTIONABLE && hasClearStep(decision)) return null
+  return { ending: 'not-actionable' }
 }
 
 export function doneEnding(
@@ -54,7 +83,7 @@ export function doneEnding(
     (goalScore >= GOAL_PROBABILITY_THRESHOLD && !isConfidentNewStep(decision, history))
   if (!claimsDone) return null
   if (!lastStepConfirmed(steps)) return { ending: 'unverified' }
-  if (goalScore < GOAL_PROBABILITY_THRESHOLD) return { ending: 'partly-done' }
+  if (doneScoreOf(decision) < GOAL_PROBABILITY_THRESHOLD) return { ending: 'partly-done' }
   return { ending: decision.action === 'done' ? 'done' : 'goal-reached' }
 }
 

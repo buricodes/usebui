@@ -62,6 +62,7 @@ export interface ContextNode {
   pressed?: boolean
   expanded?: boolean
   disabled?: boolean
+  modal?: boolean
   children?: ContextNode[]
 }
 export interface FocusedElementInfo {
@@ -262,12 +263,16 @@ export const TurnTypeDoing = 'doing'
 export const TurnTypeAnnotate = 'annotate'
 export const TurnTypeDiscover = 'discover'
 export const TurnTypeBackgroundTask = 'background_task'
+export const TurnTypeOpen = 'open'
+export const TurnTypeResearch = 'research'
 export type TurnType =
   | typeof TurnTypeReply
   | typeof TurnTypeDoing
   | typeof TurnTypeAnnotate
   | typeof TurnTypeDiscover
   | typeof TurnTypeBackgroundTask
+  | typeof TurnTypeOpen
+  | typeof TurnTypeResearch
 export const FinalActionSend = 'send'
 export const FinalActionPost = 'post'
 export const FinalActionSave = 'save'
@@ -463,6 +468,8 @@ export type TrustedInputResult =
   | typeof TrustedInputResultUnavailable
   | typeof TrustedInputResultBlocked
   | typeof TrustedInputResultFailed
+export type FollowUpKind = string
+export const FollowUpKindEnding: FollowUpKind = 'ending'
 
 export interface GestureRect {
   left: number
@@ -512,6 +519,7 @@ export interface TranscriptEvent {
 export interface ReplySentenceEvent {
   index: number
   text: string
+  refs?: string[]
 }
 export interface AudioChunkEvent {
   sentenceIndex: number
@@ -533,6 +541,8 @@ export interface TurnAction {
   finalAction?: FinalAction
   mode?: TurnMode
   answerAfter?: string
+  url?: string
+  refs?: RefList
 }
 export interface ActionEvent extends TurnAction {
   agentName?: AgentName
@@ -601,5 +611,13 @@ export interface TurnPayload {
 }
 export interface TaskFollowUp {
   question: string
+  kind?: FollowUpKind
+  pages?: ResearchedPage[]
 }
+export type RefList = string[]
 export type TextValues = { [key: string]: string }
+export interface ResearchedPage {
+  url: string
+  title: string
+  text: string
+}

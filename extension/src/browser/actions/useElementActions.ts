@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 
-import { centreOf } from '@/lib/geometry'
+import { centreOf, isFullyOnScreen } from '@/lib/geometry'
 import type { Point } from '@/lib/geometry'
 import { CURSOR_ANTICIPATE_DURATION_MS, wait } from '@/lib/timing'
 import {
@@ -11,7 +11,7 @@ import {
 } from '@/browser/actions/elementFiller'
 import { pressKey } from '@/browser/actions/keyPress'
 import { editorShows, isRichEditor, replaceEditorText } from '@/browser/actions/richEditor'
-import { revealOnHover } from '@/browser/actions/reveal'
+import { revealOnHover, visibleStandIn } from '@/browser/actions/reveal'
 import { moveSlider, sliderHolds } from '@/browser/actions/slider'
 import { resolveByRef } from '@/browser/context'
 import { toRef } from '@/browser/context/domTree'
@@ -32,6 +32,11 @@ function resolveTarget(target: string): HTMLElement | null {
   return REF_TARGET_PATTERN.test(trimmed) ? resolveByRef(toRef(trimmed)) : null
 }
 
+function resolveActionTarget(target: string): HTMLElement | null {
+  const element = resolveTarget(target)
+  return element ? visibleStandIn(element) : null
+}
+
 export type FillResult = {
   found: boolean
   valueConfirmed: boolean
@@ -44,15 +49,6 @@ type LocateResult =
   | { status: 'not-found' }
 
 type FoundElement = Extract<LocateResult, { status: 'found' }>
-
-function isFullyOnScreen(rect: DOMRect): boolean {
-  return (
-    rect.top >= 0 &&
-    rect.left >= 0 &&
-    rect.bottom <= window.innerHeight &&
-    rect.right <= window.innerWidth
-  )
-}
 
 async function waitForScrollToStop(element: HTMLElement) {
   let last = element.getBoundingClientRect().top
@@ -107,7 +103,7 @@ export function useElementActions(moveTo: (x: number, y: number) => number) {
   async function locateAndSettle(target: string): Promise<LocateResult> {
     const requestId = ++latestRequest.current
 
-    const element = resolveTarget(target)
+    const element = resolveActionTarget(target)
     if (!element) return { status: 'not-found' }
 
     const settled = await settleOnElement(element, requestId)

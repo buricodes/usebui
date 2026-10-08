@@ -92,6 +92,12 @@ export function dispatchHover(element: HTMLElement, x: number, y: number): HTMLE
   return target
 }
 
+export function keepInThisTab(element: Element): void {
+  const link = element.closest('a[href][target]')
+  if (!(link instanceof HTMLAnchorElement) || link.target === '_self') return
+  if (link.protocol === 'http:' || link.protocol === 'https:') link.target = '_self'
+}
+
 export function dispatchPointerClick(element: HTMLElement, x: number, y: number): void {
   const target = dispatchHover(element, x, y)
   const mouse = mouseAt(x, y)
@@ -101,5 +107,6 @@ export function dispatchPointerClick(element: HTMLElement, x: number, y: number)
   element.focus({ preventScroll: true })
   target.dispatchEvent(new PointerEvent('pointerup', { ...pointer, button: 0, buttons: 0 }))
   target.dispatchEvent(new MouseEvent('mouseup', { ...mouse, button: 0, buttons: 0 }))
+  keepInThisTab(target)
   target.click()
 }

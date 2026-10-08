@@ -1,8 +1,14 @@
 import { lazy, Suspense, useRef, useState } from 'react'
 import { AnimatePresence } from 'motion/react'
 
-import { ClickRipple, Cursor, useCursorTarget, useGestureSketch, useMousePosition } from '@/cursor'
-import type { CursorMode } from '@/cursor'
+import {
+  ClickRipple,
+  Cursor,
+  cursorModeFor,
+  useCursorTarget,
+  useGestureSketch,
+  useMousePosition,
+} from '@/cursor'
 import { useBuiConversation } from '@/hooks/useBuiConversation'
 import { useGestureCapture } from '@/hooks/useGestureCapture'
 import type { GestureCandidate } from '@/types/api/models.generated'
@@ -54,38 +60,34 @@ export function App() {
     gestureCandidatesRef.current = candidates
   })
 
-  const { isUnauthenticated, workspaceBlocks, isWorkspaceOpen, dismissWorkspace, discovery } =
-    useBuiConversation({
-      actions: {
-        onPointToElement: pointToElement,
-        onScrollToElement: scrollToElement,
-        onClickElement: clickElement,
-        onFillElement: fillElement,
-        onPressKey: pressKeyOn,
-        onSlide: slideElement,
-      },
-      onReadRelatedStatus: readRelatedStatus,
-      onTraceCursor: trace,
-      onThinkingChange: setIsThinking,
-      onVoiceStateChange: setVoiceState,
-      onAwaitingSpeechChange: setIsAwaitingSpeech,
-      onSpeakingChange: setIsSpeaking,
-      onAudioErrorChange: setHasAudioError,
-      gestureCandidatesRef,
-    })
+  const conversation = useBuiConversation({
+    actions: {
+      onPointToElement: pointToElement,
+      onScrollToElement: scrollToElement,
+      onClickElement: clickElement,
+      onFillElement: fillElement,
+      onPressKey: pressKeyOn,
+      onSlide: slideElement,
+    },
+    onReadRelatedStatus: readRelatedStatus,
+    onTraceCursor: trace,
+    onThinkingChange: setIsThinking,
+    onVoiceStateChange: setVoiceState,
+    onAwaitingSpeechChange: setIsAwaitingSpeech,
+    onSpeakingChange: setIsSpeaking,
+    onAudioErrorChange: setHasAudioError,
+    gestureCandidatesRef,
+  })
+  const { discovery, workspaceBlocks, dismissWorkspace } = conversation
 
-  const cursorMode: CursorMode =
-    voiceState === 'listening'
-      ? 'listening'
-      : isDrawing
-        ? 'drawing'
-        : isSpeaking
-          ? 'speaking'
-          : isAwaitingSpeech
-            ? 'processing'
-            : isUnauthenticated
-              ? 'sleeping'
-              : 'pointer'
+  const cursorMode = cursorModeFor({
+    listening: voiceState === 'listening',
+    drawing: isDrawing,
+    speaking: isSpeaking,
+    waiting: isAwaitingSpeech,
+    thinking: conversation.isResearching || discovery?.status === 'exploring',
+    signedOut: conversation.isUnauthenticated,
+  })
 
   return (
     <>
@@ -111,7 +113,7 @@ export function App() {
       {errorNotice && (
         <ErrorNote key={errorNotice.id} notice={errorNotice} x={targetX} y={targetY} />
       )}
-      {isWorkspaceOpen && (
+      {conversation.isWorkspaceOpen && (
         <Suspense fallback={null}>
           <WorkspacePanel blocks={workspaceBlocks} onDismiss={dismissWorkspace} />
         </Suspense>

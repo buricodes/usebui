@@ -264,10 +264,17 @@ function describeRow(element: HTMLElement, role: string): ContextNode {
   return { role, name: truncate(name, MAX_ROW_NAME_CHARS), ...getElementState(element) }
 }
 
+function isModalDialog(element: HTMLElement): boolean {
+  if (element.getAttribute('aria-modal') === 'true') return true
+  if (element.getAttribute('role') === 'alertdialog') return true
+  return element instanceof HTMLDialogElement && element.matches(':modal')
+}
+
 function describeDialog(element: HTMLElement, role: string): ContextNode {
   const label = element.getAttribute('aria-label')
   const heading = element.querySelector(HEADING_SELECTOR)
-  return { role, name: label?.trim() || heading?.textContent?.trim() || 'Untitled dialog' }
+  const name = label?.trim() || heading?.textContent?.trim() || 'Untitled dialog'
+  return { role, name, modal: isModalDialog(element) || undefined }
 }
 
 function describeField(element: HTMLElement, role: string): ContextNode {

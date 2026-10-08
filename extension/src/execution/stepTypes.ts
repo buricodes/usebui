@@ -19,6 +19,7 @@ export type ExecutionStep = {
   action: BuiAction
   verification: ContextVerification
   events: ObservationEvent[]
+  targetLabel?: string
 }
 
 export function isSameAction(a: BuiAction, b: BuiAction): boolean {

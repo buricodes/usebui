@@ -34,6 +34,7 @@ import { jevLive } from './jevLive'
 import {
   blockedEnding,
   doneEnding,
+  settleUnsureDone,
   goalScoreOf,
   isRepeat,
   isTextField,
@@ -56,7 +57,7 @@ import type {
   JevLoopParams,
   JevStepRecord,
 } from './jevTypes'
-import { checkAction, confirmFinalAction } from './safetyGate'
+import { checkAction, confirmFinalAction, keepsAsDraft } from './safetyGate'
 import { actionTarget, MAX_DECISIONS, MAX_ITERATIONS } from './stepTypes'
 import type { StepResult } from './stepTypes'
 
@@ -170,6 +171,7 @@ class JevRun {
   private recoveryAttempts = 0
   private visionUses = 0
   private pendingVision: DecideResult | null = null
+  private pageMapMs = 0
   private readonly allowedFinalAction: ReturnType<typeof confirmFinalAction>
 
   constructor(private readonly params: JevLoopParams) {
@@ -207,6 +209,7 @@ class JevRun {
       detail,
       goal: this.params.userRequest,
       steps: this.steps,
+      stepsBeforeResume: this.params.startIteration ?? 0,
       lastInteraction: this.lastInteraction,
       finalDecision: this.finalDecision,
       totalMs,
@@ -276,11 +279,15 @@ class JevRun {
     const vision = this.pendingVision
     this.pendingVision = null
     if (vision) return Promise.resolve({ ok: true, data: vision })
+    const mapStartedAt = performance.now()
+    const context = getBrowserContext()
+    const focusRefs = this.scopes.refs(() => uncappedSnapshot().snapshot)
+    this.pageMapMs = Math.round(performance.now() - mapStartedAt)
     return requestNextAction({
-      context: getBrowserContext(),
+      context,
       userRequest: this.params.userRequest,
       lastInteraction: this.lastInteraction,
-      focusRefs: this.scopes.refs(() => uncappedSnapshot().snapshot),
+      focusRefs,
       userWords: this.params.userWords,
       selectedRefs: Array.from(this.tickedItems),
       taskId: this.params.taskId,
@@ -305,6 +312,17 @@ class JevRun {
     })
   }
 
+  private settleDone(decided: DecideResult): DecideResult {
+    const decision = settleUnsureDone(decided)
+    if (decision.action !== decided.action) {
+      this.trace(
+        'unsure done',
+        `Jev only just chose done while the goal looked unfinished, so it takes ${decision.action} instead.`,
+      )
+    }
+    return decision
+  }
+
   async iteration(iteration: number): Promise<IterationResult> {
     if (this.signal.aborted) return this.end('aborted')
 
@@ -313,7 +331,7 @@ class JevRun {
     const decided = await this.decide()
     if (this.signal.aborted) return this.end('aborted')
     if (!decided.ok) return this.end('request-failed', { error: decided.error })
-    const decision = decided.data
+    const decision = this.settleDone(decided.data)
     const decideMs = Math.round(performance.now() - decideStartedAt)
     this.finalDecision = decision
     jevLive.decided(decision)
@@ -346,6 +364,7 @@ class JevRun {
       fromVision,
       target,
       targetLabel,
+      expected: decision.expected,
     })
     if (refused) return refused
 
@@ -481,9 +500,9 @@ class JevRun {
     action: ExecutableAction,
     actedElement: HTMLElement | null,
     iteration: number,
-    about: { fromVision: boolean; target?: string; targetLabel?: string },
+    about: { fromVision: boolean; target?: string; targetLabel?: string; expected?: string },
   ): JevLoopOutcome | null {
-    const verdict = checkAction(action, actedElement)
+    const verdict = checkAction(action, actedElement, about.expected)
     const { mode } = this.params
     const finalAllowed =
       verdict.kind === 'final' && verdict.verb === this.allowedFinalAction && mode !== 'demo'
@@ -518,7 +537,8 @@ class JevRun {
       return this.end('demo-stopped', { label: verdict.label, verb: verdict.verb })
     }
     if (verdict.kind === 'final' && this.allowedFinalAction !== verdict.verb) {
-      return this.end('needs-consent', { label: verdict.label, verb: verdict.verb })
+      const ending = keepsAsDraft(this.params.userWords) ? 'left-for-user' : 'needs-consent'
+      return this.end(ending, { label: verdict.label, verb: verdict.verb })
     }
     return null
   }
@@ -587,6 +607,7 @@ class JevRun {
       decision,
       {
         decideMs: about.decideMs,
+        pageMapMs: this.pageMapMs,
         valueMs: about.valueMs,
         actMs,
         settleMs: observed.settleMs,
@@ -607,7 +628,7 @@ class JevRun {
     this.steps.push(step)
     jevLive.result(changes, tripwires, path, timings.actMs)
     this.trace('result', resultText(verification, events, path, timings, changes, tripwires))
-    this.params.onStep({ action, verification, events })
+    this.params.onStep({ action, verification, events, targetLabel: step.targetLabel })
     this.lastInteraction = {
       userRequest: this.params.userRequest,
       action,

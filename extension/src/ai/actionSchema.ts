@@ -1,9 +1,21 @@
 import { FINAL_VERBS } from '@/ai/turnAction'
 import type { TurnAction } from '@/ai/turnAction'
+import { normalizeUrl } from '@/discovery/urls'
 import { AGENT_NAMES } from '@/session/agentJob'
+
+type RawAction = Record<string, unknown>
+type ActionReader = (raw: RawAction) => TurnAction | null
 
 function isOneOf<T extends string>(list: readonly T[], value: unknown): value is T {
   return typeof value === 'string' && (list as readonly string[]).includes(value)
+}
+
+function textOf(raw: RawAction): string {
+  return typeof raw.text === 'string' ? raw.text : ''
+}
+
+function filledText(value: unknown): string | undefined {
+  return typeof value === 'string' && value.trim() !== '' ? value : undefined
 }
 
 function parseValues(values: unknown): Record<string, string> {
@@ -14,53 +26,48 @@ function parseValues(values: unknown): Record<string, string> {
   return Object.fromEntries(entries)
 }
 
+function stringsOf(list: unknown): string[] {
+  return Array.isArray(list) ? list.filter((item): item is string => typeof item === 'string') : []
+}
+
+const ACTION_READERS: Record<string, ActionReader> = {
+  reply: (raw) => (typeof raw.text === 'string' ? { type: 'reply', text: raw.text } : null),
+  background_task: ({ agentName, jobId, taskType }) =>
+    isOneOf(AGENT_NAMES, agentName) && typeof jobId === 'number' && typeof taskType === 'string'
+      ? { type: 'background_task', agentName, jobId, taskType }
+      : null,
+  doing: (raw) =>
+    typeof raw.goal === 'string'
+      ? {
+          type: 'doing',
+          text: textOf(raw),
+          goal: raw.goal,
+          values: parseValues(raw.values),
+          finalAction: isOneOf(FINAL_VERBS, raw.finalAction) ? raw.finalAction : undefined,
+          mode: raw.mode === 'demo' ? 'demo' : undefined,
+          answerAfter: filledText(raw.answerAfter),
+        }
+      : null,
+  annotate: (raw) =>
+    typeof raw.goal === 'string' ? { type: 'annotate', text: textOf(raw), goal: raw.goal } : null,
+  discover: (raw) =>
+    typeof raw.goal === 'string'
+      ? { type: 'discover', text: textOf(raw), goal: raw.goal, synonyms: stringsOf(raw.synonyms) }
+      : null,
+  research: (raw) => {
+    const refs = stringsOf(raw.refs)
+    const goal = typeof raw.goal === 'string' ? raw.goal : ''
+    return refs.length > 0 ? { type: 'research', text: textOf(raw), goal, refs } : null
+  },
+  open: (raw) => {
+    const url = typeof raw.url === 'string' ? normalizeUrl(raw.url) : null
+    return url ? { type: 'open', text: textOf(raw), url } : null
+  },
+}
+
 export function parseTurnAction(parsed: unknown): TurnAction | null {
   if (typeof parsed !== 'object' || parsed === null) return null
-  const {
-    type,
-    text,
-    goal,
-    synonyms,
-    values,
-    finalAction,
-    mode,
-    answerAfter,
-    agentName,
-    jobId,
-    taskType,
-  } = parsed as Record<string, unknown>
-
-  if (type === 'reply' && typeof text === 'string') {
-    return { type: 'reply', text }
-  }
-  if (
-    type === 'background_task' &&
-    isOneOf(AGENT_NAMES, agentName) &&
-    typeof jobId === 'number' &&
-    typeof taskType === 'string'
-  ) {
-    return { type: 'background_task', agentName, jobId, taskType }
-  }
-  if (type === 'doing' && typeof goal === 'string') {
-    return {
-      type: 'doing',
-      text: typeof text === 'string' ? text : '',
-      goal,
-      values: parseValues(values),
-      finalAction: isOneOf(FINAL_VERBS, finalAction) ? finalAction : undefined,
-      mode: mode === 'demo' ? 'demo' : undefined,
-      answerAfter:
-        typeof answerAfter === 'string' && answerAfter.trim() !== '' ? answerAfter : undefined,
-    }
-  }
-  if (type === 'annotate' && typeof goal === 'string') {
-    return { type: 'annotate', text: typeof text === 'string' ? text : '', goal }
-  }
-  if (type === 'discover' && typeof goal === 'string') {
-    const names = Array.isArray(synonyms)
-      ? synonyms.filter((name): name is string => typeof name === 'string')
-      : []
-    return { type: 'discover', text: typeof text === 'string' ? text : '', goal, synonyms: names }
-  }
-  return null
+  const raw = parsed as RawAction
+  const read = typeof raw.type === 'string' ? ACTION_READERS[raw.type] : undefined
+  return read ? read(raw) : null
 }

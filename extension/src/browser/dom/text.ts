@@ -27,7 +27,43 @@ export function getAccessibleText(element: HTMLElement): string {
 
   const rendered = collapseWhitespace(element.innerText || element.textContent || '')
   if (rendered) return collapseExactDuplicate(rendered)
-  return element.getAttribute('data-tooltip')?.trim() ?? ''
+  return element.getAttribute('data-tooltip')?.trim() || iconControlName(element)
+}
+
+const ICON_NAME_SELECTOR = 'img[alt], svg title, [aria-label]'
+
+function textOfIds(ids: string | null): string {
+  if (!ids) return ''
+  return ids
+    .split(/\s+/)
+    .map((id) => document.getElementById(id)?.textContent?.trim())
+    .filter(Boolean)
+    .join(' ')
+}
+
+function linkedTooltipText(element: HTMLElement): string {
+  if (!element.id) return ''
+  return document.querySelector(`[for="${CSS.escape(element.id)}"]`)?.textContent?.trim() ?? ''
+}
+
+function innerIconText(element: HTMLElement): string {
+  const icon = element.querySelector(ICON_NAME_SELECTOR)
+  if (!icon) return ''
+  return (
+    icon.getAttribute('alt') ??
+    icon.getAttribute('aria-label') ??
+    icon.textContent ??
+    ''
+  ).trim()
+}
+
+function iconControlName(element: HTMLElement): string {
+  const name =
+    textOfIds(element.getAttribute('aria-labelledby')) ||
+    linkedTooltipText(element) ||
+    textOfIds(element.getAttribute('aria-describedby')) ||
+    innerIconText(element)
+  return collapseWhitespace(name)
 }
 
 export function readFieldText(element: HTMLElement): string {

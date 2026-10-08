@@ -1,10 +1,13 @@
 import type { ExecutableAction } from '@/ai/buiAction'
 import { describeFieldForValue, resolveByRef, toRef } from '@/browser/context/domTree'
+import { isNativeCheckable } from '@/browser/dom'
 import { readSlider } from '@/browser/dom/slider'
 import type { BackendResult } from '@/lib/backendError'
 import { wordsOf } from '@/lib/text'
 import { generateFieldContent } from '@/services/decide'
 import type { DecideResult } from '@/services/decide'
+import { clamp } from '@/lib/geometry'
+import { isTextField, NO_TARGET } from './jevRules'
 
 const MIN_VALUE_KEY_WORD = 3
 const VALUE_KEY_STEM = 5
@@ -35,15 +38,48 @@ function isNativeSelect(target: string | undefined): boolean {
   return !!target && resolveByRef(toRef(target)) instanceof HTMLSelectElement
 }
 
+const CHECKABLE_ROLES = new Set([
+  'checkbox',
+  'radio',
+  'switch',
+  'menuitemcheckbox',
+  'menuitemradio',
+])
+
+function isCheckable(target: string | undefined): boolean {
+  const element = target ? resolveByRef(toRef(target)) : null
+  if (!element) return false
+  return isNativeCheckable(element) || CHECKABLE_ROLES.has(element.getAttribute('role') ?? '')
+}
+
 function isSlider(target: string | undefined): boolean {
   const element = target ? resolveByRef(toRef(target)) : null
   return !!element && readSlider(element) !== null
 }
 
-function effectiveAction(decision: DecideResult): DecideResult['action'] {
-  const { action, target } = decision
-  if ((action === 'click' || action === 'fill') && isSlider(target)) return 'slide'
-  return action === 'click' && isNativeSelect(target) ? 'fill' : action
+type DecideAction = DecideResult['action']
+type Correction = (action: DecideAction, target: string | undefined) => DecideAction | null
+
+const ACTION_CORRECTIONS: Correction[] = [
+  (action, target) =>
+    (action === 'click' || action === 'fill') && isSlider(target) ? 'slide' : null,
+  (action, target) =>
+    (action === 'slide' || action === 'fill') && isCheckable(target) ? 'check' : null,
+  (action, target) => (action === 'click' && isNativeSelect(target) ? 'fill' : null),
+  (action, target) => (action === 'slide' && !isSlider(target) ? 'click' : null),
+  (action, target) => (action === 'search' && isFieldTarget(target) ? 'fill' : null),
+]
+
+function effectiveAction(decision: DecideResult): DecideAction {
+  for (const correct of ACTION_CORRECTIONS) {
+    const corrected = correct(decision.action, decision.target)
+    if (corrected) return corrected
+  }
+  return decision.action
+}
+
+function isFieldTarget(target: string | undefined): boolean {
+  return !!target && target !== NO_TARGET && isTextField(target)
 }
 
 type BuiltAction = BackendResult<ExecutableAction | null>
@@ -83,7 +119,9 @@ async function buildSlide(target: string, source: ValueSource): Promise<BuiltAct
   })
   if (!answer.ok) return answer
   const value = Number(answer.data)
-  return built(answer.data && Number.isFinite(value) ? { type: 'slide', target, to: value } : null)
+  if (!answer.data || !Number.isFinite(value)) return built(null)
+  const to = field.range ? clamp(value, field.range.min, field.range.max) : value
+  return built({ type: 'slide', target, to })
 }
 
 async function buildSearch(source: ValueSource): Promise<BuiltAction> {

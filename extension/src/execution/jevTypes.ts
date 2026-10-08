@@ -28,6 +28,7 @@ export type JevLoopEnding =
   | 'partly-done'
   | 'refused'
   | 'demo-stopped'
+  | 'left-for-user'
   | 'needs-consent'
   | 'no-field'
   | 'value-lost'
@@ -57,6 +58,7 @@ export type JevLoopOutcome = {
   detail?: JevEndingDetail
   goal: string
   steps: JevStepRecord[]
+  stepsBeforeResume: number
   lastInteraction?: LastInteraction
   finalDecision: DecideResult | null
   totalMs: number
