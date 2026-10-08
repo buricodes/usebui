@@ -8,6 +8,8 @@ const (
 	TurnTypeAnnotate       TurnType = "annotate"
 	TurnTypeDiscover       TurnType = "discover"
 	TurnTypeBackgroundTask TurnType = "background_task"
+	TurnTypeOpen           TurnType = "open"
+	TurnTypeResearch       TurnType = "research"
 )
 
 type FinalAction string
@@ -207,4 +209,10 @@ const (
 	TrustedInputResultUnavailable TrustedInputResult = "unavailable"
 	TrustedInputResultBlocked     TrustedInputResult = "blocked"
 	TrustedInputResultFailed      TrustedInputResult = "failed"
+)
+
+type FollowUpKind string
+
+const (
+	FollowUpKindEnding FollowUpKind = "ending"
 )

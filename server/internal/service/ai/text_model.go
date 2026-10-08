@@ -58,11 +58,20 @@ func (p *TextModel) Complete(
 	timeoutCtx, cancel := context.WithTimeout(ctx, p.timeout)
 	defer cancel()
 
+	req := p.request(systemInstruction, buildMessageContent(message, cacheablePrefixLen), format)
+	result, err := p.client.Stream(timeoutCtx, p.label, req, onDelta)
+	if err != nil {
+		return "", err
+	}
+	return result.Text, nil
+}
+
+func (p *TextModel) request(systemInstruction string, content []anthropic.ContentBlock, format json.RawMessage) anthropic.Request {
 	req := anthropic.Request{
 		Model:     p.model,
 		MaxTokens: p.maxTokens,
 		System:    []anthropic.ContentBlock{anthropic.CachedText(systemInstruction)},
-		Messages:  anthropic.UserMessage(buildMessageContent(message, cacheablePrefixLen)...),
+		Messages:  anthropic.UserMessage(content...),
 	}
 	if p.effort != "" {
 		req.Thinking = &anthropic.Thinking{Type: "adaptive"}
@@ -74,9 +83,14 @@ func (p *TextModel) Complete(
 		}
 		req.OutputConfig.Format = &anthropic.OutputFormat{Type: "json_schema", Schema: format}
 	}
-	result, err := p.client.Stream(timeoutCtx, p.label, req, onDelta)
-	if err != nil {
-		return "", err
-	}
-	return result.Text, nil
+	return req
+}
+
+func (p *TextModel) Prewarm(ctx context.Context, systemInstruction string, format json.RawMessage) error {
+	timeoutCtx, cancel := context.WithTimeout(ctx, p.timeout)
+	defer cancel()
+	req := p.request(systemInstruction, []anthropic.ContentBlock{anthropic.Text("warm up")}, format)
+	req.MaxTokens = 1
+	_, err := p.client.Create(timeoutCtx, p.label+"-prewarm", req)
+	return err
 }

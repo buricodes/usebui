@@ -154,7 +154,8 @@ func logUsage(label string, req Request, result Result) {
 		"cacheReadInputTokens", result.Usage.CacheReadInputTokens,
 		"outputTokens", result.Usage.OutputTokens,
 	)
-	if result.StopReason == StopMaxTokens || result.StopReason == StopRefusal {
+	cutShortOnPurpose := result.StopReason == StopMaxTokens && req.MaxTokens <= 1
+	if (result.StopReason == StopMaxTokens || result.StopReason == StopRefusal) && !cutShortOnPurpose {
 		global.Logger.Warn("claude-api reply did not finish", "call", label, "model", req.Model, "stopReason", result.StopReason, "maxTokens", req.MaxTokens, "outputTokens", result.Usage.OutputTokens)
 	}
 }

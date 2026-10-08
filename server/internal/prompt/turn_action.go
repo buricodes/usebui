@@ -6,7 +6,7 @@ import (
 	"server-bui/internal/uicomponent"
 )
 
-const TurnActionPromptVersion = "v31"
+const TurnActionPromptVersion = "v43"
 
 var TurnActionSystemInstruction = turnSection0Identity +
 	"\n\n" + turnSection1Inputs +
@@ -51,7 +51,7 @@ var turnSection12Output = text("turn/12_output.md")
 var TurnActionResponseSchema = buildTurnActionResponseSchema()
 
 func buildTurnActionResponseSchema() json.RawMessage {
-	componentNamesJSON, err := json.Marshal(uicomponent.Names())
+	componentNamesJSON, err := json.Marshal(append([]string{""}, uicomponent.Names()...))
 	if err != nil {
 		panic("prompt: marshaling ui component names: " + err.Error())
 	}
@@ -62,9 +62,11 @@ func buildTurnActionResponseSchema() json.RawMessage {
   "properties": {
     "type": {
       "type": "string",
-      "enum": ["reply", "doing", "annotate", "discover", "background_task"]
+      "enum": ["reply", "doing", "annotate", "discover", "background_task", "open", "research"]
     },
     "goal": { "type": "string" },
+    "url": { "type": "string" },
+    "refs": { "type": "string" },
     "finalAction": { "type": "string", "enum": ["send", "post", "save", "delete", "invite"] },
     "mode": { "type": "string", "enum": ["demo"] },
     "values": {
@@ -92,7 +94,7 @@ func buildTurnActionResponseSchema() json.RawMessage {
           "text": { "type": "string" },
           "afterSentence": { "type": "integer" }
         },
-        "required": ["kind", "afterSentence"]
+        "required": ["kind", "component", "data", "caption", "text", "afterSentence"]
       }
     },
     "text": { "type": "string" },

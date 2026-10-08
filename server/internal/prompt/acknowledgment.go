@@ -1,6 +1,6 @@
 package prompt
 
-const AcknowledgmentPromptVersion = "v2"
+const AcknowledgmentPromptVersion = "v3"
 
 const AcknowledgmentSkipSentinel = "SKIP"
 

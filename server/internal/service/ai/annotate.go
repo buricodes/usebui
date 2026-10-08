@@ -33,12 +33,13 @@ type AnnotateImage struct {
 }
 
 type AnnotateCall struct {
-	Label  string
-	Model  string
-	System string
-	Text   string
-	Image  *AnnotateImage
-	Think  bool
+	Label   string
+	Model   string
+	System  string
+	Text    string
+	Image   *AnnotateImage
+	Think   bool
+	OneShot bool
 }
 
 func NewAnnotateService(apiKey string, cfg setting.AnnotateSettings) *AnnotateService {
@@ -110,15 +111,17 @@ func (s *AnnotateService) Call(ctx context.Context, call AnnotateCall, onDelta f
 				MediaType: call.Image.MediaType,
 				Data:      base64.StdEncoding.EncodeToString(call.Image.Data),
 			},
-			CacheControl: anthropic.Ephemeral,
+			CacheControl: cacheUnless(call.OneShot),
 		})
 	}
 	content = append(content, anthropic.Text(call.Text))
+	system := anthropic.Text(call.System)
+	system.CacheControl = cacheUnless(call.OneShot)
 
 	req := anthropic.Request{
 		Model:     call.Model,
 		MaxTokens: s.maxTokens,
-		System:    []anthropic.ContentBlock{anthropic.CachedText(call.System)},
+		System:    []anthropic.ContentBlock{system},
 		Messages:  anthropic.UserMessage(content...),
 	}
 	if s.effort != "" {
@@ -136,4 +139,11 @@ func (s *AnnotateService) Call(ctx context.Context, call AnnotateCall, onDelta f
 		return "", fmt.Errorf("annotate: model declined the request")
 	}
 	return result.Text, nil
+}
+
+func cacheUnless(oneShot bool) *anthropic.CacheControl {
+	if oneShot {
+		return nil
+	}
+	return anthropic.Ephemeral
 }

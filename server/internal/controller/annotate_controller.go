@@ -140,6 +140,7 @@ func (ac *AnnotateController) speakSteps(c *gin.Context, ctx context.Context, st
 	ttsFailureReported := false
 	for step := range steps {
 		event := models.AnnotateStepEvent{AnnotateStep: step}
+		global.Logger.Info("annotate step", "index", step.Index, "marks", len(step.Annotations), global.UserText("text", step.Text))
 		if step.Text != "" {
 			mime, b64, _, err := ac.elevenLabs.SynthesizeBase64(ctx, step.Text)
 			if err != nil {

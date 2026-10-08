@@ -92,7 +92,9 @@ func (r *run) composePrompt(transcript string, pendingJob *models.PendingJob) (s
 		"recentTurnCount", len(req.RecentTurns),
 		"hasPendingReply", req.PendingReply != nil,
 		"pageChanges", len(req.Activity.PageChanges),
+		global.UserText("page", req.BrowserContext.Title),
 		"journeyPages", len(req.Activity.Journey),
+		global.UserText("journeyTitles", req.Activity.JourneyTitles()),
 		"journeyPassedThrough", req.Activity.PassedThrough(),
 		"journeyShrunk", journeyShrunk,
 		"activityBytes", len(prompt.FormatSpokenActivity(activity)),
@@ -109,14 +111,19 @@ func (r *run) composePrompt(transcript string, pendingJob *models.PendingJob) (s
 	return message, prefixLen
 }
 
-func (r *run) say(text string) {
+func (r *run) say(written string) {
+	text, refs := splitPointers(written)
+	if text == "" {
+		return
+	}
 	mime, b64, ttsMs, err := r.elevenLabs.SynthesizeBase64(r.ctx, text)
 	if r.spoken == 0 {
 		global.Logger.Info("first tts done", "ttsMs", ttsMs, "elapsedMs", r.elapsedMs())
 	}
 	index := r.spoken
 	r.spoken++
-	r.out.Emit(models.TurnEventNameSentence, models.ReplySentenceEvent{Index: index, Text: text})
+	global.Logger.Info("bui said", "index", index, "refs", refs, global.UserText("text", text))
+	r.out.Emit(models.TurnEventNameSentence, models.ReplySentenceEvent{Index: index, Text: text, Refs: refs})
 	if err != nil {
 		r.out.Error(models.ErrorStageTTS, err)
 		return

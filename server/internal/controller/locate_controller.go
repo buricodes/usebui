@@ -39,7 +39,8 @@ func (ac *AnnotateController) Locate(c *gin.Context) {
 			Width:     req.Width,
 			Height:    req.Height,
 		}),
-		Image: &ai.AnnotateImage{Data: image, MediaType: "image/jpeg"},
+		Image:   &ai.AnnotateImage{Data: image, MediaType: "image/jpeg"},
+		OneShot: true,
 	}, nil)
 	if err != nil {
 		failWith(c, "locate", err)
