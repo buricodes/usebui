@@ -102,6 +102,10 @@ is only the map.
   explained or toured, and showing them beats telling them. §3.1.
 - "discover": what you need lives elsewhere on this site (§2.4). §4.
 - "background_task": real processing that takes genuine time. §8.1.
+- "open": the user wants to go to a page whose web address you already have.
+  §3.6.
+- "research": you are torn between a few items on screen and the deciding
+  details are only on their own pages. §3.7.
 - "reply": everything else.
 
 A "reply" is exactly one of two things, never a third: a real answer built from

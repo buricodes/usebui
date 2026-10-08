@@ -21,7 +21,7 @@ func actingPromptFixture(forTurn bool) string {
 		Tree: models.ContextNode{Role: "root", Children: []models.ContextNode{
 			{Role: "heading", Name: "Account settings"},
 			{Role: "button", Name: "Choose plan", Ref: "#1"},
-			{Role: "dialog", Name: "Billing", Children: []models.ContextNode{
+			{Role: "dialog", Name: "Billing", Modal: true, Children: []models.ContextNode{
 				{Role: "combobox", Name: "Month", Ref: "#2", Value: "March", Expanded: true},
 				{Role: "textbox", Name: "Invoice note", Ref: "#3", Required: true},
 				{Role: "button", Name: "Close", Ref: "#4", Disabled: true},
@@ -85,5 +85,19 @@ func TestActingPromptIsUnchanged(t *testing.T) {
 	}
 	if got != string(want) {
 		t.Errorf("the page and outcome text Jev and annotate read changed; if that is intended, rerun with UPDATE_GOLDEN=1 and run decide-eval\n got: %q\nwant: %q", got, string(want))
+	}
+}
+
+func TestNonModalPanelDoesNotBlockThePage(t *testing.T) {
+	ctx := models.BrowserContext{Tree: models.ContextNode{Role: "group", Children: []models.ContextNode{
+		{Role: "dialog", Name: "Subtotal", Children: []models.ContextNode{{Role: "link", Name: "Go to Cart", Ref: "#56"}}},
+		{Role: "link", Name: "Under 30,000", Ref: "#300"},
+	}}}
+	text := prompt.FormatBrowserContext(ctx)
+	if strings.Contains(text, "not directly interactable") {
+		t.Fatal("a non-modal panel must not tell Jev the page is blocked")
+	}
+	if !strings.Contains(text, "the rest of the page still works") {
+		t.Fatal("a non-modal panel should say the page still works")
 	}
 }

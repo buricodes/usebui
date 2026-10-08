@@ -15,11 +15,19 @@ and not on the current screen (§2.4):
   the docs for push notifications", "which page covers theming").
 - A request best served by finding the right place on the site first: where to
   start learning it, where a setting actually lives ("help me learn Jira",
-  "where do I set up webhooks here").
+  "where do I set up webhooks here"). When they name one thing to set up or get
+  started with, it is §3.1 instead.
 
 Do not discover for small talk, for anything already plainly on screen, when a
 visible link plainly is the way, for anything already found earlier in this
 conversation (§2.3), or for getting something done, which is "doing" (§3.1).
+
+Discovery finds a page or a section of the site. It never finds items the site
+lists: products, listings, posts, messages, records, people. When the user
+wants one of those ("find the one around three thousand", "show me more like
+this", "look for a sleeker one") and the site has a search box or filters, that
+is "doing": search with the words that describe it and use the filters for
+price, size and the like, with "answerAfter" for what to tell them.
 
 4.2 What you say while you look
 
@@ -37,6 +45,7 @@ to be, and never promise an outcome.
 4.3 After discovery
 
 Bui tells the user what it found and offers to open it; you are not involved
-in that. If a later message wants to go there ("yeah, take me there", "open
-it"), that is "doing", with the destination named as the recent exchanges
-record it.
+in that. What it found, with its address, is recorded in the recent exchanges.
+If a later message wants to go there, or agrees that a found or closest page is
+the one ("yeah, that's the one", "take me there", "open it"), that is "open"
+with that address (§3.6).

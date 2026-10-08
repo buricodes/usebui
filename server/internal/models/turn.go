@@ -3,6 +3,7 @@ package models
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 
 	"server-bui/pkg/apperr"
 )
@@ -12,8 +13,9 @@ type TranscriptEvent struct {
 }
 
 type ReplySentenceEvent struct {
-	Index int    `json:"index"`
-	Text  string `json:"text"`
+	Index int      `json:"index"`
+	Text  string   `json:"text"`
+	Refs  []string `json:"refs,omitempty"`
 }
 
 type AudioChunkEvent struct {
@@ -38,6 +40,8 @@ type TurnAction struct {
 	FinalAction FinalAction `json:"finalAction,omitempty"`
 	Mode        TurnMode    `json:"mode,omitempty"`
 	AnswerAfter string      `json:"answerAfter,omitempty"`
+	URL         string      `json:"url,omitempty"`
+	Refs        RefList     `json:"refs,omitempty"`
 }
 
 type ActionEvent struct {
@@ -118,7 +122,25 @@ type TurnPayload struct {
 }
 
 type TaskFollowUp struct {
-	Question string `json:"question"`
+	Question string           `json:"question"`
+	Kind     FollowUpKind     `json:"kind,omitempty"`
+	Pages    []ResearchedPage `json:"pages,omitempty"`
+}
+
+type RefList []string
+
+func (r *RefList) UnmarshalJSON(raw []byte) error {
+	var listed []string
+	if err := json.Unmarshal(raw, &listed); err == nil {
+		*r = listed
+		return nil
+	}
+	var joined string
+	if err := json.Unmarshal(raw, &joined); err != nil {
+		return err
+	}
+	*r = strings.FieldsFunc(joined, func(c rune) bool { return c == ' ' || c == ',' })
+	return nil
 }
 
 type TextValues map[string]string
@@ -151,6 +173,11 @@ func (b *UIBlockInstruction) UnmarshalJSON(raw []byte) error {
 	}
 	var encoded string
 	if json.Unmarshal(decoded.Data, &encoded) == nil {
+		if strings.TrimSpace(encoded) == "" {
+			decoded.Data = nil
+			*b = UIBlockInstruction(decoded)
+			return nil
+		}
 		if !json.Valid([]byte(encoded)) {
 			return fmt.Errorf("block data is not JSON")
 		}
@@ -158,4 +185,10 @@ func (b *UIBlockInstruction) UnmarshalJSON(raw []byte) error {
 	}
 	*b = UIBlockInstruction(decoded)
 	return nil
+}
+
+type ResearchedPage struct {
+	URL   string `json:"url"`
+	Title string `json:"title"`
+	Text  string `json:"text"`
 }

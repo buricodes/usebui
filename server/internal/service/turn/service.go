@@ -69,6 +69,10 @@ func (s *Service) Run(ctx context.Context, req Request, out Emitter) {
 		return
 	}
 
+	if r.speakEndingLine() {
+		return
+	}
+
 	acks := r.startAcknowledgment(transcript)
 	pendingJob := r.loadPendingJob()
 	message, prefixLen := r.composePrompt(transcript, pendingJob)

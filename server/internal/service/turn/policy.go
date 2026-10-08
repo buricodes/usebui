@@ -3,6 +3,7 @@ package turn
 import (
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"regexp"
 	"strings"
 
@@ -12,7 +13,10 @@ import (
 	"server-bui/internal/models"
 )
 
-const maxDiscoverSynonyms = 5
+const (
+	maxDiscoverSynonyms = 5
+	maxResearchRefs     = 3
+)
 
 var (
 	topLevelTypeRe  = stringFieldRe("type")
@@ -61,7 +65,7 @@ func shouldSpeakTurnText(turnType models.TurnType, ackSpoken bool) bool {
 
 func isHandOff(turnType models.TurnType) bool {
 	switch turnType {
-	case "doing", "annotate", "discover":
+	case "doing", "annotate", "discover", "research":
 		return true
 	}
 	return false
@@ -82,7 +86,7 @@ func validateTurnCompletion(parsed turnCompletion, firstKey string) []string {
 	}
 
 	switch parsed.Type {
-	case "reply", "doing", "annotate", "discover", "background_task":
+	case "reply", "doing", "annotate", "discover", "background_task", "open", "research":
 	default:
 		add("unknown type %q", parsed.Type)
 	}
@@ -125,6 +129,18 @@ func validateTurnCompletion(parsed turnCompletion, firstKey string) []string {
 	if parsed.Type == "annotate" && strings.TrimSpace(parsed.Text) != "" {
 		add("text set on annotate")
 	}
+	if parsed.Type == "open" && !isWebAddress(parsed.URL) {
+		add("open without a web address")
+	}
+	if parsed.Type == "research" && (len(parsed.Refs) == 0 || len(parsed.Refs) > maxResearchRefs) {
+		add("research needs 1 to %d refs, got %d", maxResearchRefs, len(parsed.Refs))
+	}
+	if len(parsed.Refs) > 0 && parsed.Type != "research" {
+		add("refs set on %s", parsed.Type)
+	}
+	if parsed.URL != "" && parsed.Type != "open" {
+		add("url set on %s", parsed.Type)
+	}
 	if parsed.Type == "background_task" && parsed.Task == "" {
 		add("background_task without task")
 	}
@@ -147,4 +163,9 @@ func fallbackSummary(previous, userWords, reply string) string {
 		combined = combined[len(combined)-maxFallbackSummaryRunes:]
 	}
 	return string(combined)
+}
+
+func isWebAddress(raw string) bool {
+	address, err := url.Parse(strings.TrimSpace(raw))
+	return err == nil && (address.Scheme == "https" || address.Scheme == "http") && address.Host != ""
 }

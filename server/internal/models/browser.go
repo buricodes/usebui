@@ -13,6 +13,7 @@ type ContextNode struct {
 	Pressed     bool          `json:"pressed,omitempty"`
 	Expanded    bool          `json:"expanded,omitempty"`
 	Disabled    bool          `json:"disabled,omitempty"`
+	Modal       bool          `json:"modal,omitempty"`
 	Children    []ContextNode `json:"children,omitempty"`
 }
 

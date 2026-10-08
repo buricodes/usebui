@@ -10,13 +10,15 @@ import (
 
 type TranscriptionController struct {
 	service *elevenlabs.Client
+	prewarm func()
 }
 
-func NewTranscriptionController(service *elevenlabs.Client) *TranscriptionController {
-	return &TranscriptionController{service: service}
+func NewTranscriptionController(service *elevenlabs.Client, prewarm func()) *TranscriptionController {
+	return &TranscriptionController{service: service, prewarm: prewarm}
 }
 
 func (tc *TranscriptionController) RealtimeToken(c *gin.Context) {
+	tc.prewarm()
 	token, err := tc.service.RealtimeToken(c.Request.Context())
 	if err != nil {
 		failWith(c, "realtime-token", err)

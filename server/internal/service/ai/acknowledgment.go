@@ -97,6 +97,7 @@ func (s *AcknowledgmentService) Generate(ctx context.Context, transcript string)
 		"queueMs", queueMs,
 		"modelMs", modelMs,
 		"spoken", text != "",
+		global.UserText("text", text),
 	)
 	return text, modelMs, nil
 }
