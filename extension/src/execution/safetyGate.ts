@@ -105,7 +105,9 @@ function labelOf(element: HTMLElement): string {
 
 function isFormSubmit(element: HTMLElement): boolean {
   const inForm = element.closest('form') !== null
-  if (element instanceof HTMLButtonElement) return inForm && element.type === 'submit'
+  if (element instanceof HTMLButtonElement) {
+    return inForm && element.getAttribute('type')?.toLowerCase() === 'submit'
+  }
   return element instanceof HTMLInputElement && element.type === 'submit'
 }
 

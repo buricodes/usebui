@@ -9,6 +9,7 @@ import type { GateVerdict } from './safetyGate'
 
 export type StepTimings = {
   decideMs: number
+  pageMapMs: number
   valueMs: number
   actMs: number
   settleMs: number
@@ -66,11 +67,11 @@ export function resultText(
   changeLines: string[],
   tripwires: string[],
 ): string {
-  const { decideMs, valueMs, actMs, settleMs, snapshotMs } = timings
+  const { decideMs, pageMapMs, valueMs, actMs, settleMs, snapshotMs } = timings
   return [
     `verification: ${JSON.stringify(verification)}`,
     `events: ${JSON.stringify(events)}`,
-    `path: ${path} · decide ${decideMs} ms · value ${valueMs} ms · act ${actMs} ms · settle ${settleMs} ms · snapshots ${Math.round(snapshotMs)} ms`,
+    `path: ${path} · decide ${decideMs} ms (page map ${pageMapMs} ms) · value ${valueMs} ms · act ${actMs} ms · settle ${settleMs} ms · snapshots ${Math.round(snapshotMs)} ms`,
     `what changed on the page (${changeLines.length}):`,
     ...bulletList(changeLines),
     `tripwires (${tripwires.length}):`,

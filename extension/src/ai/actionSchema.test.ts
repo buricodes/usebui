@@ -78,6 +78,23 @@ describe('parseTurnAction', () => {
     })
   })
 
+  it('reads open only with a web address', () => {
+    expect(
+      parseTurnAction({ type: 'open', text: 'Off we go', url: 'https://github.com/org/repo' }),
+    ).toEqual({ type: 'open', text: 'Off we go', url: 'https://github.com/org/repo' })
+    expect(parseTurnAction({ type: 'open', url: 'javascript:alert(1)' })).toBeNull()
+    expect(parseTurnAction({ type: 'open' })).toBeNull()
+  })
+
+  it('reads research even when the question was left out', () => {
+    expect(parseTurnAction({ type: 'research', text: 'Peeking', refs: ['#267', '#279'] })).toEqual({
+      type: 'research',
+      text: 'Peeking',
+      goal: '',
+      refs: ['#267', '#279'],
+    })
+  })
+
   it('rejects malformed input', () => {
     expect(parseTurnAction(null)).toBeNull()
     expect(parseTurnAction('reply')).toBeNull()

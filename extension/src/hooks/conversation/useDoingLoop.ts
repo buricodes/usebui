@@ -1,10 +1,12 @@
 import { useEffect, useRef } from 'react'
 
 import { createStepExecutor } from '@/execution/stepExecutor'
+import { followUpFor } from '@/hooks/conversation/taskFollowUp'
+import type { TaskFollowUp } from '@/types/api/models.generated'
 import type { ActionHandlers } from '@/execution/stepExecutor'
 import { runJevContinuationLoop } from '@/execution/jevContinuationLoop'
 import { jevLive } from '@/execution/jevLive'
-import { describeTaskForMemory, filledAField, toTaskOutcome } from '@/execution/jevSummary'
+import { describeTaskForMemory, toTaskOutcome, workedOnThisPage } from '@/execution/jevSummary'
 import type { JevLoopEnding, JevLoopOutcome, JevLoopParams } from '@/execution/jevTypes'
 import { MAX_ITERATIONS } from '@/execution/stepTypes'
 import { TASK_MEMORY_WAIT_MS } from '@/const/voice'
@@ -44,20 +46,6 @@ const RESUME_WINDOW_MS = 20_000
 
 const RESCUE_ENDINGS = new Set<JevLoopEnding>(['stuck', 'capped'])
 
-const EXPLAIN_ENDINGS = new Set<JevLoopEnding>(['partly-done', 'unverified', 'value-lost'])
-
-const EXPLAIN_QUESTION =
-  'say in a sentence or two what got done and what is still not done, and why, if the page shows a reason'
-
-const ANSWER_ENDINGS = new Set<JevLoopEnding>([
-  'done',
-  'goal-reached',
-  'repeated-done',
-  'left-for-user',
-  'partly-done',
-  'unverified',
-])
-
 type DoingLoopDeps = {
   actions: ActionHandlers
   readRelatedStatus: (target: string) => Promise<string | undefined>
@@ -67,7 +55,7 @@ type DoingLoopDeps = {
     synonyms: string[],
     onSettled?: (update: DiscoveryUpdate) => void,
   ) => void
-  answerAfterTask: (question: string, userWords: string) => void
+  answerAfterTask: (followUp: TaskFollowUp, userWords: string) => void
   onThinkingChange?: (thinking: boolean) => void
 }
 
@@ -77,7 +65,7 @@ function shouldRescue(run: DoingRun, outcome: JevLoopOutcome, aborted: boolean):
     !run.rescued &&
     run.mode !== 'demo' &&
     RESCUE_ENDINGS.has(outcome.ending) &&
-    !filledAField(outcome)
+    !workedOnThisPage(outcome)
   )
 }
 
@@ -93,12 +81,6 @@ async function rememberTask(run: DoingRun, outcome: JevLoopOutcome, spoken: stri
       outcome.ending === 'aborted' ? undefined : task,
     ),
   )
-}
-
-function followUpFor(run: DoingRun, ending: JevLoopEnding): string | undefined {
-  if (run.fromFollowUp) return undefined
-  if (run.answerAfter && ANSWER_ENDINGS.has(ending)) return run.answerAfter
-  return EXPLAIN_ENDINGS.has(ending) ? EXPLAIN_QUESTION : undefined
 }
 
 export function useDoingLoop({
@@ -147,7 +129,7 @@ export function useDoingLoop({
     if (outcome.detail?.error) showErrorNotice(outcome.detail.error)
 
     const rescue = shouldRescue(run, outcome, signal.aborted)
-    const followUp = signal.aborted ? undefined : followUpFor(run, outcome.ending)
+    const followUp = signal.aborted || rescue ? undefined : followUpFor(run, outcome)
     const ending = rescue ? narrateJevRescue() : followUp ? null : narrateJevEnding(outcome)
     announceEnding(run.taskId, ending, followUp)
     await rememberTask(run, outcome, ending?.speech ?? '')
@@ -156,16 +138,16 @@ export function useDoingLoop({
     if (followUp) await askFollowUp(followUp, run.userWords, signal)
   }
 
-  function announceEnding(taskId: string, ending: NarratedMessage | null, followUp?: string) {
+  function announceEnding(taskId: string, ending: NarratedMessage | null, followUp?: TaskFollowUp) {
     applyNarration(ending)
     traceJev(taskId, 'bui said', ending?.speech ?? '(nothing)')
-    if (followUp) traceJev(taskId, 'answer after', followUp)
+    if (followUp) traceJev(taskId, 'answer after', followUp.question)
     jevLive.spoken(taskId, ending?.speech ?? '')
   }
 
-  async function askFollowUp(question: string, userWords: string, signal: AbortSignal) {
+  async function askFollowUp(followUp: TaskFollowUp, userWords: string, signal: AbortSignal) {
     await waitForSettle(window.location.href)
-    if (!signal.aborted) answerAfterTask(question, userWords)
+    if (!signal.aborted) answerAfterTask(followUp, userWords)
   }
 
   function rescueWithDiscovery(

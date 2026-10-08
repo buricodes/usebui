@@ -10,4 +10,4 @@ export {
 } from './fields'
 export { collapseWhitespace, getAccessibleText, labelledByText, readFieldText } from './text'
 export { DIALOG_SELECTOR, HEADING_SELECTOR } from './selectors'
-export { isCollapsed, isRenderable, isVisible } from './visibility'
+export { isCollapsed, isNativeRange, isRenderable, isVisible } from './visibility'

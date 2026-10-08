@@ -7,6 +7,7 @@ import { registerJourneyHandlers } from './handlers/journey'
 import { registerMicHandlers } from './handlers/mic'
 import { registerStoreHandlers } from './handlers/stores'
 import { registerTrustedInputHandlers } from './handlers/trustedInput'
+import { registerResearchHandlers } from './handlers/research'
 import { registerTurnHandler } from './handlers/turn'
 import { registerLocateHandler } from './locate'
 import { registerOffscreenHandler } from './offscreen'
@@ -29,4 +30,5 @@ registerTurnHandler()
 registerMicHandlers()
 registerJourneyHandlers()
 registerTrustedInputHandlers()
+registerResearchHandlers()
 registerOffscreenHandler()

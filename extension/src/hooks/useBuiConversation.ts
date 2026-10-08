@@ -1,13 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 
-import { requestSignedOutNotice } from '@/services/speech/requestSpeech'
 import { usePermissionPrompts } from '@/hooks/usePermissionPrompts'
 import { parseTurnAction } from '@/ai/actionSchema'
-import { runAnnotation } from '@/annotation/runAnnotation'
 import type { PenTrace } from '@/annotation/renderAnnotations'
 import { getBrowserContext } from '@/browser/context'
-import { MAX_ANNOTATE_MEMORY_CHARS } from '@/const/voice'
 import type { ActionHandlers } from '@/execution/stepExecutor'
 import { useAgentJobs } from '@/hooks/conversation/useAgentJobs'
 import { useDoingLoop } from '@/hooks/conversation/useDoingLoop'
@@ -15,10 +12,15 @@ import { useSpeechOutput } from '@/hooks/conversation/useSpeechOutput'
 import { useWorkspacePanel } from '@/hooks/conversation/useWorkspacePanel'
 import { buildTurnRequest } from '@/hooks/conversation/turnRequest'
 import type { TurnSource } from '@/hooks/conversation/turnRequest'
-import { createTurnSession } from '@/hooks/conversation/turnSession'
+import { createTurnSession, noteActionLine } from '@/hooks/conversation/turnSession'
 import type { PendingSpeech, TurnActionContext } from '@/hooks/conversation/turnSession'
 import { describeVoiceError, isPermissionProblem } from '@/hooks/conversation/voiceErrors'
 import { useDiscovery } from '@/hooks/useDiscovery'
+import { rememberDiscovery } from '@/hooks/conversation/turnMemory'
+import { doingRunFor, startTurnAnnotation } from '@/hooks/conversation/turnActions'
+import { startResearch } from '@/hooks/conversation/research'
+import { pointAtRefs } from '@/hooks/conversation/pointing'
+import { announceSignedOut } from '@/hooks/conversation/signedOutNotice'
 import type { GestureCandidate } from '@/types/api/models.generated'
 import { useVoiceInput } from '@/hooks/useVoiceInput'
 import { useVoiceShortcut } from '@/hooks/shortcuts'
@@ -41,11 +43,8 @@ import { fadeOutAudio, unlockAudioContext } from '@/services/speech'
 import { abortActiveTurn, BUI_TURN_EVENT_MESSAGE } from '@/services/turn'
 import type { VoiceRecordingEvent, VoiceState, VoiceErrorReason } from '@/services/voice'
 import type { AgentJob } from '@/session/agentJob'
-import { mergeConversationMemory } from '@/session/conversationMemory'
 import { isPendingReplyExpired } from '@/session/pendingReply'
-import type { ActionEvent, PendingReply } from '@/types/api/models.generated'
-
-const SIGNED_OUT_REPEAT_MS = 4000
+import type { ActionEvent, PendingReply, TaskFollowUp } from '@/types/api/models.generated'
 
 type BuiConversationHandlers = {
   actions: ActionHandlers
@@ -65,7 +64,7 @@ type TurnOrigin =
       kind: 'proactive'
       pendingReply: PendingReply | null
       pendingJobId?: number
-      followUp?: { question: string; userWords: string }
+      followUp?: TaskFollowUp & { userWords: string }
     }
 
 export function useBuiConversation({
@@ -80,6 +79,7 @@ export function useBuiConversation({
   gestureCandidatesRef,
 }: BuiConversationHandlers) {
   const [isUnauthenticated, setIsUnauthenticated] = useState(false)
+  const [isResearching, setIsResearching] = useState(false)
   const pendingSpeechRef = useRef<PendingSpeech | null>(null)
   const voiceFinishRef = useRef<((error?: { reason: VoiceErrorReason }) => void) | null>(null)
   const isRecordingJourneyRef = useRef(false)
@@ -96,7 +96,7 @@ export function useBuiConversation({
     onUnauthorized: () => setIsUnauthenticated(true),
     onFinished: (job) => void announceFinishedJob(job),
   })
-  const { discovery, startDiscovery } = useDiscovery({
+  const { discovery, startDiscovery, openPage } = useDiscovery({
     announce: (line) => speech.applyNarration({ speech: line }),
   })
   const doing = useDoingLoop({
@@ -104,28 +104,24 @@ export function useBuiConversation({
     readRelatedStatus: onReadRelatedStatus,
     applyNarration: speech.applyNarration,
     startDiscovery,
-    answerAfterTask: (question, userWords) =>
-      void sendTurnRequest({
-        kind: 'proactive',
-        pendingReply: null,
-        followUp: { question, userWords },
-      }),
+    answerAfterTask: askFollowUpTurn,
     onThinkingChange,
   })
 
-  function announceSignedOut() {
-    setIsUnauthenticated(true)
-    const notice = makeBackendError('unauthorized')
-    showErrorNotice(notice)
-    if (Date.now() - lastSignedOutNoticeRef.current < SIGNED_OUT_REPEAT_MS) return
-    lastSignedOutNoticeRef.current = Date.now()
-    void requestSignedOutNotice().then((result) => {
-      if (!result.ok) return
-      speech.enqueueClip({
-        id: crypto.randomUUID(),
-        text: notice.message,
-        audio: result.data.buffer,
-      })
+  function askFollowUpTurn(followUp: TaskFollowUp, userWords: string) {
+    void sendTurnRequest({
+      kind: 'proactive',
+      pendingReply: null,
+      followUp: { ...followUp, userWords },
+    })
+  }
+
+  function onSignedOut() {
+    const markSignedOut = () => setIsUnauthenticated(true)
+    announceSignedOut({
+      lastSpokenAt: lastSignedOutNoticeRef,
+      markSignedOut,
+      enqueueClip: speech.enqueueClip,
     })
   }
 
@@ -144,47 +140,30 @@ export function useBuiConversation({
     }
 
     if (action.type === 'annotate') {
-      annotationControllerRef.current?.abort()
-      const controller = new AbortController()
-      annotationControllerRef.current = controller
-      runAnnotation({
-        question: action.goal,
-        enqueueSpeech: speech.enqueueSpeech,
-        onDone: (narration) => {
-          if (!turn.transcript || narration.length === 0) return
-          void turn.memorySaved.then(async () => {
-            const latest = await loadConversationMemory()
-            const bui = narration.join(' ').slice(0, MAX_ANNOTATE_MEMORY_CHARS)
-            const exchange = turn.withActivity({ user: turn.transcript, bui, page: turn.pageTitle })
-            await saveConversationMemory(mergeConversationMemory(latest, undefined, exchange))
-          })
-        },
-        onTrace: onTraceCursor,
-        signal: controller.signal,
-      })
+      const deps = { controllerRef: annotationControllerRef, enqueueSpeech: speech.enqueueSpeech }
+      return startTurnAnnotation(action.goal, turn, { ...deps, onTrace: onTraceCursor })
+    }
+
+    noteActionLine(pendingSpeechRef.current, action)
+    if (!turn.spokenSoFar) speech.applyNarration({ speech: action.text })
+
+    if (action.type === 'open') {
+      openPage(action.url)
       return
     }
 
-    if (pendingSpeechRef.current) pendingSpeechRef.current.replyText = action.text
-    if (!turn.spokenSoFar) speech.applyNarration({ speech: action.text })
+    if (action.type === 'research') {
+      const deps = { ask: askFollowUpTurn, onBusy: setIsResearching }
+      return startResearch(action, turn, turn.turnId === followUpTurnIdRef.current, deps)
+    }
 
     if (action.type === 'discover') {
-      startDiscovery(action.goal, action.synonyms)
+      startDiscovery(action.goal, action.synonyms, (update) => void rememberDiscovery(turn, update))
       return
     }
 
     if (activeTurnIdRef.current !== turn.turnId) return
-    doing.start({
-      taskId: turn.turnId,
-      goal: action.goal,
-      userWords: turn.transcript,
-      values: action.values,
-      finalAction: action.finalAction,
-      mode: action.mode,
-      answerAfter: turn.turnId === followUpTurnIdRef.current ? undefined : action.answerAfter,
-      fromFollowUp: turn.turnId === followUpTurnIdRef.current,
-      memoryReady: turn.memorySaved,
-    })
+    doing.start(doingRunFor(action, turn, turn.turnId === followUpTurnIdRef.current))
   }
 
   async function turnSource(origin: TurnOrigin): Promise<TurnSource> {
@@ -242,6 +221,7 @@ export function useBuiConversation({
       isActive: () => activeTurnIdRef.current === turnId,
       pendingSpeech: () => pendingSpeechRef.current,
       enqueueClip: speech.enqueueClip,
+      pointAt: (refs) => void pointAtRefs(refs, onTraceCursor),
       stopAllAudio: speech.stopAllAudio,
       setAwaitingSpeech: speech.setIsAwaitingSpeech,
       setSpeaking: (speaking) => onSpeakingChange?.(speaking),
@@ -252,7 +232,7 @@ export function useBuiConversation({
       showError: showErrorNotice,
       setUnspokenText,
       failTurn,
-      onUnauthorized: announceSignedOut,
+      onUnauthorized: onSignedOut,
       onAction: handleTurnAction,
       resolveJob: jobs.resolveFromTurn,
       memoryStore: { load: loadConversationMemory, save: saveConversationMemory },
@@ -279,7 +259,11 @@ export function useBuiConversation({
       pendingReply: pendingReplyFor(origin),
       recorded,
       pendingJobId,
-      followUp: followUp && { question: followUp.question },
+      followUp: followUp && {
+        question: followUp.question,
+        kind: followUp.kind,
+        pages: followUp.pages,
+      },
     })
 
     sendMessage(request).catch((error) => session.failToSend(errorFromCaught('extension', error)))
@@ -378,7 +362,7 @@ export function useBuiConversation({
       return
     }
     if (!(await hasSession())) {
-      announceSignedOut()
+      onSignedOut()
       return
     }
     setIsUnauthenticated(false)
@@ -400,6 +384,7 @@ export function useBuiConversation({
 
   return {
     isUnauthenticated,
+    isResearching,
     workspaceBlocks: workspace.blocks,
     isWorkspaceOpen: workspace.isOpen,
     dismissWorkspace: workspace.dismiss,

@@ -1,12 +1,13 @@
 import { AnimatePresence, motion, useSpring } from 'motion/react'
 import type { MotionValue } from 'motion/react'
+import type { ReactNode } from 'react'
 
 const CURSOR_SPRING = { stiffness: 300, damping: 20, mass: 0.5 }
 const PEN_SPRING = { stiffness: 1600, damping: 70, mass: 0.2 }
-const SWAP_TRANSITION = { duration: 0.15 }
+const SWAP_TRANSITION = { duration: 0.15, ease: 'easeOut' } as const
 
 export type CursorMode =
-  'pointer' | 'listening' | 'processing' | 'speaking' | 'drawing' | 'sleeping'
+  'pointer' | 'listening' | 'processing' | 'thinking' | 'speaking' | 'drawing' | 'sleeping'
 
 type CursorProps = {
   color: string
@@ -122,6 +123,16 @@ function SpinnerBadge() {
   )
 }
 
+function ThinkingBadge() {
+  return (
+    <div className="bui-cursor-badge bui-cursor-think">
+      <span className="bui-cursor-think-dot" />
+      <span className="bui-cursor-think-dot" />
+      <span className="bui-cursor-think-dot" />
+    </div>
+  )
+}
+
 const LISTEN_WAVES = [
   { d: 'M-15 -5 Q-19 0 -15 5', delay: '0s' },
   { d: 'M-15 -5 Q-19 0 -15 5', delay: '0.33s' },
@@ -202,6 +213,55 @@ function PencilBadge() {
   )
 }
 
+function SleepingBadge() {
+  return (
+    <div className="bui-cursor-sleep-zs">
+      <span className="bui-cursor-sleep-z">z</span>
+      <span className="bui-cursor-sleep-z">z</span>
+      <span className="bui-cursor-sleep-z">z</span>
+    </div>
+  )
+}
+
+const MODE_CONTENT: Record<Exclude<CursorMode, 'pointer'>, () => ReactNode> = {
+  listening: () => (
+    <>
+      <CursorGlyph face />
+      <ListeningBadge />
+    </>
+  ),
+  processing: () => (
+    <>
+      <CursorGlyph glow={false} />
+      <SpinnerBadge />
+    </>
+  ),
+  thinking: () => (
+    <>
+      <CursorGlyph />
+      <ThinkingBadge />
+    </>
+  ),
+  speaking: () => (
+    <>
+      <CursorGlyph />
+      <SpeakingBadge />
+    </>
+  ),
+  drawing: () => (
+    <>
+      <CursorGlyph />
+      <PencilBadge />
+    </>
+  ),
+  sleeping: () => (
+    <>
+      <CursorGlyph dimmed />
+      <SleepingBadge />
+    </>
+  ),
+}
+
 export function Cursor({
   color,
   x,
@@ -228,79 +288,24 @@ export function Cursor({
       transition={SWAP_TRANSITION}
     >
       <AnimatePresence mode="wait">
-        {mode === 'listening' ? (
-          <motion.div
-            key="listening"
-            initial={{ opacity: 0, scale: 0.5 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.5 }}
-            transition={SWAP_TRANSITION}
-          >
-            <CursorGlyph face />
-            <ListeningBadge />
-          </motion.div>
-        ) : mode === 'processing' ? (
-          <motion.div
-            key="processing"
-            initial={{ opacity: 0, scale: 0.5 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.5 }}
-            transition={{ duration: 0.15, ease: 'easeOut' }}
-          >
-            <CursorGlyph glow={false} />
-            <SpinnerBadge />
-          </motion.div>
-        ) : mode === 'speaking' ? (
-          <motion.div
-            key="speaking"
-            initial={{ opacity: 0, scale: 0.5 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.5 }}
-            transition={{ duration: 0.15, ease: 'easeOut' }}
-          >
-            <CursorGlyph />
-            <SpeakingBadge />
-          </motion.div>
-        ) : mode === 'drawing' ? (
-          <motion.div
-            key="drawing"
-            initial={{ opacity: 0, scale: 0.5 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.5 }}
-            transition={{ duration: 0.15, ease: 'easeOut' }}
-          >
-            <CursorGlyph />
-            <PencilBadge />
-          </motion.div>
-        ) : mode === 'sleeping' ? (
-          <motion.div
-            key="sleeping"
-            initial={{ opacity: 0, scale: 0.5 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.5 }}
-            transition={{ duration: 0.15, ease: 'easeOut' }}
-          >
-            <CursorGlyph dimmed />
-            <div className="bui-cursor-sleep-zs">
-              <span className="bui-cursor-sleep-z">z</span>
-              <span className="bui-cursor-sleep-z">z</span>
-              <span className="bui-cursor-sleep-z">z</span>
-            </div>
-          </motion.div>
-        ) : (
-          <motion.div
-            key="pointer"
-            initial={{ opacity: 0, scale: 0.5 }}
-            animate={{ opacity: 1, scale: pressed ? 0.7 : 1 }}
-            exit={{ opacity: 0, scale: 0.5 }}
-            transition={{ duration: 0.15, ease: 'easeOut' }}
-          >
-            <CursorGlyph />
-            {anticipating && (
-              <div className="bui-cursor-anticipate" style={{ borderColor: color }} />
-            )}
-          </motion.div>
-        )}
+        <motion.div
+          key={mode}
+          initial={{ opacity: 0, scale: 0.5 }}
+          animate={{ opacity: 1, scale: mode === 'pointer' && pressed ? 0.7 : 1 }}
+          exit={{ opacity: 0, scale: 0.5 }}
+          transition={SWAP_TRANSITION}
+        >
+          {mode === 'pointer' ? (
+            <>
+              <CursorGlyph />
+              {anticipating && (
+                <div className="bui-cursor-anticipate" style={{ borderColor: color }} />
+              )}
+            </>
+          ) : (
+            MODE_CONTENT[mode]()
+          )}
+        </motion.div>
       </AnimatePresence>
     </motion.div>
   )

@@ -1,6 +1,7 @@
 import type { JevLoopEnding, JevLoopOutcome, JevStepRecord } from '@/execution/jevTypes'
 import type { ExecutionStep } from '@/execution/stepTypes'
 import type { ObservationEvent } from '@/execution/outcome'
+import { actedIn } from '@/execution/jevSummary'
 
 import { oneOf } from './oneOf'
 
@@ -98,7 +99,14 @@ export function narrateJevStep(step: ExecutionStep): NarratedMessage | null {
     )
   }
   if (verification.targetFound === false) {
-    return speak(oneOf("Hmm, I can't find that on the page.", "Can't spot that one here."))
+    const thing = spokenTarget(step.targetLabel)
+    return speak(
+      oneOf(
+        `Hmm, looks like ${thing} isn't here. Let me try another way.`,
+        `${capitalised(thing)} is playing hide and seek with me. Trying something else.`,
+        `I can't get at ${thing} from here, so I'll come at it differently.`,
+      ),
+    )
   }
   if (action.type === 'fill' && verification.fieldValueConfirmed === false) {
     return speak("I typed that in, but it didn't stick.")
@@ -106,11 +114,22 @@ export function narrateJevStep(step: ExecutionStep): NarratedMessage | null {
   return null
 }
 
-type EndingLine = (outcome: JevLoopOutcome) => string | null
+const LABEL_PATTERN = /^([a-z ]+?) "(.*)"$/
+const MAX_SPOKEN_NAME_CHARS = 40
 
-function acted(outcome: JevLoopOutcome): boolean {
-  return outcome.steps.length > 0
+function capitalised(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1)
 }
+
+export function spokenTarget(label: string | undefined): string {
+  const match = label?.match(LABEL_PATTERN)
+  if (!match) return 'that one'
+  const [, role = '', name = ''] = match
+  if (!name || name.length > MAX_SPOKEN_NAME_CHARS) return `that ${role}`
+  return `the ${name} ${role}`
+}
+
+type EndingLine = (outcome: JevLoopOutcome) => string | null
 
 function labelOf(outcome: JevLoopOutcome, fallback: string): string {
   return outcome.detail?.label ?? fallback
@@ -125,14 +144,14 @@ function alreadyDone(): string {
 }
 
 function doneLine(outcome: JevLoopOutcome): string {
-  return acted(outcome)
+  return actedIn(outcome)
     ? oneOf('Done and dusted.', 'All done!', 'There you go, sorted.')
     : alreadyDone()
 }
 
 function stuckLine(outcome: JevLoopOutcome): string {
   const events = outcome.lastInteraction?.events ?? []
-  return acted(outcome)
+  return actedIn(outcome)
     ? describeObservedStuck(outcome.steps.at(-1), describeStuck(events))
     : oneOf(
         "I can't see a way to do that from here.",
@@ -180,7 +199,7 @@ const ENDING_LINES: Record<JevLoopEnding, EndingLine> = {
   'goal-reached': doneLine,
   'repeated-done': alreadyDone,
   'not-actionable': (outcome) =>
-    acted(outcome)
+    actedIn(outcome)
       ? oneOf(
           "That's as far as I can take it on this page.",
           "I've gone as far as this page lets me.",
@@ -208,7 +227,7 @@ const ENDING_LINES: Record<JevLoopEnding, EndingLine> = {
     BLOCKER_LINES[outcome.detail?.blocker ?? ''] ??
     "Something on the page is in the way, so I've stopped there.",
   'no-target': (outcome) =>
-    acted(outcome)
+    actedIn(outcome)
       ? oneOf(
           "I can't find the next bit I need on this page.",
           "I've lost the trail, I can't find the next bit here.",

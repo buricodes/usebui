@@ -9,6 +9,8 @@ import { base64ToArrayBuffer } from '@/lib/audioEncoding'
 import { getBrowserContext } from '@/browser/context'
 
 import { showCaptureGlow } from './captureGlow'
+import { bringRefIntoView, refsNamedIn } from '@/browser/actions/bringIntoView'
+
 import { canReuseCapture, captureSignature, rememberCapture } from './captureReuse'
 import { loadHandFont } from './handFont'
 import { hideKeptForCapture, prepareAnnotations, releaseUnkept } from './renderAnnotations'
@@ -23,6 +25,12 @@ type RunAnnotationOptions = {
   onDone?: (narration: string[]) => void
   onTrace?: PenTrace
   signal: AbortSignal
+}
+
+async function prepareCapture(question: string) {
+  await bringRefIntoView(refsNamedIn(question))
+  const signature = captureSignature(getBrowserContext())
+  return { signature, restoreKept: await hideKeptForCapture() }
 }
 
 export function runAnnotation({
@@ -81,18 +89,14 @@ export function runAnnotation({
     })
   }
 
-  const signature = captureSignature(getBrowserContext())
-  const reuseCapture = canReuseCapture(signature)
-
-  void hideKeptForCapture().then((restoreKept) => {
-    if (signal.aborted) {
-      restoreKept()
-      return
-    }
-    startStream(restoreKept)
+  let signature = captureSignature(getBrowserContext())
+  void prepareCapture(question).then((prepared) => {
+    signature = prepared.signature
+    if (signal.aborted) return prepared.restoreKept()
+    startStream(prepared.restoreKept, canReuseCapture(signature))
   })
 
-  function startStream(restoreKept: () => void) {
+  function startStream(restoreKept: () => void, reuseCapture: boolean) {
     signal.addEventListener('abort', restoreKept, { once: true })
     streamAnnotation(
       question,

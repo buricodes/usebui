@@ -58,6 +58,7 @@ export type JevLoopOutcome = {
   detail?: JevEndingDetail
   goal: string
   steps: JevStepRecord[]
+  stepsBeforeResume: number
   lastInteraction?: LastInteraction
   finalDecision: DecideResult | null
   totalMs: number

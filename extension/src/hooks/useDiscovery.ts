@@ -174,8 +174,5 @@ export function useDiscovery({ announce }: UseDiscoveryOptions) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [discovery !== null, resultUrl])
 
-  return {
-    discovery,
-    startDiscovery: start,
-  }
+  return { discovery, startDiscovery: start, openPage: open }
 }

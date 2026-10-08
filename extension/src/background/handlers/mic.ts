@@ -24,6 +24,7 @@ import type { AnyRequest, ResponseOf } from '@/messaging'
 import { backendJson } from '../backendFetch'
 import { resetJourney } from './journey'
 import { ensureOffscreen } from '../offscreen'
+import { createTokenStash } from '../sttTokenStash'
 
 async function toOffscreen<M extends AnyRequest>(
   message: M,
@@ -83,6 +84,10 @@ async function deliver(message: OffscreenFinishedMessage) {
   void broadcastState(false)
 }
 
+const takeSttToken = createTokenStash(() =>
+  backendJson<{ token?: string }>('/api/v1/stt/token', { method: 'POST' }),
+)
+
 export function registerMicHandlers() {
   chrome.runtime.onInstalled.addListener(({ reason }) => {
     if (reason === chrome.runtime.OnInstalledReason.INSTALL) {
@@ -102,8 +107,6 @@ export function registerMicHandlers() {
   listen(BUI_OFFSCREEN_FINISHED_MESSAGE, (message) => {
     void deliver(message)
   })
-  listen(BUI_STT_TOKEN_MESSAGE, () =>
-    backendJson<{ token?: string }>('/api/v1/stt/token', { method: 'POST' }),
-  )
+  listen(BUI_STT_TOKEN_MESSAGE, () => takeSttToken())
   listen(BUI_OFFSCREEN_HEARTBEAT_MESSAGE, () => undefined)
 }

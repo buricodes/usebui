@@ -108,6 +108,17 @@ describe('checkAction', () => {
     })
   })
 
+  it('lets an ordinary button through when it only sits inside a form', () => {
+    const element = mount(
+      '<form><input name="qty"><button data-target>Price history</button></form>',
+    )
+    expect(checkAction(click, element)).toEqual({ kind: 'free' })
+    const addToBasket = mount(
+      '<form><input data-target type="submit" value="Add to basket"></form>',
+    )
+    expect(checkAction(click, addToBasket)).toMatchObject({ kind: 'final' })
+  })
+
   it('treats a form submit button as a final save', () => {
     const element = mount('<form><button data-target type="submit">Continue</button></form>')
     expect(checkAction(click, element)).toMatchObject({ kind: 'final', verb: 'save' })

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { fillElementValue, holdsValue, optionFor } from './elementFiller'
+import { fillElementValue, holdsValue, keepInThisTab, optionFor } from './elementFiller'
 
 function monthSelect(): HTMLSelectElement {
   const select = document.createElement('select')
@@ -29,5 +29,21 @@ describe('native dropdowns', () => {
     fillElementValue(select, 'December')
     expect(holdsValue(select, 'December')).toBe(false)
     expect(select.value).toBe('3')
+  })
+})
+
+describe('keepInThisTab', () => {
+  it('opens a new tab link in the current tab, from the link or something inside it', () => {
+    document.body.innerHTML =
+      '<a href="https://example.com/hotel" target="_blank"><span id="s">Hotel</span></a>'
+    keepInThisTab(document.getElementById('s')!)
+    expect(document.querySelector('a')!.target).toBe('_self')
+  })
+
+  it('leaves non web links and plain elements alone', () => {
+    document.body.innerHTML = '<a href="mailto:a@b.c" target="_blank">Mail</a><button>Go</button>'
+    keepInThisTab(document.querySelector('a')!)
+    keepInThisTab(document.querySelector('button')!)
+    expect(document.querySelector('a')!.target).toBe('_blank')
   })
 })
