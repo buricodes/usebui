@@ -22,6 +22,7 @@ func LoadConfig(path string) {
 	cfg.Logging.UserContent = development
 	cfg.Jev.Trace = development
 	cfg.Annotate.SaveFixtures = development && os.Getenv("ANNOTATE_SAVE_FIXTURES") == "true"
+	cfg.Panel.SaveFixtures = development && os.Getenv("PANEL_SAVE_FIXTURES") == "true"
 
 	global.Config = cfg
 }

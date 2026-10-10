@@ -5,8 +5,6 @@
       "That works!",
       "Ready?"
     ],
-    "blocks": "",
-    "hasBlocks": false,
     "depths": [
       0,
       1,
@@ -80,8 +78,6 @@
       "Here you go.",
       "Two items."
     ],
-    "blocks": "[{\"kind\":\"list\",\"text\":\"inner. not spoken\",\"items\":[\"a]b\",\"c{d\"]}]",
-    "hasBlocks": true,
     "depths": [
       0,
       1,
@@ -216,8 +212,6 @@
       "On it.",
       "Opening \"Inbox\" now."
     ],
-    "blocks": "",
-    "hasBlocks": false,
     "depths": [
       0,
       1,
@@ -342,8 +336,6 @@
       "Line two\tTabbed.",
       "Slash / ok."
     ],
-    "blocks": "",
-    "hasBlocks": false,
     "depths": [
       0,
       1,
@@ -440,8 +432,6 @@
       "Wrapped in prose.",
       "Fine"
     ],
-    "blocks": "[]",
-    "hasBlocks": true,
     "depths": [
       0,
       0,
@@ -526,8 +516,6 @@
       "Spaced key.",
       "Works too"
     ],
-    "blocks": "[ {\"a\":\"]\"} , {\"b\":\"[\\\"x\\\"]\"} ]",
-    "hasBlocks": true,
     "depths": [
       0,
       1,
@@ -632,8 +620,6 @@
     "sentences": [
       "Unfinished sentence without an end"
     ],
-    "blocks": "",
-    "hasBlocks": false,
     "depths": [
       0,
       1,
@@ -698,8 +684,6 @@
   },
   {
     "sentences": [],
-    "blocks": "",
-    "hasBlocks": false,
     "depths": [
       0,
       1,
@@ -743,8 +727,6 @@
       "Real text.",
       "Yes."
     ],
-    "blocks": "",
-    "hasBlocks": false,
     "depths": [
       0,
       1,

@@ -1,12 +1,8 @@
 package prompt
 
-import (
-	"encoding/json"
+import "encoding/json"
 
-	"server-bui/internal/uicomponent"
-)
-
-const TurnActionPromptVersion = "v43"
+const TurnActionPromptVersion = "v49"
 
 var TurnActionSystemInstruction = turnSection0Identity +
 	"\n\n" + turnSection1Inputs +
@@ -18,9 +14,9 @@ var TurnActionSystemInstruction = turnSection0Identity +
 	"\n\n" + turnSection7Reply +
 	"\n\n" + turnSection8Background +
 	"\n\n" + turnSection9Panel +
-	"\n\n" + turnSection10Components +
-	"\n\n" + turnSection11RunningSummary +
-	"\n\n" + turnSection12Output
+	"\n\n" + turnSection10RunningSummary +
+	"\n\n" + turnSection11Output +
+	"\n\n" + turnSection12Memory
 
 var turnSection0Identity = text("turn/00_identity.md")
 
@@ -42,27 +38,19 @@ var turnSection8Background = text("turn/08_background.md")
 
 var turnSection9Panel = text("turn/09_panel.md")
 
-var turnSection10Components = text("turn/10_components.md")
+var turnSection10RunningSummary = text("turn/10_running_summary.md")
 
-var turnSection11RunningSummary = text("turn/11_running_summary.md")
+var turnSection11Output = text("turn/11_output.md")
 
-var turnSection12Output = text("turn/12_output.md")
+var turnSection12Memory = text("turn/12_memory.md")
 
-var TurnActionResponseSchema = buildTurnActionResponseSchema()
-
-func buildTurnActionResponseSchema() json.RawMessage {
-	componentNamesJSON, err := json.Marshal(append([]string{""}, uicomponent.Names()...))
-	if err != nil {
-		panic("prompt: marshaling ui component names: " + err.Error())
-	}
-
-	return json.RawMessage(`{
+var TurnActionResponseSchema = json.RawMessage(`{
   "type": "object",
   "additionalProperties": false,
   "properties": {
     "type": {
       "type": "string",
-      "enum": ["reply", "doing", "annotate", "discover", "background_task", "open", "research"]
+      "enum": ["reply", "doing", "annotate", "discover", "background_task", "open", "research", "panel", "show_panel", "remember", "forget"]
     },
     "goal": { "type": "string" },
     "url": { "type": "string" },
@@ -81,25 +69,8 @@ func buildTurnActionResponseSchema() json.RawMessage {
     "answerAfter": { "type": "string" },
     "synonyms": { "type": "array", "items": { "type": "string" } },
     "task": { "type": "string", "enum": ["download_markdown"] },
-    "blocks": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "kind": { "type": "string", "enum": ["component", "text"] },
-          "component": { "type": "string", "enum": ` + string(componentNamesJSON) + ` },
-          "data": { "type": "string" },
-          "caption": { "type": "string" },
-          "text": { "type": "string" },
-          "afterSentence": { "type": "integer" }
-        },
-        "required": ["kind", "component", "data", "caption", "text", "afterSentence"]
-      }
-    },
     "text": { "type": "string" },
     "summary": { "type": "string" }
   },
   "required": ["type", "text", "summary"]
 }`)
-}

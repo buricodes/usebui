@@ -1,7 +1,6 @@
 package turn
 
 import (
-	"encoding/json"
 	"strings"
 
 	"server-bui/pkg/jsonscan"
@@ -83,36 +82,6 @@ func findSentenceBoundary(buf string) int {
 	return -1
 }
 
-func extractArrayValue(s, key string) (json.RawMessage, bool) {
-	marker := `"` + key + `"`
-	idx := strings.Index(s, marker)
-	if idx == -1 {
-		return nil, false
-	}
-	rest := s[idx+len(marker):]
-
-	i := 0
-	for i < len(rest) && (rest[i] == ' ' || rest[i] == '\t') {
-		i++
-	}
-	if i >= len(rest) || rest[i] != ':' {
-		return nil, false
-	}
-	i++
-	for i < len(rest) && (rest[i] == ' ' || rest[i] == '\t') {
-		i++
-	}
-	if i >= len(rest) || rest[i] != '[' {
-		return nil, false
-	}
-
-	end := jsonscan.ValueEnd(rest, i)
-	if end == -1 {
-		return nil, false
-	}
-	return json.RawMessage(rest[i:end]), true
-}
-
 func findTextValueStart(s string) (int, bool) {
 	const key = `"text"`
 	searchFrom := 0
@@ -152,9 +121,6 @@ type sentenceTracker struct {
 
 	pending strings.Builder
 	decoder jsonscan.StringDecoder
-
-	blocksRaw   json.RawMessage
-	blocksFound bool
 }
 
 func newSentenceTracker(ch chan<- string) *sentenceTracker {
@@ -163,12 +129,6 @@ func newSentenceTracker(ch chan<- string) *sentenceTracker {
 
 func (t *sentenceTracker) onDelta(delta string) {
 	t.rawBuf.WriteString(delta)
-	if !t.blocksFound {
-		if raw, ok := extractArrayValue(t.rawBuf.String(), "blocks"); ok {
-			t.blocksRaw = raw
-			t.blocksFound = true
-		}
-	}
 
 	if t.closed {
 		return
@@ -189,10 +149,6 @@ func (t *sentenceTracker) onDelta(delta string) {
 
 func (t *sentenceTracker) Raw() string {
 	return t.rawBuf.String()
-}
-
-func (t *sentenceTracker) Blocks() (json.RawMessage, bool) {
-	return t.blocksRaw, t.blocksFound
 }
 
 func (t *sentenceTracker) processChars(s string) {

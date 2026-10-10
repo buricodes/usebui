@@ -10,8 +10,9 @@ import (
 
 func AI() *ai.AIService {
 	return &ai.AIService{
-		Turn: ai.NewTextModel("turn", os.Getenv("ANTHROPIC_API_KEY"), global.Config.Anthropic),
-		Fast: ai.NewTextModel("fast", os.Getenv("ANTHROPIC_API_KEY"), fastAnthropic()),
+		Turn:  ai.NewTextModel("turn", os.Getenv("ANTHROPIC_API_KEY"), global.Config.Anthropic),
+		Fast:  ai.NewTextModel("fast", os.Getenv("ANTHROPIC_API_KEY"), fastAnthropic()),
+		Panel: ai.NewTextModel("panel", os.Getenv("ANTHROPIC_API_KEY"), global.Config.Panel.AnthropicSettings),
 	}
 }
 

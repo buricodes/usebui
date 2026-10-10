@@ -9,6 +9,7 @@ import (
 	"server-bui/internal/service/ai"
 	"server-bui/internal/service/elevenlabs"
 	"server-bui/internal/service/job"
+	"server-bui/internal/service/memory"
 	"server-bui/pkg/apperr"
 )
 
@@ -35,6 +36,7 @@ type Request struct {
 	PendingJobID      int64
 	Proactive         bool
 	FollowUp          *models.TaskFollowUp
+	Panels            []models.KeptPanel
 }
 
 type Service struct {
@@ -42,10 +44,11 @@ type Service struct {
 	ack        *ai.AcknowledgmentService
 	elevenLabs *elevenlabs.Client
 	jobs       *job.JobService
+	memories   *memory.Service
 }
 
-func NewService(aiService *ai.AIService, ack *ai.AcknowledgmentService, elevenLabs *elevenlabs.Client, jobs *job.JobService) *Service {
-	return &Service{ai: aiService, ack: ack, elevenLabs: elevenLabs, jobs: jobs}
+func NewService(aiService *ai.AIService, ack *ai.AcknowledgmentService, elevenLabs *elevenlabs.Client, jobs *job.JobService, memories *memory.Service) *Service {
+	return &Service{ai: aiService, ack: ack, elevenLabs: elevenLabs, jobs: jobs, memories: memories}
 }
 
 type run struct {
@@ -55,6 +58,7 @@ type run struct {
 	out        Emitter
 	spoken     int
 	pendingJob *models.PendingJobStatus
+	recalled   []models.Memory
 }
 
 func (s *Service) Run(ctx context.Context, req Request, out Emitter) {

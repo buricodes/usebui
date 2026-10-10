@@ -79,7 +79,21 @@ func (r *run) composePrompt(transcript string, pendingJob *models.PendingJob) (s
 	req := r.req
 	agentsBusy := !r.jobs.AgentLikelyFree()
 	activity, journeyShrunk := prompt.FitSpokenActivity(req.Activity, global.Config.Turn.JourneyBudgetChars)
-	message, prefixLen := prompt.ComposeActionPrompt(transcript, req.BrowserContext, req.HistorySummary, req.RecentTurns, req.LastInteraction, req.GestureCandidates, activity, req.PendingReply, pendingJob, req.FollowUp, agentsBusy)
+	message, prefixLen := prompt.ComposeActionPrompt(prompt.ActionPromptInput{
+		Message:           transcript,
+		Context:           req.BrowserContext,
+		HistorySummary:    req.HistorySummary,
+		RecentTurns:       req.RecentTurns,
+		Last:              req.LastInteraction,
+		GestureCandidates: req.GestureCandidates,
+		Activity:          activity,
+		PendingReply:      req.PendingReply,
+		PendingJob:        pendingJob,
+		FollowUp:          req.FollowUp,
+		AgentsBusy:        agentsBusy,
+		Panels:            req.Panels,
+		Memories:          r.recallMemories(transcript),
+	})
 	contextBytes := len(req.ContextRaw)
 	global.Logger.Info("composed turn prompt",
 		"elapsedMs", r.elapsedMs(),
@@ -100,6 +114,8 @@ func (r *run) composePrompt(transcript string, pendingJob *models.PendingJob) (s
 		"activityBytes", len(prompt.FormatSpokenActivity(activity)),
 		"proactive", req.Proactive,
 		"followUp", req.FollowUp != nil,
+		"keptPanels", len(req.Panels),
+		"memoriesRecalled", len(r.recalled),
 	)
 	if contextBytes > global.Config.Turn.LargeContextWarnBytes {
 		global.Logger.Warn("context payload larger than expected",

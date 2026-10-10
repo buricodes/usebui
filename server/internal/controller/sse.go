@@ -12,7 +12,7 @@ func startSSE(c *gin.Context) {
 	c.Writer.Header().Set("Connection", "keep-alive")
 }
 
-func emitSSE[E models.TurnEventName | models.AnnotateEventName](c *gin.Context, event E, payload any) {
+func emitSSE[E models.TurnEventName | models.AnnotateEventName | models.PanelEventName](c *gin.Context, event E, payload any) {
 	c.SSEvent(string(event), payload)
 	c.Writer.Flush()
 }

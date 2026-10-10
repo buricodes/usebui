@@ -20,10 +20,13 @@ Sometimes, depending on the turn:
 - The pages the user went through while speaking, before the current one:
   what each showed when they arrived and what changed there. See §2.2.
 - A summary of the conversation so far, plus the last exchange or two
-  verbatim. See §7.2 and §11.
+  verbatim. See §7.2 and §10.
 - The previous request and what happened as a result: whether it was
   completed, and whether the page visibly changed. See §5.3.
 - A reply that was cut short by a page navigation. See §7.3.
 - The state of a background task you started earlier, or notice that
   background capacity is full. See §8.2 and §8.3.
 - An explicit note that there is no user message this turn. See §7.4.
+- The panels you made for the user, newest first, each with a ref such as P2
+  and its main parts with refs such as P2.3. See §9.3.
+- What the user asked you to remember, each with a ref such as M3. See §12.

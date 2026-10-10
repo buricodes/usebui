@@ -16,6 +16,8 @@ type TextModel struct {
 	model     string
 	maxTokens int
 	effort    string
+	noThink   bool
+	cacheTTL  string
 	timeout   time.Duration
 	sem       chan struct{}
 }
@@ -27,6 +29,8 @@ func NewTextModel(label, apiKey string, cfg setting.AnthropicSettings) *TextMode
 		model:     cfg.Model,
 		maxTokens: cfg.MaxTokens,
 		effort:    cfg.Effort,
+		noThink:   cfg.DisableThinking,
+		cacheTTL:  cfg.CacheTTL,
 		timeout:   time.Duration(cfg.TimeoutSeconds) * time.Second,
 		sem:       make(chan struct{}, cfg.MaxConcurrent),
 	}
@@ -66,16 +70,45 @@ func (p *TextModel) Complete(
 	return result.Text, nil
 }
 
+type ToolCall struct {
+	System      string
+	Message     string
+	CachePrefix int
+	Tools       []json.RawMessage
+	Choice      json.RawMessage
+	Betas       []string
+	OnText      func(string)
+	OnBlock     func(anthropic.Block)
+}
+
+func (p *TextModel) CompleteWithTools(ctx context.Context, call ToolCall) (anthropic.Result, error) {
+	release, err := slots.Acquire(ctx, p.sem)
+	if err != nil {
+		return anthropic.Result{}, err
+	}
+	defer release()
+
+	timeoutCtx, cancel := context.WithTimeout(ctx, p.timeout)
+	defer cancel()
+
+	req := p.request(call.System, buildMessageContent(call.Message, call.CachePrefix), nil)
+	req.Tools, req.ToolChoice, req.Betas = call.Tools, call.Choice, call.Betas
+	return p.client.StreamBlocks(timeoutCtx, p.label, req, call.OnText, call.OnBlock)
+}
+
 func (p *TextModel) request(systemInstruction string, content []anthropic.ContentBlock, format json.RawMessage) anthropic.Request {
 	req := anthropic.Request{
 		Model:     p.model,
 		MaxTokens: p.maxTokens,
-		System:    []anthropic.ContentBlock{anthropic.CachedText(systemInstruction)},
+		System:    []anthropic.ContentBlock{p.systemBlock(systemInstruction)},
 		Messages:  anthropic.UserMessage(content...),
 	}
-	if p.effort != "" {
+	if p.effort != "" && anthropic.SupportsEffort(p.model) {
 		req.Thinking = &anthropic.Thinking{Type: "adaptive"}
 		req.OutputConfig = &anthropic.OutputConfig{Effort: p.effort}
+	}
+	if req.Thinking == nil && p.noThink {
+		req.Thinking = &anthropic.Thinking{Type: "disabled"}
 	}
 	if len(format) > 0 {
 		if req.OutputConfig == nil {
@@ -93,4 +126,14 @@ func (p *TextModel) Prewarm(ctx context.Context, systemInstruction string, forma
 	req.MaxTokens = 1
 	_, err := p.client.Create(timeoutCtx, p.label+"-prewarm", req)
 	return err
+}
+
+func (p *TextModel) systemBlock(systemInstruction string) anthropic.ContentBlock {
+	block := anthropic.Text(systemInstruction)
+	block.CacheControl = anthropic.CacheFor(p.cacheTTL)
+	return block
+}
+
+func (p *TextModel) CacheLife() time.Duration {
+	return anthropic.CacheLife(p.cacheTTL)
 }

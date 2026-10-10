@@ -8,6 +8,8 @@ type Container struct {
 	*DecideController
 	*HealthController
 	*JobController
+	*PanelController
+	*MemoryController
 	*PaymentController
 	*SpeechController
 	*TranscriptionController
@@ -22,6 +24,8 @@ func NewContainer(services *service.Container, clerkWebhookSecret string) *Conta
 		DecideController:        NewDecideController(services.JevService),
 		HealthController:        NewHealthController(),
 		JobController:           NewJobController(services.JobService),
+		PanelController:         NewPanelController(services.PanelService),
+		MemoryController:        NewMemoryController(services.MemoryService),
 		PaymentController:       NewPaymentController(services.PaymentService),
 		SpeechController:        NewSpeechController(services.ElevenLabs),
 		TranscriptionController: NewTranscriptionController(services.ElevenLabs, services.TurnService.PrewarmTurnPrompt),

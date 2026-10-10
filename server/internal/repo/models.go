@@ -28,6 +28,23 @@ type Job struct {
 	Progress          []byte
 }
 
+type Memory struct {
+	ID          int64
+	UserID      int64
+	Kind        string
+	Personal    bool
+	Title       string
+	Content     string
+	Data        []byte
+	Keywords    string
+	SourceUrl   string
+	SourceTitle string
+	Search      interface{}
+	CreatedAt   pgtype.Timestamptz
+	UpdatedAt   pgtype.Timestamptz
+	LastUsedAt  pgtype.Timestamptz
+}
+
 type Subscription struct {
 	ID                         int64
 	Provider                   string

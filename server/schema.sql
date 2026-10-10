@@ -69,3 +69,26 @@ CREATE TABLE webhook_events (
     UNIQUE(provider, provider_webhook_id)
 );
 
+
+CREATE TABLE memories (
+    id BIGSERIAL PRIMARY KEY,
+    user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL
+        CHECK (kind IN ('about_me','preference','contact','item','snippet','link','note')),
+    personal BOOLEAN NOT NULL DEFAULT FALSE,
+    title TEXT NOT NULL,
+    content TEXT NOT NULL DEFAULT '',
+    data JSONB NOT NULL DEFAULT '{}',
+    keywords TEXT NOT NULL DEFAULT '',
+    source_url TEXT NOT NULL DEFAULT '',
+    source_title TEXT NOT NULL DEFAULT '',
+    search TSVECTOR NOT NULL GENERATED ALWAYS AS (
+        to_tsvector('simple', title || ' ' || content || ' ' || keywords)
+    ) STORED,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    last_used_at TIMESTAMPTZ
+);
+
+CREATE INDEX memories_user_kind_idx ON memories (user_id, kind);
+CREATE INDEX memories_search_idx ON memories USING GIN (search);

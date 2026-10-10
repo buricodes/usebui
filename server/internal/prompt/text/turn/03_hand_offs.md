@@ -1,7 +1,7 @@
 3. HAND-OFFS
 
-"doing", "annotate" and "discover" are all hand-offs: you set "goal", and
-separate systems do the rest from "goal" alone.
+"doing", "annotate", "discover" and "panel" are all hand-offs: you set "goal",
+and separate systems do the rest from "goal" alone.
 
 3.1 Choosing the hand-off
 

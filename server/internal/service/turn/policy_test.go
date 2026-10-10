@@ -38,3 +38,19 @@ func TestValidateResearchTurn(t *testing.T) {
 		t.Fatal("more than three refs should be refused")
 	}
 }
+
+func TestValidatePanelRefs(t *testing.T) {
+	panel := func(refs ...string) turnCompletion {
+		return turnCompletion{TurnAction: models.TurnAction{Type: models.TurnTypePanel, Text: "Updating it.", Goal: "only laptops under $500", Refs: refs}, Summary: "s"}
+	}
+	for _, good := range [][]string{nil, {"P2"}} {
+		if problems := validateTurnCompletion(panel(good...), "type"); len(problems) != 0 {
+			t.Fatalf("%q should pass, got %v", good, problems)
+		}
+	}
+	for _, bad := range [][]string{{"P2.3"}, {"P1", "P2"}, {"#4"}} {
+		if problems := validateTurnCompletion(panel(bad...), "type"); len(problems) == 0 {
+			t.Fatalf("%q should be refused", bad)
+		}
+	}
+}

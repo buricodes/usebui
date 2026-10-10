@@ -2,9 +2,10 @@ server:
   port: 8787
 
 anthropic:
-  model: claude-sonnet-5
-  fastModel: claude-haiku-4-5
+  model: claude-haiku-5-5
+  fastModel: claude-haiku-5-5
   effort: low
+  cacheTtl: 1h
   maxTokens: 4096
   timeoutSeconds: 90
   maxConcurrent: 5
@@ -39,10 +40,21 @@ jev:
   timeoutSeconds: 5
   maxConcurrent: 8
 
+panel:
+  model: claude-haiku-5-5
+  disableThinking: true
+  cacheTtl: 1h
+  webSearches: 1
+  webFetches: 2
+  webFetchTokens: 6000
+  maxTokens: 12000
+  timeoutSeconds: 120
+  maxConcurrent: 20
+
 annotate:
-  model: claude-sonnet-5
-  explainerModel: claude-sonnet-5
-  frameModel: claude-sonnet-5
+  model: claude-haiku-5-5
+  explainerModel: claude-haiku-5-5
+  frameModel: claude-haiku-5-5
   frames: true
   freehand: true
   explainerThinking: true

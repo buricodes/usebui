@@ -35,16 +35,18 @@ func (c *Client) Available() bool {
 }
 
 func (c *Client) Stream(ctx context.Context, label string, req Request, onText func(string)) (Result, error) {
+	return c.StreamBlocks(ctx, label, req, onText, nil)
+}
+
+func (c *Client) StreamBlocks(ctx context.Context, label string, req Request, onText func(string), onBlock func(Block)) (Result, error) {
 	req.Stream = true
-	start := time.Now()
 	resp, err := c.send(ctx, req)
 	if err != nil {
 		return Result{}, err
 	}
 	defer resp.Body.Close()
 
-	var text strings.Builder
-	result := Result{FirstTextMs: -1}
+	run := newStreamRun(onText, onBlock)
 	scanner := bufio.NewScanner(resp.Body)
 	scanner.Buffer(make([]byte, 0, initialBufSize), maxEventBytes)
 	for scanner.Scan() {
@@ -56,41 +58,20 @@ func (c *Client) Stream(ctx context.Context, label string, req Request, onText f
 		if err := json.Unmarshal([]byte(data), &event); err != nil {
 			continue
 		}
-		switch event.Type {
-		case "error":
-			if event.Error != nil {
-				return Result{}, apperr.Upstream(apperr.ProviderAnthropic, 0, event.Error.Type+": "+event.Error.Message)
-			}
-		case "message_start":
-			if event.Message != nil && event.Message.Usage != nil {
-				result.Usage.InputTokens = event.Message.Usage.InputTokens
-				result.Usage.CacheCreationInputTokens = event.Message.Usage.CacheCreationInputTokens
-				result.Usage.CacheReadInputTokens = event.Message.Usage.CacheReadInputTokens
-			}
-		case "content_block_delta":
-			if event.Delta != nil && event.Delta.Type == "text_delta" {
-				if result.FirstTextMs < 0 {
-					result.FirstTextMs = time.Since(start).Milliseconds()
-				}
-				text.WriteString(event.Delta.Text)
-				if onText != nil {
-					onText(event.Delta.Text)
-				}
-			}
-		case "message_delta":
-			if event.Delta != nil && event.Delta.StopReason != "" {
-				result.StopReason = event.Delta.StopReason
-			}
-			if event.Usage != nil {
-				result.Usage.OutputTokens = event.Usage.OutputTokens
-			}
+		if err := run.handle(event); err != nil {
+			return Result{}, err
 		}
 	}
 	if err := scanner.Err(); err != nil {
-		return Result{}, fmt.Errorf("anthropic: reading stream: %w", err)
+		stopped := run.result
+		stopped.StopReason = StopCutOff
+		stopped.ModelMs = time.Since(run.start).Milliseconds()
+		logUsage(label, req, stopped)
+		return stopped, fmt.Errorf("anthropic: reading stream: %w", err)
 	}
-	result.Text = text.String()
-	result.ModelMs = time.Since(start).Milliseconds()
+	result := run.result
+	result.Text = run.text.String()
+	result.ModelMs = time.Since(run.start).Milliseconds()
 	logUsage(label, req, result)
 	return result, nil
 }
@@ -129,16 +110,20 @@ func (c *Client) send(ctx context.Context, req Request) (*http.Response, error) 
 	if err != nil {
 		return nil, fmt.Errorf("anthropic: encoding request: %w", err)
 	}
+	header := map[string]string{
+		"Content-Type":      "application/json",
+		"x-api-key":         c.apiKey,
+		"anthropic-version": apiVersion,
+	}
+	if len(req.Betas) > 0 {
+		header["anthropic-beta"] = strings.Join(req.Betas, ",")
+	}
 	return httpx.Do(ctx, httpx.Request{
 		Provider: apperr.ProviderAnthropic,
 		Method:   http.MethodPost,
 		URL:      messagesURL,
-		Header: map[string]string{
-			"Content-Type":      "application/json",
-			"x-api-key":         c.apiKey,
-			"anthropic-version": apiVersion,
-		},
-		Body: payload,
+		Header:   header,
+		Body:     payload,
 	})
 }
 
@@ -153,6 +138,8 @@ func logUsage(label string, req Request, result Result) {
 		"cacheCreationInputTokens", result.Usage.CacheCreationInputTokens,
 		"cacheReadInputTokens", result.Usage.CacheReadInputTokens,
 		"outputTokens", result.Usage.OutputTokens,
+		"webSearches", result.Usage.searches(),
+		"webFetches", result.Usage.fetches(),
 	)
 	cutShortOnPurpose := result.StopReason == StopMaxTokens && req.MaxTokens <= 1
 	if (result.StopReason == StopMaxTokens || result.StopReason == StopRefusal) && !cutShortOnPurpose {

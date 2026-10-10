@@ -9,7 +9,7 @@ import (
 	"server-bui/internal/prompt"
 )
 
-const prewarmEvery = 4*time.Minute + 30*time.Second
+const prewarmMargin = 30 * time.Second
 
 var (
 	prewarmMu   sync.Mutex
@@ -18,7 +18,7 @@ var (
 
 func (s *Service) PrewarmTurnPrompt() {
 	prewarmMu.Lock()
-	if time.Since(lastPrewarm) < prewarmEvery {
+	if time.Since(lastPrewarm) < s.ai.Turn.CacheLife()-prewarmMargin {
 		prewarmMu.Unlock()
 		return
 	}

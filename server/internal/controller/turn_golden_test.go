@@ -3,7 +3,6 @@ package controller
 import (
 	"bufio"
 	"encoding/json"
-	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -112,7 +111,7 @@ func newTestTurnController() *TurnController {
 		setting.ElevenLabsSettings{DefaultVoiceID: "voice", ModelID: "tts", TimeoutSeconds: 30, MaxConcurrent: 4},
 		setting.STTElevenLabsSettings{ModelID: "stt", TimeoutSeconds: 30, MaxConcurrent: 4},
 	)
-	return NewTurnController(turn.NewService(aiService, nil, voice, job.NewJobService(nil, aiService)))
+	return NewTurnController(turn.NewService(aiService, nil, voice, job.NewJobService(nil, aiService), nil))
 }
 
 type recordedEvent struct {
@@ -149,26 +148,6 @@ func parseRecordedSSE(t *testing.T, body string) []recordedEvent {
 			current.Data = json.RawMessage(strings.TrimSpace(strings.TrimPrefix(line, "data:")))
 			events = append(events, current)
 		}
-	}
-	return normalizeBlockIDs(events)
-}
-
-func normalizeBlockIDs(events []recordedEvent) []recordedEvent {
-	names := map[string]string{}
-	for i, e := range events {
-		var fields map[string]any
-		if json.Unmarshal(e.Data, &fields) != nil {
-			continue
-		}
-		id, ok := fields["id"].(string)
-		if !ok || (e.Event != string(models.TurnEventNameBlock) && e.Event != string(models.TurnEventNameReveal)) {
-			continue
-		}
-		if _, seen := names[id]; !seen {
-			names[id] = fmt.Sprintf("block-%d", len(names)+1)
-		}
-		fields["id"] = names[id]
-		events[i].Data, _ = json.Marshal(fields)
 	}
 	return events
 }
@@ -213,12 +192,11 @@ func TestTurnEventsAreUnchanged(t *testing.T) {
 	turnSettings()
 	scenarios := []turnScenario{
 		{name: "spoken_reply", payload: baseTurn("what is this page"), modelReply: `{"type":"reply","text":"It is an example page. Nothing else here.","summary":"Asked about the page."}`},
-		{name: "reply_with_blocks", payload: baseTurn("summarise this for me"), modelReply: `{"type":"reply","blocks":[{"kind":"text","text":"Example page summary.","afterSentence":0}],"text":"Here is the summary. It is short.","summary":"Summarised the page."}`},
+		{name: "panel_hand_off", payload: baseTurn("summarise this for me"), modelReply: `{"type":"panel","goal":"summarise this page for the user to keep","text":"Putting a summary in the panel for you.","summary":"Asked for a summary of the page."}`},
 		{name: "doing_hand_off", payload: baseTurn("open the inbox"), modelReply: `{"type":"doing","goal":"open the inbox","values":{},"text":"Opening it now.","summary":"Asked to open the inbox."}`},
 		{name: "doing_then_answer", payload: baseTurn("open the latest email and read it out"), modelReply: `{"type":"doing","goal":"open the most recent email","answerAfter":"read the email out loud","text":"On it.","summary":"Asked to open and read the latest email."}`},
 		{name: "follow_up_answer", payload: followUpTurn("read the email out loud"), modelReply: `{"type":"reply","text":"It's a receipt from ElevenLabs. You paid five dollars.","summary":"Read the email out."}`},
 		{name: "structured_doing", payload: baseTurn("text Sam hello"), modelReply: `{"type":"doing","goal":"send Sam a message saying hello","values":[{"name":"message","text":"hello"}],"text":"On it.","summary":"Asked to message Sam."}`},
-		{name: "structured_reply_with_card", payload: baseTurn("any tips"), modelReply: `{"type":"reply","blocks":[{"kind":"component","component":"TipCallout","data":"{\"text\":\"Use the filters.\"}","caption":"Tip","afterSentence":0}],"text":"Try the filters. They help.","summary":"Gave a tip."}`},
 		{name: "annotate_hand_off", payload: baseTurn("explain this chart"), modelReply: `{"type":"annotate","goal":"explain the chart","summary":"Asked about the chart."}`},
 		{name: "plain_text_reply", payload: baseTurn("hello"), modelReply: `Hi there, nice to see you.`},
 		{name: "model_error", payload: baseTurn("hello"), modelStatus: http.StatusBadRequest},

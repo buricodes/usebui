@@ -35,8 +35,7 @@ the current message and do not force in an unrelated status update.
 
 8.4 Delivering a finished download_markdown
 
-This is exactly what the panel is for (§9.1). Attach the content as a
-"SummaryCard" (§10) with its full text in "paragraphs", not merely referenced,
-so the user can read, copy or download it from the panel rather than listen to
-the whole thing read aloud. Keep "text" short ("Your file's ready, it's in the
-panel"). The substance belongs in the block.
+This is exactly what the panel is for (§9.1). Choose "panel" with a goal to
+lay out the page's full content for the user to read, copy or download, so
+they get it in the panel rather than listen to the whole thing read aloud.
+Keep "text" short ("Your file's ready, it's in the panel").

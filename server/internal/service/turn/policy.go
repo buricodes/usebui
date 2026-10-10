@@ -65,7 +65,7 @@ func shouldSpeakTurnText(turnType models.TurnType, ackSpoken bool) bool {
 
 func isHandOff(turnType models.TurnType) bool {
 	switch turnType {
-	case "doing", "annotate", "discover", "research":
+	case "doing", "annotate", "discover", "research", "panel", "remember":
 		return true
 	}
 	return false
@@ -79,73 +79,142 @@ func firstTopLevelKey(content string) string {
 	return m[1]
 }
 
+var (
+	panelRefPattern  = regexp.MustCompile(`^P\d+(\.\d+)?$`)
+	wholePanelRef    = regexp.MustCompile(`^P\d+$`)
+	memoryRefPattern = regexp.MustCompile(`^M\d+$`)
+)
+
+func allMatch(refs []string, pattern *regexp.Regexp) bool {
+	for _, ref := range refs {
+		if !pattern.MatchString(ref) {
+			return false
+		}
+	}
+	return len(refs) > 0
+}
+
+func oneRef(refs []string, pattern *regexp.Regexp) bool {
+	return len(refs) == 1 && pattern.MatchString(refs[0])
+}
+
+var refChecks = map[models.TurnType]func(refs []string) string{
+	"research": func(refs []string) string {
+		if len(refs) == 0 || len(refs) > maxResearchRefs {
+			return fmt.Sprintf("research needs 1 to %d refs, got %d", maxResearchRefs, len(refs))
+		}
+		return ""
+	},
+	"show_panel": func(refs []string) string {
+		if !oneRef(refs, panelRefPattern) {
+			return fmt.Sprintf("show_panel needs one panel ref such as P2 or P2.3, got %q", refs)
+		}
+		return ""
+	},
+	"panel": func(refs []string) string {
+		if len(refs) > 0 && !oneRef(refs, wholePanelRef) {
+			return fmt.Sprintf("panel takes at most one whole panel ref such as P2, got %q", refs)
+		}
+		return ""
+	},
+	"forget": func(refs []string) string {
+		if !allMatch(refs, memoryRefPattern) {
+			return fmt.Sprintf("forget needs memory refs such as M3, got %q", refs)
+		}
+		return ""
+	},
+}
+
+func refProblem(parsed turnCompletion) string {
+	check, allowed := refChecks[parsed.Type]
+	if !allowed && len(parsed.Refs) > 0 {
+		return fmt.Sprintf("refs set on %s", parsed.Type)
+	}
+	if allowed {
+		return check(parsed.Refs)
+	}
+	return ""
+}
+
+type completionCheck func(parsed turnCompletion) string
+
+var knownTurnTypes = map[models.TurnType]bool{
+	"reply": true, "doing": true, "annotate": true, "discover": true, "background_task": true, "open": true,
+	"research": true, "panel": true, "show_panel": true, "remember": true, "forget": true,
+}
+
+func blank(text string) bool {
+	return strings.TrimSpace(text) == ""
+}
+
+func when(broken func(turnCompletion) bool, problem func(turnCompletion) string) completionCheck {
+	return func(parsed turnCompletion) string {
+		if broken(parsed) {
+			return problem(parsed)
+		}
+		return ""
+	}
+}
+
+func fixed(text string) func(turnCompletion) string {
+	return func(turnCompletion) string { return text }
+}
+
+func onlyOn(owner models.TurnType, field string, set func(turnCompletion) bool) completionCheck {
+	return when(
+		func(p turnCompletion) bool { return set(p) && p.Type != owner },
+		func(p turnCompletion) string { return fmt.Sprintf("%s set on %s", field, p.Type) },
+	)
+}
+
+func firstKeyIs(firstKey string) completionCheck {
+	return when(
+		func(turnCompletion) bool { return firstKey != "" && firstKey != "type" },
+		fixed(fmt.Sprintf("first key was %q, not \"type\"", firstKey)),
+	)
+}
+
+var knownType = when(
+	func(p turnCompletion) bool { return !knownTurnTypes[p.Type] },
+	func(p turnCompletion) string { return fmt.Sprintf("unknown type %q", p.Type) },
+)
+
+var completionChecks = []completionCheck{
+	when(func(p turnCompletion) bool { return blank(p.Summary) }, fixed("missing summary")),
+	when(
+		func(p turnCompletion) bool { return isHandOff(p.Type) && blank(p.Goal) },
+		func(p turnCompletion) string { return fmt.Sprintf("%s without goal", p.Type) },
+	),
+	when(
+		func(p turnCompletion) bool { return !isHandOff(p.Type) && p.Goal != "" },
+		func(p turnCompletion) string { return fmt.Sprintf("goal set on %s", p.Type) },
+	),
+	onlyOn("discover", "synonyms", func(p turnCompletion) bool { return len(p.Synonyms) > 0 }),
+	onlyOn("doing", "finalAction or mode", func(p turnCompletion) bool { return p.FinalAction != "" || p.Mode != "" }),
+	when(func(p turnCompletion) bool { return p.FinalAction != "" && p.Mode == "demo" }, fixed("finalAction set in demo mode")),
+	onlyOn("doing", "values", func(p turnCompletion) bool { return len(p.Values) > 0 }),
+	onlyOn("doing", "answerAfter", func(p turnCompletion) bool { return p.AnswerAfter != "" }),
+	when(
+		func(p turnCompletion) bool { return len(p.Synonyms) > maxDiscoverSynonyms },
+		func(p turnCompletion) string {
+			return fmt.Sprintf("%d synonyms, max %d", len(p.Synonyms), maxDiscoverSynonyms)
+		},
+	),
+	when(func(p turnCompletion) bool { return p.Type == "reply" && blank(p.Text) }, fixed("reply without text")),
+	when(func(p turnCompletion) bool { return p.Type == "discover" && blank(p.Text) }, fixed("discover without text")),
+	when(func(p turnCompletion) bool { return p.Type == "annotate" && !blank(p.Text) }, fixed("text set on annotate")),
+	when(func(p turnCompletion) bool { return p.Type == "open" && !isWebAddress(p.URL) }, fixed("open without a web address")),
+	refProblem,
+	onlyOn("open", "url", func(p turnCompletion) bool { return p.URL != "" }),
+	when(func(p turnCompletion) bool { return p.Type == "background_task" && p.Task == "" }, fixed("background_task without task")),
+}
+
 func validateTurnCompletion(parsed turnCompletion, firstKey string) []string {
 	var problems []string
-	add := func(format string, args ...any) {
-		problems = append(problems, fmt.Sprintf(format, args...))
-	}
-
-	switch parsed.Type {
-	case "reply", "doing", "annotate", "discover", "background_task", "open", "research":
-	default:
-		add("unknown type %q", parsed.Type)
-	}
-	if firstKey != "" && firstKey != "type" {
-		add("first key was %q, not \"type\"", firstKey)
-	}
-	if strings.TrimSpace(parsed.Summary) == "" {
-		add("missing summary")
-	}
-	if isHandOff(parsed.Type) && strings.TrimSpace(parsed.Goal) == "" {
-		add("%s without goal", parsed.Type)
-	}
-	if !isHandOff(parsed.Type) && parsed.Goal != "" {
-		add("goal set on %s", parsed.Type)
-	}
-	if len(parsed.Synonyms) > 0 && parsed.Type != "discover" {
-		add("synonyms set on %s", parsed.Type)
-	}
-	if (parsed.FinalAction != "" || parsed.Mode != "") && parsed.Type != "doing" {
-		add("finalAction or mode set on %s", parsed.Type)
-	}
-	if parsed.FinalAction != "" && parsed.Mode == "demo" {
-		add("finalAction set in demo mode")
-	}
-	if len(parsed.Values) > 0 && parsed.Type != "doing" {
-		add("values set on %s", parsed.Type)
-	}
-	if parsed.AnswerAfter != "" && parsed.Type != "doing" {
-		add("answerAfter set on %s", parsed.Type)
-	}
-	if len(parsed.Synonyms) > maxDiscoverSynonyms {
-		add("%d synonyms, max %d", len(parsed.Synonyms), maxDiscoverSynonyms)
-	}
-	if parsed.Type == "reply" && strings.TrimSpace(parsed.Text) == "" {
-		add("reply without text")
-	}
-	if parsed.Type == "discover" && strings.TrimSpace(parsed.Text) == "" {
-		add("discover without text")
-	}
-	if parsed.Type == "annotate" && strings.TrimSpace(parsed.Text) != "" {
-		add("text set on annotate")
-	}
-	if parsed.Type == "open" && !isWebAddress(parsed.URL) {
-		add("open without a web address")
-	}
-	if parsed.Type == "research" && (len(parsed.Refs) == 0 || len(parsed.Refs) > maxResearchRefs) {
-		add("research needs 1 to %d refs, got %d", maxResearchRefs, len(parsed.Refs))
-	}
-	if len(parsed.Refs) > 0 && parsed.Type != "research" {
-		add("refs set on %s", parsed.Type)
-	}
-	if parsed.URL != "" && parsed.Type != "open" {
-		add("url set on %s", parsed.Type)
-	}
-	if parsed.Type == "background_task" && parsed.Task == "" {
-		add("background_task without task")
-	}
-	if len(parsed.Blocks) > 0 && parsed.Type != "reply" {
-		add("blocks set on %s", parsed.Type)
+	for _, check := range append([]completionCheck{knownType, firstKeyIs(firstKey)}, completionChecks...) {
+		if problem := check(parsed); problem != "" {
+			problems = append(problems, problem)
+		}
 	}
 	return problems
 }

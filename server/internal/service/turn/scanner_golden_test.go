@@ -24,8 +24,6 @@ var replyCorpus = []string{
 
 type trackerOutput struct {
 	Sentences []string `json:"sentences"`
-	Blocks    string   `json:"blocks"`
-	HasBlocks bool     `json:"hasBlocks"`
 	Depths    []int    `json:"depths"`
 }
 
@@ -41,8 +39,6 @@ func runTracker(reply string, chunk int) trackerOutput {
 	for sentence := range ch {
 		out.Sentences = append(out.Sentences, sentence)
 	}
-	blocks, ok := tracker.Blocks()
-	out.Blocks, out.HasBlocks = string(blocks), ok
 	for pos := 0; pos <= len(reply); pos++ {
 		out.Depths = append(out.Depths, jsonscan.DepthAt(reply, pos))
 	}

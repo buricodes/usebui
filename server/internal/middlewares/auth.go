@@ -22,6 +22,7 @@ const ContextUserKey = "user"
 type userLookup func(ctx context.Context, clerkID string) (repo.User, error)
 
 func ClerkAuth(lookup, syncFromClerk userLookup, keys *jwkCache, authorizedParties map[string]bool) gin.HandlerFunc {
+	limit := perUserLimit()
 	return func(c *gin.Context) {
 		token := bearerToken(c.GetHeader("Authorization"))
 		if token == "" {
@@ -37,24 +38,38 @@ func ClerkAuth(lookup, syncFromClerk userLookup, keys *jwkCache, authorizedParti
 			return
 		}
 
-		dbUser, err := lookup(c.Request.Context(), claims.Subject)
-		if errors.Is(err, pgx.ErrNoRows) {
-			dbUser, err = syncFromClerk(c.Request.Context(), claims.Subject)
-			if err == nil {
-				global.Logger.Info("created a missing user row from clerk", "clerkId", claims.Subject)
-			}
-		}
+		dbUser, status, err := userFor(c.Request.Context(), lookup, syncFromClerk, claims.Subject)
 		if err != nil {
-			global.Logger.Warn("clerk session verified but no matching user row", "clerkId", claims.Subject, "error", err.Error())
-			response.Fail(c, http.StatusUnauthorized, "unknown user")
+			response.Fail(c, status, http.StatusText(status))
 			c.Abort()
 			return
 		}
 
 		global.Logger.Debug("request authenticated via clerk session", "clerkId", claims.Subject)
 		c.Set(ContextUserKey, dbUser)
+		if limit(c); c.IsAborted() {
+			return
+		}
 		c.Next()
 	}
+}
+
+func userFor(ctx context.Context, lookup, syncFromClerk userLookup, clerkID string) (repo.User, int, error) {
+	dbUser, err := lookup(ctx, clerkID)
+	if err == nil {
+		return dbUser, http.StatusOK, nil
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		global.Logger.Error("user lookup failed", "clerkId", clerkID, "error", err.Error())
+		return repo.User{}, http.StatusServiceUnavailable, err
+	}
+	dbUser, err = syncFromClerk(ctx, clerkID)
+	if err != nil {
+		global.Logger.Warn("clerk session verified but no matching user row", "clerkId", clerkID, "error", err.Error())
+		return repo.User{}, http.StatusUnauthorized, err
+	}
+	global.Logger.Info("created a missing user row from clerk", "clerkId", clerkID)
+	return dbUser, http.StatusOK, nil
 }
 
 func verifySession(ctx context.Context, keys *jwkCache, token string, authorizedParties map[string]bool) (*clerk.SessionClaims, error) {

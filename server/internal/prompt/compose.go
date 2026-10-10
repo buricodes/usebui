@@ -2,8 +2,32 @@ package prompt
 
 import "server-bui/internal/models"
 
-func ComposeActionPrompt(message string, ctx models.BrowserContext, historySummary string, recentTurns []models.ConversationTurn, last *models.LastInteraction, gestureCandidates []models.GestureCandidate, activity models.SpokenActivity, pendingReply *models.PendingReply, pendingJob *models.PendingJob, followUp *models.TaskFollowUp, agentsBusy bool) (string, int) {
-	var historySection, previousSection, pendingSection, jobSection, busySection, gestureSection, changesSection string
+type ActionPromptInput struct {
+	Message           string
+	Context           models.BrowserContext
+	HistorySummary    string
+	RecentTurns       []models.ConversationTurn
+	Last              *models.LastInteraction
+	GestureCandidates []models.GestureCandidate
+	Activity          models.SpokenActivity
+	PendingReply      *models.PendingReply
+	PendingJob        *models.PendingJob
+	FollowUp          *models.TaskFollowUp
+	AgentsBusy        bool
+	Panels            []models.KeptPanel
+	Memories          []models.Memory
+}
+
+func ComposeActionPrompt(in ActionPromptInput) (string, int) {
+	message, ctx, historySummary, recentTurns, last := in.Message, in.Context, in.HistorySummary, in.RecentTurns, in.Last
+	gestureCandidates, activity, pendingReply, pendingJob, followUp, agentsBusy := in.GestureCandidates, in.Activity, in.PendingReply, in.PendingJob, in.FollowUp, in.AgentsBusy
+	var historySection, previousSection, pendingSection, jobSection, busySection, gestureSection, changesSection, panelsSection string
+	if len(in.Panels) > 0 {
+		panelsSection = FormatKeptPanels(in.Panels) + "\n\n"
+	}
+	if len(in.Memories) > 0 {
+		panelsSection += FormatMemories(in.Memories) + "\n\n"
+	}
 	if agentsBusy {
 		busySection = AllAgentsBusyNotice + "\n\n"
 	}
@@ -35,6 +59,6 @@ func ComposeActionPrompt(message string, ctx models.BrowserContext, historySumma
 	}
 
 	contextBlock := FormatBrowserContextForTurn(ctx)
-	rest := historySection + previousSection + pendingSection + jobSection + busySection + gestureSection + changesSection + trailer
+	rest := historySection + previousSection + pendingSection + jobSection + busySection + gestureSection + changesSection + panelsSection + trailer
 	return contextBlock + "\n\n" + rest, len(contextBlock)
 }

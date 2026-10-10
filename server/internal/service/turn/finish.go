@@ -13,9 +13,8 @@ import (
 
 type turnCompletion struct {
 	models.TurnAction
-	Task    string                      `json:"task"`
-	Blocks  []models.UIBlockInstruction `json:"blocks"`
-	Summary string                      `json:"summary"`
+	Task    string `json:"task"`
+	Summary string `json:"summary"`
 }
 
 func (r *run) finish(transcript string, s *stream) {
@@ -41,6 +40,10 @@ func (r *run) finish(transcript string, s *stream) {
 	switch {
 	case parsed.Type == models.TurnTypeBackgroundTask:
 		r.backgroundTask(parsed)
+	case parsed.Type == models.TurnTypeRemember && r.memories != nil:
+		r.remember(transcript, parsed)
+	case parsed.Type == models.TurnTypeForget && r.memories != nil:
+		r.forget(parsed)
 	case parsed.Type != "" && parsed.Type != models.TurnTypeReply:
 		r.handOff(parsed, s)
 	default:
@@ -101,29 +104,11 @@ func (r *run) reply(transcript string, parsed turnCompletion, s *stream) {
 		}
 	}
 
-	if s.blocksLiveHandled {
-		for _, p := range s.pendingReveals {
-			if !p.revealed {
-				r.out.Emit(models.TurnEventNameReveal, models.UIRevealEvent{ID: p.id})
-			}
-		}
-	} else {
-		s.blocksExpected = len(parsed.Blocks)
-		var reveals []pendingBlockReveal
-		s.blocksEmitted, reveals = r.emitBlocks(parsed.Blocks)
-		for _, reveal := range reveals {
-			r.out.Emit(models.TurnEventNameReveal, models.UIRevealEvent{ID: reveal.id})
-		}
-	}
-
-	if s.blocksEmitted < s.blocksExpected {
-		parsed.Summary = appendUIDropNotice(parsed.Summary)
-	}
 	if parsed.Type == "" && strings.TrimSpace(parsed.Summary) == "" {
 		parsed.Summary = fallbackSummary(r.req.HistorySummary, transcript, s.content)
 		global.Logger.Info("plain text reply, summary built on the server", "summaryRunes", len([]rune(parsed.Summary)))
 	}
 
-	global.Logger.Info("turn done", "elapsedMs", r.elapsedMs(), "totalSentences", r.spoken, "blocksExpected", s.blocksExpected, "blocksEmitted", s.blocksEmitted)
+	global.Logger.Info("turn done", "elapsedMs", r.elapsedMs(), "totalSentences", r.spoken)
 	r.done(parsed.Summary)
 }

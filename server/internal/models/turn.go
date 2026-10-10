@@ -2,7 +2,6 @@ package models
 
 import (
 	"encoding/json"
-	"fmt"
 	"strings"
 
 	"server-bui/pkg/apperr"
@@ -57,28 +56,6 @@ type ErrorEvent struct {
 	apperr.Info `tstype:",extends"`
 }
 
-type UIBlockInstruction struct {
-	Kind          BlockKind       `json:"kind"`
-	Component     string          `json:"component,omitempty"`
-	Data          json.RawMessage `json:"data,omitempty"`
-	Caption       string          `json:"caption,omitempty"`
-	Text          string          `json:"text,omitempty"`
-	AfterSentence int             `json:"afterSentence"`
-}
-
-type UIBlockEvent struct {
-	ID        string          `json:"id"`
-	Kind      BlockKind       `json:"kind"`
-	Component string          `json:"component,omitempty"`
-	Data      json.RawMessage `json:"data,omitempty"`
-	Caption   string          `json:"caption,omitempty"`
-	Text      string          `json:"text,omitempty"`
-}
-
-type UIRevealEvent struct {
-	ID string `json:"id"`
-}
-
 type PendingJobStatus struct {
 	JobID  int64     `json:"jobId"`
 	Status JobStatus `json:"status"`
@@ -119,6 +96,21 @@ type TurnPayload struct {
 	Proactive         bool               `json:"proactive,omitempty"`
 	PendingJobID      int64              `json:"pendingJobId,omitempty"`
 	FollowUp          *TaskFollowUp      `json:"followUp,omitempty"`
+	Panels            []KeptPanel        `json:"panels,omitempty"`
+}
+
+type KeptPanelPart struct {
+	Ref   string        `json:"ref"`
+	Kind  PanelPartKind `json:"kind"`
+	Label string        `json:"label"`
+}
+
+type KeptPanel struct {
+	Ref   string          `json:"ref"`
+	Goal  string          `json:"goal"`
+	Ago   string          `json:"ago"`
+	Page  string          `json:"page,omitempty"`
+	Parts []KeptPanelPart `json:"parts,omitempty"`
 }
 
 type TaskFollowUp struct {
@@ -162,28 +154,6 @@ func (v *TextValues) UnmarshalJSON(raw []byte) error {
 	for _, entry := range listed {
 		(*v)[entry.Name] = entry.Text
 	}
-	return nil
-}
-
-func (b *UIBlockInstruction) UnmarshalJSON(raw []byte) error {
-	type plain UIBlockInstruction
-	var decoded plain
-	if err := json.Unmarshal(raw, &decoded); err != nil {
-		return err
-	}
-	var encoded string
-	if json.Unmarshal(decoded.Data, &encoded) == nil {
-		if strings.TrimSpace(encoded) == "" {
-			decoded.Data = nil
-			*b = UIBlockInstruction(decoded)
-			return nil
-		}
-		if !json.Valid([]byte(encoded)) {
-			return fmt.Errorf("block data is not JSON")
-		}
-		decoded.Data = json.RawMessage(encoded)
-	}
-	*b = UIBlockInstruction(decoded)
 	return nil
 }
 

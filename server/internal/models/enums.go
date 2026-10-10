@@ -10,6 +10,10 @@ const (
 	TurnTypeBackgroundTask TurnType = "background_task"
 	TurnTypeOpen           TurnType = "open"
 	TurnTypeResearch       TurnType = "research"
+	TurnTypePanel          TurnType = "panel"
+	TurnTypeShowPanel      TurnType = "show_panel"
+	TurnTypeRemember       TurnType = "remember"
+	TurnTypeForget         TurnType = "forget"
 )
 
 type FinalAction string
@@ -61,13 +65,6 @@ const (
 	ErrorStageJob ErrorStage = "job"
 )
 
-type BlockKind string
-
-const (
-	BlockKindComponent BlockKind = "component"
-	BlockKindText      BlockKind = "text"
-)
-
 type TurnEventName string
 
 const (
@@ -75,11 +72,22 @@ const (
 	TurnEventNameAcknowledgment TurnEventName = "acknowledgment"
 	TurnEventNameSentence       TurnEventName = "reply.sentence"
 	TurnEventNameAudioChunk     TurnEventName = "audio.chunk"
-	TurnEventNameBlock          TurnEventName = "ui.block"
-	TurnEventNameReveal         TurnEventName = "ui.reveal"
 	TurnEventNameAction         TurnEventName = "action"
 	TurnEventNameError          TurnEventName = "error"
 	TurnEventNameDone           TurnEventName = "done"
+)
+
+type PanelEventName string
+
+const (
+	PanelEventNameStart    PanelEventName = "start"
+	PanelEventNameActivity PanelEventName = "activity"
+	PanelEventNameWeb      PanelEventName = "web"
+	PanelEventNameRead     PanelEventName = "read"
+	PanelEventNameDelta    PanelEventName = "delta"
+	PanelEventNamePart     PanelEventName = "part"
+	PanelEventNameDone     PanelEventName = "done"
+	PanelEventNameError    PanelEventName = "error"
 )
 
 type AnnotateEventName string
@@ -215,4 +223,66 @@ type FollowUpKind string
 
 const (
 	FollowUpKindEnding FollowUpKind = "ending"
+)
+
+type PanelPartKind string
+
+const (
+	PanelPartKindHeading     PanelPartKind = "heading"
+	PanelPartKindParagraph   PanelPartKind = "paragraph"
+	PanelPartKindList        PanelPartKind = "list"
+	PanelPartKindPoints      PanelPartKind = "points"
+	PanelPartKindItems       PanelPartKind = "items"
+	PanelPartKindGallery     PanelPartKind = "gallery"
+	PanelPartKindTable       PanelPartKind = "table"
+	PanelPartKindChart       PanelPartKind = "chart"
+	PanelPartKindMetric      PanelPartKind = "metric"
+	PanelPartKindSteps       PanelPartKind = "steps"
+	PanelPartKindCallout     PanelPartKind = "callout"
+	PanelPartKindChoices     PanelPartKind = "choices"
+	PanelPartKindSuggestions PanelPartKind = "suggestions"
+)
+
+type ChartKind string
+
+const (
+	ChartKindBar  ChartKind = "bar"
+	ChartKindLine ChartKind = "line"
+)
+
+type CalloutTone string
+
+const (
+	CalloutToneTip     CalloutTone = "tip"
+	CalloutToneNote    CalloutTone = "note"
+	CalloutToneWarning CalloutTone = "warning"
+)
+
+type StepStatus string
+
+const (
+	StepStatusDone    StepStatus = "done"
+	StepStatusActive  StepStatus = "active"
+	StepStatusPending StepStatus = "pending"
+)
+
+type TableFilterOp string
+
+const (
+	TableFilterOpEquals   TableFilterOp = "equals"
+	TableFilterOpContains TableFilterOp = "contains"
+	TableFilterOpAbove    TableFilterOp = "above"
+	TableFilterOpBelow    TableFilterOp = "below"
+)
+
+type MemoryKind string
+
+const (
+	MemoryKindAboutMe    MemoryKind = "about_me"
+	MemoryKindPreference MemoryKind = "preference"
+	MemoryKindContact    MemoryKind = "contact"
+	MemoryKindItem       MemoryKind = "item"
+	MemoryKindSnippet    MemoryKind = "snippet"
+	MemoryKindLink       MemoryKind = "link"
+	MemoryKindNote       MemoryKind = "note"
 )

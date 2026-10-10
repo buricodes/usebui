@@ -1,7 +1,6 @@
 package turn
 
 import (
-	"encoding/json"
 	"time"
 
 	"server-bui/global"
@@ -20,23 +19,17 @@ type stream struct {
 	droppedSentences   int
 	realSentences      int
 	earlyActionEmitted bool
-	blocksLiveHandled  bool
-	blocksEmitted      int
-	blocksExpected     int
-	pendingReveals     []pendingBlockReveal
 }
 
 type deltaReader struct {
 	tracker      *sentenceTracker
 	typeCh       chan models.TurnType
-	blocksCh     chan []models.UIBlockInstruction
 	earlyCh      chan turnCompletion
 	firstToken   chan struct{}
 	start        time.Time
 	sawToken     bool
 	streamType   string
 	earlyChecked bool
-	blocksSent   bool
 }
 
 func (d *deltaReader) onDelta(delta string) {
@@ -58,20 +51,6 @@ func (d *deltaReader) onDelta(delta string) {
 			d.earlyCh <- early
 		}
 	}
-	if d.blocksSent {
-		return
-	}
-	raw, ok := d.tracker.Blocks()
-	if !ok {
-		return
-	}
-	d.blocksSent = true
-	var blocks []models.UIBlockInstruction
-	if err := json.Unmarshal(raw, &blocks); err != nil {
-		global.Logger.Warn("model's blocks array failed to parse, dropping", "error", err.Error(), global.UserPreview("rawPreview", string(raw), 500))
-		return
-	}
-	d.blocksCh <- blocks
 }
 
 func (r *run) streamAndSpeak(message string, prefixLen int, acks <-chan ackResult) *stream {
@@ -79,7 +58,6 @@ func (r *run) streamAndSpeak(message string, prefixLen int, acks <-chan ackResul
 	reader := &deltaReader{
 		tracker:    newSentenceTracker(sentenceCh),
 		typeCh:     make(chan models.TurnType, 1),
-		blocksCh:   make(chan []models.UIBlockInstruction, 1),
 		earlyCh:    make(chan turnCompletion, 1),
 		firstToken: make(chan struct{}),
 		start:      r.req.Start,
@@ -107,8 +85,6 @@ func (r *run) streamAndSpeak(message string, prefixLen int, acks <-chan ackResul
 			s.turnType = t
 		case early := <-reader.earlyCh:
 			s.onEarlyAnnotate(early)
-		case blocks := <-reader.blocksCh:
-			s.onBlocks(blocks)
 		case ack := <-acks:
 			s.onAcknowledgment(ack)
 		case <-firstToken:
@@ -138,24 +114,12 @@ func (s *stream) onSentence(sentence string, typeCh <-chan models.TurnType) {
 	}
 	s.r.say(sentence)
 	s.realSentences++
-	for i := range s.pendingReveals {
-		if !s.pendingReveals[i].revealed && s.realSentences-1 == s.pendingReveals[i].afterSentence {
-			s.r.out.Emit(models.TurnEventNameReveal, models.UIRevealEvent{ID: s.pendingReveals[i].id})
-			s.pendingReveals[i].revealed = true
-		}
-	}
 }
 
 func (s *stream) onEarlyAnnotate(early turnCompletion) {
 	s.earlyActionEmitted = true
 	global.Logger.Info("annotate hand-off emitted early", "elapsedMs", s.r.elapsedMs())
 	s.r.out.Emit(models.TurnEventNameAction, models.ActionEvent{TurnAction: models.TurnAction{Type: early.Type, Text: early.Text, Goal: early.Goal}})
-}
-
-func (s *stream) onBlocks(blocks []models.UIBlockInstruction) {
-	s.blocksLiveHandled = true
-	s.blocksExpected = len(blocks)
-	s.blocksEmitted, s.pendingReveals = s.r.emitBlocks(blocks)
 }
 
 func (s *stream) onAcknowledgment(ack ackResult) {

@@ -102,6 +102,13 @@ is only the map.
   explained or toured, and showing them beats telling them. §3.1.
 - "discover": what you need lives elsewhere on this site (§2.4). §4.
 - "background_task": real processing that takes genuine time. §8.1.
+- "panel": the user wants something to keep, read later, download or see laid
+  out. §9.
+- "show_panel": the user wants to see again something already in a panel you
+  made: "open that table", "find the laptop comparison from earlier". §9.3.
+- "remember": the user wants you to keep something for later. §12.1.
+- "forget": the user wants you to drop something you were asked to remember.
+  §12.3.
 - "open": the user wants to go to a page whose web address you already have.
   §3.6.
 - "research": you are torn between a few items on screen and the deciding

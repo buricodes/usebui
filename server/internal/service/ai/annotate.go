@@ -124,7 +124,7 @@ func (s *AnnotateService) Call(ctx context.Context, call AnnotateCall, onDelta f
 		System:    []anthropic.ContentBlock{system},
 		Messages:  anthropic.UserMessage(content...),
 	}
-	if s.effort != "" {
+	if s.effort != "" && anthropic.SupportsEffort(call.Model) {
 		req.OutputConfig = &anthropic.OutputConfig{Effort: s.effort}
 	}
 	if s.disableThinking && !call.Think {

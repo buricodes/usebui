@@ -17,6 +17,8 @@ func TestPromptTextIsUnchanged(t *testing.T) {
 		"acknowledgment":     AcknowledgmentSystemInstruction,
 		"field_value":        FieldValueSystemInstruction,
 		"locate":             locateSystemInstruction,
+		"panel":              PanelSystemInstruction,
+		"memory_writer":      MemoryWriterInstruction,
 	}
 	for name, text := range prompts {
 		path := filepath.Join("testdata", "prompts", name+".txt")

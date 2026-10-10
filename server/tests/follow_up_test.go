@@ -12,7 +12,7 @@ func TestFollowUpTurnEndsWithTheQuestion(t *testing.T) {
 	ctx := models.BrowserContext{URL: "https://mail.example.com", Title: "Inbox"}
 	followUp := &models.TaskFollowUp{Question: "read the email out loud"}
 
-	message, _ := prompt.ComposeActionPrompt("", ctx, "", nil, nil, nil, models.SpokenActivity{}, nil, nil, followUp, false)
+	message, _ := prompt.ComposeActionPrompt(prompt.ActionPromptInput{Context: ctx, FollowUp: followUp})
 	if !strings.HasSuffix(message, prompt.FormatTaskFollowUp(*followUp)) {
 		t.Errorf("follow-up turn does not end with the question:\n%s", message)
 	}
@@ -20,12 +20,12 @@ func TestFollowUpTurnEndsWithTheQuestion(t *testing.T) {
 		t.Errorf("question missing from %q", prompt.FormatTaskFollowUp(*followUp))
 	}
 
-	proactive, _ := prompt.ComposeActionPrompt("", ctx, "", nil, nil, nil, models.SpokenActivity{}, nil, nil, nil, false)
+	proactive, _ := prompt.ComposeActionPrompt(prompt.ActionPromptInput{Context: ctx})
 	if !strings.HasSuffix(proactive, "react to that.") {
 		t.Errorf("plain proactive turn lost its trailer:\n%s", proactive)
 	}
 
-	spoken, _ := prompt.ComposeActionPrompt("open it", ctx, "", nil, nil, nil, models.SpokenActivity{}, nil, nil, followUp, false)
+	spoken, _ := prompt.ComposeActionPrompt(prompt.ActionPromptInput{Message: "open it", Context: ctx, FollowUp: followUp})
 	if !strings.HasSuffix(spoken, "User message: open it") {
 		t.Errorf("a spoken turn must keep the user's message last:\n%s", spoken)
 	}

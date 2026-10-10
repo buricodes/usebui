@@ -18,12 +18,14 @@ type ServerSettings struct {
 }
 
 type AnthropicSettings struct {
-	Model          string `yaml:"model"`
-	FastModel      string `yaml:"fastModel"`
-	Effort         string `yaml:"effort"`
-	MaxTokens      int    `yaml:"maxTokens"`
-	TimeoutSeconds int    `yaml:"timeoutSeconds"`
-	MaxConcurrent  int    `yaml:"maxConcurrent"`
+	Model           string `yaml:"model"`
+	FastModel       string `yaml:"fastModel"`
+	Effort          string `yaml:"effort"`
+	DisableThinking bool   `yaml:"disableThinking"`
+	CacheTTL        string `yaml:"cacheTtl"`
+	MaxTokens       int    `yaml:"maxTokens"`
+	TimeoutSeconds  int    `yaml:"timeoutSeconds"`
+	MaxConcurrent   int    `yaml:"maxConcurrent"`
 }
 
 type ElevenLabsSettings struct {
@@ -87,6 +89,14 @@ type LoggingSettings struct {
 	UserContent bool   `yaml:"-"`
 }
 
+type PanelSettings struct {
+	AnthropicSettings `yaml:",inline"`
+	WebSearches       int  `yaml:"webSearches"`
+	WebFetches        int  `yaml:"webFetches"`
+	WebFetchTokens    int  `yaml:"webFetchTokens"`
+	SaveFixtures      bool `yaml:"-"`
+}
+
 type Config struct {
 	App            AppSettings            `yaml:"-"`
 	Server         ServerSettings         `yaml:"server"`
@@ -98,5 +108,6 @@ type Config struct {
 	Acknowledgment AcknowledgmentSettings `yaml:"acknowledgment"`
 	Jev            JevSettings            `yaml:"jev"`
 	Annotate       AnnotateSettings       `yaml:"annotate"`
+	Panel          PanelSettings          `yaml:"panel"`
 	Logging        LoggingSettings        `yaml:"logging"`
 }

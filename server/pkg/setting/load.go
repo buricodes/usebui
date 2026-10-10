@@ -68,6 +68,10 @@ func (c *Config) Validate() error {
 	positive("annotate.maxTokens", c.Annotate.MaxTokens)
 	positive("annotate.timeoutSeconds", c.Annotate.TimeoutSeconds)
 	positive("annotate.maxConcurrent", c.Annotate.MaxConcurrent)
+	required("panel.model", c.Panel.Model)
+	positive("panel.maxTokens", c.Panel.MaxTokens)
+	positive("panel.timeoutSeconds", c.Panel.TimeoutSeconds)
+	positive("panel.maxConcurrent", c.Panel.MaxConcurrent)
 
 	return errors.Join(problems...)
 }

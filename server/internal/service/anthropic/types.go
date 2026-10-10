@@ -1,12 +1,36 @@
 package anthropic
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"strings"
+	"time"
+)
 
 type CacheControl struct {
 	Type string `json:"type"`
+	TTL  string `json:"ttl,omitempty"`
 }
 
 var Ephemeral = &CacheControl{Type: "ephemeral"}
+
+const (
+	shortCacheLife = 5 * time.Minute
+	longCacheLife  = time.Hour
+)
+
+func CacheFor(ttl string) *CacheControl {
+	if ttl == "1h" {
+		return &CacheControl{Type: "ephemeral", TTL: "1h"}
+	}
+	return Ephemeral
+}
+
+func CacheLife(ttl string) time.Duration {
+	if ttl == "1h" {
+		return longCacheLife
+	}
+	return shortCacheLife
+}
 
 type ImageSource struct {
 	Type      string `json:"type"`
@@ -53,20 +77,35 @@ type OutputFormat struct {
 }
 
 type Request struct {
-	Model        string         `json:"model"`
-	MaxTokens    int            `json:"max_tokens"`
-	System       []ContentBlock `json:"system,omitempty"`
-	Messages     []Message      `json:"messages"`
-	Thinking     *Thinking      `json:"thinking,omitempty"`
-	OutputConfig *OutputConfig  `json:"output_config,omitempty"`
-	Stream       bool           `json:"stream"`
+	Model        string            `json:"model"`
+	MaxTokens    int               `json:"max_tokens"`
+	System       []ContentBlock    `json:"system,omitempty"`
+	Messages     []Message         `json:"messages"`
+	Thinking     *Thinking         `json:"thinking,omitempty"`
+	OutputConfig *OutputConfig     `json:"output_config,omitempty"`
+	Tools        []json.RawMessage `json:"tools,omitempty"`
+	ToolChoice   json.RawMessage   `json:"tool_choice,omitempty"`
+	Stream       bool              `json:"stream"`
+	Betas        []string          `json:"-"`
+}
+
+type ServerToolUse struct {
+	WebSearchRequests int `json:"web_search_requests"`
+	WebFetchRequests  int `json:"web_fetch_requests"`
+}
+
+type Block struct {
+	Type  string
+	Start json.RawMessage
+	Input string
 }
 
 type Usage struct {
-	InputTokens              int `json:"input_tokens"`
-	OutputTokens             int `json:"output_tokens"`
-	CacheCreationInputTokens int `json:"cache_creation_input_tokens"`
-	CacheReadInputTokens     int `json:"cache_read_input_tokens"`
+	InputTokens              int            `json:"input_tokens"`
+	OutputTokens             int            `json:"output_tokens"`
+	CacheCreationInputTokens int            `json:"cache_creation_input_tokens"`
+	CacheReadInputTokens     int            `json:"cache_read_input_tokens"`
+	ServerToolUse            *ServerToolUse `json:"server_tool_use,omitempty"`
 }
 
 type Result struct {
@@ -80,14 +119,19 @@ type Result struct {
 const (
 	StopMaxTokens = "max_tokens"
 	StopRefusal   = "refusal"
+	StopToolUse   = "tool_use"
+	StopCutOff    = "cut_off"
 )
 
 type streamEvent struct {
-	Type  string `json:"type"`
-	Delta *struct {
-		Type       string `json:"type"`
-		Text       string `json:"text"`
-		StopReason string `json:"stop_reason"`
+	Type         string          `json:"type"`
+	Index        int             `json:"index"`
+	ContentBlock json.RawMessage `json:"content_block"`
+	Delta        *struct {
+		Type        string `json:"type"`
+		Text        string `json:"text"`
+		PartialJSON string `json:"partial_json"`
+		StopReason  string `json:"stop_reason"`
 	} `json:"delta"`
 	Error *struct {
 		Type    string `json:"type"`
@@ -106,4 +150,33 @@ type response struct {
 	} `json:"content"`
 	StopReason string `json:"stop_reason"`
 	Usage      Usage  `json:"usage"`
+}
+
+func SupportsEffort(model string) bool {
+	return !strings.HasPrefix(model, "claude-haiku-4")
+}
+
+func (u Usage) searches() int {
+	if u.ServerToolUse == nil {
+		return 0
+	}
+	return u.ServerToolUse.WebSearchRequests
+}
+
+func (u Usage) fetches() int {
+	if u.ServerToolUse == nil {
+		return 0
+	}
+	return u.ServerToolUse.WebFetchRequests
+}
+
+func (u Usage) merge(final Usage) Usage {
+	u.OutputTokens = final.OutputTokens
+	u.InputTokens = max(u.InputTokens, final.InputTokens)
+	u.CacheCreationInputTokens = max(u.CacheCreationInputTokens, final.CacheCreationInputTokens)
+	u.CacheReadInputTokens = max(u.CacheReadInputTokens, final.CacheReadInputTokens)
+	if final.ServerToolUse != nil {
+		u.ServerToolUse = final.ServerToolUse
+	}
+	return u
 }
