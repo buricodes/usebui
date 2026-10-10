@@ -75,7 +75,7 @@ export function project(value: number, scale: Scale, length: number): number {
 
 const CURRENCY_SYMBOLS = new Set(['£', '$', '€', '¥'])
 
-const COMPACT = new Intl.NumberFormat('en-GB', { notation: 'compact', maximumFractionDigits: 1 })
+const COMPACT = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 })
 
 export function formatTick(value: number, scale: Scale): string {
   const compact = Math.max(Math.abs(scale.min), Math.abs(scale.max)) >= 10000
