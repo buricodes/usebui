@@ -2,6 +2,7 @@ import { createClerkClient } from '@clerk/chrome-extension/client'
 
 import { CLERK_PUBLISHABLE_KEY, CLERK_SYNC_HOST } from '@/lib/env'
 import { TIMED_OUT, withTimeout } from '@/lib/timing'
+import type { SignedInProfile } from '@/services/auth/protocol'
 
 function createBackgroundClerkClient() {
   return createClerkClient({
@@ -76,4 +77,17 @@ export async function getAuthHeaders(): Promise<Record<string, string>> {
   }
 
   return {}
+}
+
+export async function getSignedInProfile(): Promise<SignedInProfile | null> {
+  if (!CLERK_PUBLISHABLE_KEY) return null
+  try {
+    const user = (await readySessionClerk())?.user
+    if (!user) return null
+    const email = user.primaryEmailAddress?.emailAddress
+    const name = user.fullName || user.firstName || user.username || email || 'You'
+    return { name, email, imageUrl: user.hasImage ? user.imageUrl : undefined }
+  } catch {
+    return null
+  }
 }

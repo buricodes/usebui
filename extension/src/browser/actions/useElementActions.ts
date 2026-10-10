@@ -18,6 +18,7 @@ import { toRef } from '@/browser/context/domTree'
 import type { PressKey } from '@/types/api/models.generated'
 import type { TrustedInputResult } from '@/services/trustedInput/protocol'
 import { readRelatedStatusText } from '@/verification/readRelatedStatusText'
+import { isPanelUiTarget, panelUiElement } from '@/workspace/panelPartElement'
 
 const MAX_SCROLL_SETTLE_MS = 450
 const SCROLL_POLL_MS = 50
@@ -29,6 +30,7 @@ const REF_TARGET_PATTERN = /^#?\d+$/
 
 function resolveTarget(target: string): HTMLElement | null {
   const trimmed = target.trim()
+  if (isPanelUiTarget(trimmed)) return panelUiElement(trimmed)
   return REF_TARGET_PATTERN.test(trimmed) ? resolveByRef(toRef(trimmed)) : null
 }
 

@@ -1,14 +1,11 @@
+import { extensionAssetUrl } from './extensionAsset'
+
 export const BUI_SANS_FONT = "'Bui Haas Grot', system-ui, sans-serif"
 
-function resolveFontUrl(path: string): string {
-  if (typeof chrome !== 'undefined' && chrome.runtime?.getURL) return chrome.runtime.getURL(path)
-  return `/${path}`
-}
-
 export function buildBuiFontFaceCss(): string {
-  const roman = resolveFontUrl('fonts/haasGrotTextWeb55Roman.woff2')
-  const bold = resolveFontUrl('fonts/haasGrotTextWeb55RomanBold.woff2')
-  const mono = resolveFontUrl('fonts/ppNeueMontrealMonoMedium.woff2')
+  const roman = extensionAssetUrl('fonts/haasGrotTextWeb55Roman.woff2')
+  const bold = extensionAssetUrl('fonts/haasGrotTextWeb55RomanBold.woff2')
+  const mono = extensionAssetUrl('fonts/ppNeueMontrealMonoMedium.woff2')
 
   return `
 @font-face {

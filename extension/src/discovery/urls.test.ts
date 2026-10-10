@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { isCrawlable, normalizeUrl, urlTemplate } from './urls'
+import { isCrawlable, isSafeToRead, normalizeUrl, urlTemplate } from './urls'
 
 describe('normalizeUrl', () => {
   it('drops tracking parameters, sorts the rest and trims a trailing slash', () => {
@@ -58,5 +58,52 @@ describe('urlTemplate', () => {
 
   it('returns null when the page has no id', () => {
     expect(urlTemplate('https://a.com/settings/billing')).toBeNull()
+  })
+})
+
+describe('isSafeToRead', () => {
+  it('reads ordinary web pages', () => {
+    expect(isSafeToRead('https://shop.test/laptops/aero-14')).toBe(true)
+    expect(isSafeToRead('http://8.8.8.8/page')).toBe(true)
+  })
+
+  it('refuses other schemes and pages that change an account', () => {
+    expect(isSafeToRead('javascript:alert(1)')).toBe(false)
+    expect(isSafeToRead('file:///etc/passwd')).toBe(false)
+    expect(isSafeToRead('https://shop.test/account/delete?confirm=1')).toBe(false)
+    expect(isSafeToRead('https://shop.test/logout')).toBe(false)
+    expect(isSafeToRead('https://shop.test/account?action=logout')).toBe(false)
+  })
+
+  it('refuses local and private addresses from a public page', () => {
+    const from = 'https://evil.test/post'
+    for (const url of [
+      'http://localhost:8080/admin',
+      'http://127.0.0.1/',
+      'http://192.168.1.1/apply?dns=1',
+      'http://10.0.0.5/',
+      'http://172.20.1.1/',
+      'http://169.254.169.254/latest',
+      'http://[::1]/',
+      'http://intranet/wiki',
+      'http://printer.local/',
+      'http://jira.corp.internal/browse/X-1',
+      'http://localhost./admin',
+      'http://printer.local./',
+      'http://2130706433/',
+    ]) {
+      expect(isSafeToRead(url, from), url).toBe(false)
+    }
+  })
+
+  it('reads a local address only from a page on that same host', () => {
+    expect(isSafeToRead('http://intranet/wiki/b', 'http://intranet/wiki/a')).toBe(true)
+    expect(isSafeToRead('http://intranet/wiki/b', 'http://other/wiki')).toBe(false)
+  })
+
+  it('treats addresses that only look private as public', () => {
+    expect(isSafeToRead('https://172.32.0.1/')).toBe(true)
+    expect(isSafeToRead('https://10x.example.com/')).toBe(true)
+    expect(isSafeToRead('https://[2001:4860:4860::8888]/')).toBe(true)
   })
 })

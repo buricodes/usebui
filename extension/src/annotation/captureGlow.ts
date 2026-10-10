@@ -27,7 +27,7 @@ export function showCaptureGlow() {
   const host = document.createElement('div')
   markAsBuiUi(host)
   host.style.cssText = `position:fixed;inset:0;pointer-events:none;z-index:${GLOW_Z_INDEX}`
-  const shadow = host.attachShadow({ mode: 'open' })
+  const shadow = host.attachShadow({ mode: 'closed' })
   const style = document.createElement('style')
   style.textContent = STYLE
   const glow = document.createElement('div')

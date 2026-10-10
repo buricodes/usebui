@@ -4,11 +4,4 @@ node_modules
 pnpm-lock.yaml
 .env
 .env.*
-src/workspace/cards/PanelSidebar.tsx
-src/workspace/cards/mockup/MainColumn.tsx
-src/workspace/cards/MinimizedPanelPill.tsx
-src/workspace/cards/SummaryCard.tsx
-src/workspace/cards/TimeSeriesCard.tsx
-src/workspace/cards/TypewriterText.tsx
-src/styles/globals.css
 .vitest

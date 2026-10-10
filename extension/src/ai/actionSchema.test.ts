@@ -41,6 +41,20 @@ describe('parseTurnAction', () => {
     expect(parsed).toMatchObject({ type: 'doing', finalAction: undefined })
   })
 
+  it('reads a panel, with the panel it changes when there is one', () => {
+    expect(parseTurnAction({ type: 'panel', text: 'On it', goal: 'g' })).toEqual({
+      type: 'panel',
+      text: 'On it',
+      goal: 'g',
+    })
+    expect(
+      parseTurnAction({ type: 'panel', text: 'On it', goal: 'g', refs: ['P2'] }),
+    ).toMatchObject({ ref: 'P2' })
+    expect(parseTurnAction({ type: 'panel', text: 'On it', goal: '  ' })).toBeNull()
+  })
+})
+
+describe('parseTurnAction for hand offs', () => {
   it('reads annotate without text', () => {
     expect(parseTurnAction({ type: 'annotate', goal: 'Explain the chart' })).toEqual({
       type: 'annotate',

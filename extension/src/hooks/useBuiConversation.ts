@@ -9,7 +9,7 @@ import type { ActionHandlers } from '@/execution/stepExecutor'
 import { useAgentJobs } from '@/hooks/conversation/useAgentJobs'
 import { useDoingLoop } from '@/hooks/conversation/useDoingLoop'
 import { useSpeechOutput } from '@/hooks/conversation/useSpeechOutput'
-import { useWorkspacePanel } from '@/hooks/conversation/useWorkspacePanel'
+import { usePanel } from '@/hooks/conversation/usePanel'
 import { buildTurnRequest } from '@/hooks/conversation/turnRequest'
 import type { TurnSource } from '@/hooks/conversation/turnRequest'
 import { createTurnSession, noteActionLine } from '@/hooks/conversation/turnSession'
@@ -20,6 +20,8 @@ import { rememberDiscovery } from '@/hooks/conversation/turnMemory'
 import { doingRunFor, startTurnAnnotation } from '@/hooks/conversation/turnActions'
 import { startResearch } from '@/hooks/conversation/research'
 import { pointAtRefs } from '@/hooks/conversation/pointing'
+import { usePanelShelf } from '@/hooks/conversation/usePanelShelf'
+import { useMemories } from '@/hooks/conversation/useMemories'
 import { announceSignedOut } from '@/hooks/conversation/signedOutNotice'
 import type { GestureCandidate } from '@/types/api/models.generated'
 import { useVoiceInput } from '@/hooks/useVoiceInput'
@@ -60,12 +62,37 @@ type BuiConversationHandlers = {
 
 type TurnOrigin =
   | { kind: 'voice'; recording: VoiceRecordingEvent }
+  | { kind: 'typed'; text: string }
   | {
       kind: 'proactive'
       pendingReply: PendingReply | null
       pendingJobId?: number
       followUp?: TaskFollowUp & { userWords: string }
     }
+
+async function turnSource(origin: TurnOrigin): Promise<TurnSource> {
+  if (origin.kind === 'proactive') return { kind: 'proactive' }
+  if (origin.kind === 'typed') return { kind: 'transcript', transcript: origin.text }
+  const { recording } = origin
+  if (recording.transcript) {
+    return { kind: 'transcript', transcript: recording.transcript, sttMs: recording.sttMs }
+  }
+  const audio = arrayBufferToBase64(await recording.blob.arrayBuffer())
+  return { kind: 'audio', audio, contentType: recording.contentType }
+}
+
+function pendingReplyFor(
+  origin: TurnOrigin,
+  resumeOfferRef: { current: PendingReply | null },
+): PendingReply | null {
+  if (origin.kind === 'proactive') {
+    if (origin.pendingReply) resumeOfferRef.current = origin.pendingReply
+    return origin.pendingReply
+  }
+  const offered = resumeOfferRef.current
+  resumeOfferRef.current = null
+  return offered ? { ...offered, offered: true } : null
+}
 
 export function useBuiConversation({
   actions,
@@ -91,7 +118,14 @@ export function useBuiConversation({
 
   const speech = useSpeechOutput({ onAwaitingSpeechChange, onSpeakingChange, onAudioErrorChange })
   usePermissionPrompts((line) => speech.applyNarration({ speech: line }))
-  const workspace = useWorkspacePanel()
+  const panel = usePanel(showErrorNotice)
+  const memories = useMemories(panel.isOpen)
+  const shelf = usePanelShelf({
+    ensureOpen: panel.ensureOpen,
+    showTarget: panel.showTarget,
+    clickAt: actions.onClickElement,
+    pointAt: actions.onPointToElement,
+  })
   const jobs = useAgentJobs({
     onUnauthorized: () => setIsUnauthenticated(true),
     onFinished: (job) => void announceFinishedJob(job),
@@ -152,6 +186,14 @@ export function useBuiConversation({
       return
     }
 
+    if (action.type === 'panel') {
+      void panel.open(action.goal, shelf.target(action.ref))
+      return
+    }
+
+    if (action.type === 'show_panel') return shelf.show(action.ref)
+    if (action.type === 'remember' || action.type === 'forget') return memories.refresh()
+
     if (action.type === 'research') {
       const deps = { ask: askFollowUpTurn, onBusy: setIsResearching }
       return startResearch(action, turn, turn.turnId === followUpTurnIdRef.current, deps)
@@ -166,32 +208,12 @@ export function useBuiConversation({
     doing.start(doingRunFor(action, turn, turn.turnId === followUpTurnIdRef.current))
   }
 
-  async function turnSource(origin: TurnOrigin): Promise<TurnSource> {
-    if (origin.kind === 'proactive') return { kind: 'proactive' }
-    const { recording } = origin
-    if (recording.transcript) {
-      return { kind: 'transcript', transcript: recording.transcript, sttMs: recording.sttMs }
-    }
-    const audio = arrayBufferToBase64(await recording.blob.arrayBuffer())
-    return { kind: 'audio', audio, contentType: recording.contentType }
-  }
-
   async function recordTurnActivity(origin: TurnOrigin): Promise<RecordedTurn> {
     if (origin.kind !== 'voice' || !isRecordingJourneyRef.current) {
       return { pageChanges: [], journey: [] }
     }
     isRecordingJourneyRef.current = false
     return finishJourneyRecording()
-  }
-
-  function pendingReplyFor(origin: TurnOrigin): PendingReply | null {
-    if (origin.kind === 'proactive') {
-      if (origin.pendingReply) resumeOfferRef.current = origin.pendingReply
-      return origin.pendingReply
-    }
-    const offered = resumeOfferRef.current
-    resumeOfferRef.current = null
-    return offered ? { ...offered, offered: true } : null
   }
 
   async function sendTurnRequest(origin: TurnOrigin) {
@@ -212,7 +234,6 @@ export function useBuiConversation({
         : jobs.activeJobs[0]?.jobId
 
     pendingSpeechRef.current = { replyText: '', unsaid: [], finished: false }
-    workspace.clearStaged()
 
     const session = createTurnSession({
       turnId,
@@ -227,8 +248,6 @@ export function useBuiConversation({
       setSpeaking: (speaking) => onSpeakingChange?.(speaking),
       setThinking: (thinking) => onThinkingChange?.(thinking),
       finishVoice: (error) => voiceFinishRef.current?.(error),
-      stageBlock: workspace.stage,
-      revealBlock: workspace.reveal,
       showError: showErrorNotice,
       setUnspokenText,
       failTurn,
@@ -256,9 +275,10 @@ export function useBuiConversation({
       context,
       memory,
       gestureCandidates,
-      pendingReply: pendingReplyFor(origin),
+      pendingReply: pendingReplyFor(origin, resumeOfferRef),
       recorded,
       pendingJobId,
+      panels: await shelf.load(),
       followUp: followUp && {
         question: followUp.question,
         kind: followUp.kind,
@@ -385,9 +405,11 @@ export function useBuiConversation({
   return {
     isUnauthenticated,
     isResearching,
-    workspaceBlocks: workspace.blocks,
-    isWorkspaceOpen: workspace.isOpen,
-    dismissWorkspace: workspace.dismiss,
+    panel,
+    memories,
+    askFromPanel: (text: string) => void sendTurnRequest({ kind: 'typed', text }),
+    speakText: speech.speakAndClearOnFinish,
+    activeAgents: jobs.activeJobs,
     discovery,
   }
 }

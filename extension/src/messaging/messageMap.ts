@@ -29,9 +29,29 @@ import {
   type AnnotateMessageRequest,
 } from '@/services/annotate/protocol'
 import {
+  BUI_LIST_CONVERSATIONS_MESSAGE,
+  BUI_SAVE_PANEL_MESSAGE,
+  type ConversationList,
+  type ListConversationsRequest,
+  type SavePanelRequest,
+} from '@/services/conversations/protocol'
+import {
+  BUI_PANEL_ABORT_MESSAGE,
+  BUI_TOGGLE_PANEL_MESSAGE,
+  BUI_PANEL_EVENT_MESSAGE,
+  BUI_PANEL_MESSAGE,
+  type PanelAbortRequest,
+  type TogglePanelRequest,
+  type PanelEventMessage,
+  type PanelMessageRequest,
+} from '@/services/panel/protocol'
+import {
   BUI_HAS_SESSION_MESSAGE,
+  BUI_PROFILE_MESSAGE,
   type HasSessionRequest,
   type HasSessionResponse,
+  type ProfileRequest,
+  type SignedInProfile,
 } from '@/services/auth/protocol'
 import {
   BUI_DECIDE_MESSAGE,
@@ -93,6 +113,14 @@ import {
 } from '@/services/research/protocol'
 import { BUI_TRACE_MESSAGE, type TraceMessageRequest } from '@/services/trace/protocol'
 import {
+  BUI_DELETE_MEMORY_MESSAGE,
+  BUI_LIST_MEMORIES_MESSAGE,
+  type DeleteMemoryRequest,
+  type DeleteMemoryResponse,
+  type ListMemoriesRequest,
+  type ListMemoriesResponse,
+} from '@/services/memories/protocol'
+import {
   BUI_TRUSTED_INPUT_MESSAGE,
   type TrustedInputRequest,
   type TrustedInputResult,
@@ -151,7 +179,7 @@ type Bare<K extends string> = { type: K }
 type Entry<Request, Response = void> = { request: Request; response: Response }
 type Ack = { ok: boolean }
 
-export interface MessageMap {
+interface MessageMap {
   [BUI_SAVE_TASK_MESSAGE]: Entry<SaveTaskRequest>
   [BUI_LOAD_TASK_MESSAGE]: Entry<LoadTaskRequest, DoingTask | null>
   [BUI_CLEAR_TASK_MESSAGE]: Entry<ClearTaskRequest>
@@ -166,10 +194,13 @@ export interface MessageMap {
   [BUI_OPEN_URL_MESSAGE]: Entry<OpenUrlRequest>
 
   [BUI_HAS_SESSION_MESSAGE]: Entry<HasSessionRequest, HasSessionResponse>
+  [BUI_PROFILE_MESSAGE]: Entry<ProfileRequest, SignedInProfile | null>
   [BUI_DECIDE_MESSAGE]: Entry<DecideMessageRequest, BackendResult<DecideResult>>
   [BUI_GENERATE_CONTENT_MESSAGE]: Entry<GenerateContentMessageRequest, BackendResult<unknown>>
   [BUI_LOCATE_MESSAGE]: Entry<LocateMessageRequest, BackendResult<LocateResult | null>>
   [BUI_TRACE_MESSAGE]: Entry<TraceMessageRequest>
+  [BUI_LIST_MEMORIES_MESSAGE]: Entry<ListMemoriesRequest, ListMemoriesResponse>
+  [BUI_DELETE_MEMORY_MESSAGE]: Entry<DeleteMemoryRequest, DeleteMemoryResponse>
   [BUI_SPEAK_MESSAGE]: Entry<SpeakMessageRequest, BackendResult<SpeechPayload>>
   [BUI_TRUSTED_INPUT_MESSAGE]: Entry<TrustedInputRequest, TrustedInputResult>
   [BUI_RESEARCH_MESSAGE]: Entry<ResearchRequest, ResearchedPage[]>
@@ -182,6 +213,13 @@ export interface MessageMap {
   [BUI_ANNOTATE_MESSAGE]: Entry<AnnotateMessageRequest, boolean>
   [BUI_ANNOTATE_ABORT_MESSAGE]: Entry<AnnotateAbortRequest>
   [BUI_ANNOTATE_EVENT_MESSAGE]: Entry<AnnotateEventMessage>
+
+  [BUI_PANEL_MESSAGE]: Entry<PanelMessageRequest, boolean>
+  [BUI_SAVE_PANEL_MESSAGE]: Entry<SavePanelRequest>
+  [BUI_LIST_CONVERSATIONS_MESSAGE]: Entry<ListConversationsRequest, ConversationList>
+  [BUI_PANEL_ABORT_MESSAGE]: Entry<PanelAbortRequest>
+  [BUI_TOGGLE_PANEL_MESSAGE]: Entry<TogglePanelRequest>
+  [BUI_PANEL_EVENT_MESSAGE]: Entry<PanelEventMessage>
 
   [BUI_DISCOVERY_START_MESSAGE]: Entry<DiscoveryStartRequest>
   [BUI_DISCOVERY_CANCEL_MESSAGE]: Entry<DiscoveryCancelRequest>

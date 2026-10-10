@@ -1,10 +1,12 @@
 import { mapResult } from '@/lib/backendError'
 import { BUI_FETCH_JOB_RESULT_MESSAGE } from '@/services/agentJobs/protocol'
-import { BUI_HAS_SESSION_MESSAGE } from '@/services/auth/protocol'
+import { BUI_HAS_SESSION_MESSAGE, BUI_PROFILE_MESSAGE } from '@/services/auth/protocol'
 import type { HasSessionResponse } from '@/services/auth/protocol'
 import { BUI_DECIDE_MESSAGE, BUI_GENERATE_CONTENT_MESSAGE } from '@/services/decide'
 import type { DecideResult } from '@/services/decide'
 import { BUI_TRACE_MESSAGE } from '@/services/trace/protocol'
+import { BUI_DELETE_MEMORY_MESSAGE, BUI_LIST_MEMORIES_MESSAGE } from '@/services/memories/protocol'
+import type { MemoryList } from '@/types/api/models.generated'
 import { fetchSpokenNotice, synthesizeSpeech } from '@/background/backend/speechClient'
 import {
   arrayBufferToBase64,
@@ -14,7 +16,7 @@ import {
 import { listen } from '@/messaging'
 
 import { backendJson } from '../backendFetch'
-import { hasClerkSession } from '../clerkAuth'
+import { getSignedInProfile, hasClerkSession } from '../clerkAuth'
 
 export function registerBackendHandlers() {
   listen(BUI_DECIDE_MESSAGE, (message) =>
@@ -47,5 +49,10 @@ export function registerBackendHandlers() {
     const response: HasSessionResponse = { hasSession: await hasClerkSession() }
     return response
   })
+  listen(BUI_PROFILE_MESSAGE, () => getSignedInProfile())
   listen(BUI_FETCH_JOB_RESULT_MESSAGE, (message) => backendJson(`/api/v1/jobs/${message.jobId}`))
+  listen(BUI_LIST_MEMORIES_MESSAGE, () => backendJson<MemoryList>('/api/v1/memories'))
+  listen(BUI_DELETE_MEMORY_MESSAGE, (message) =>
+    backendJson(`/api/v1/memories/${message.id}`, { method: 'DELETE' }),
+  )
 }

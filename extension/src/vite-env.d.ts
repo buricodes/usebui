@@ -5,7 +5,6 @@ interface ImportMetaEnv {
   readonly VITE_BUI_BACKEND_URL: string
   readonly VITE_CLERK_PUBLISHABLE_KEY: string
   readonly VITE_CLERK_SYNC_HOST: string
-  readonly VITE_TAMBO_API_KEY: string
 }
 
 interface ImportMeta {

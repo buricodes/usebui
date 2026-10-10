@@ -9,3 +9,14 @@ export function markAsBuiUi(host: HTMLElement): void {
 export function isBuiElement(element: Element): boolean {
   return element.closest(BUI_UI_SELECTOR) !== null
 }
+
+let shadowRoot: ShadowRoot | null = null
+
+export function attachBuiRoot(host: HTMLElement): ShadowRoot {
+  shadowRoot = host.attachShadow({ mode: 'closed' })
+  return shadowRoot
+}
+
+export function buiRoot(): ShadowRoot | null {
+  return shadowRoot
+}

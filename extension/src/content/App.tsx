@@ -1,4 +1,4 @@
-import { lazy, Suspense, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { AnimatePresence } from 'motion/react'
 
 import {
@@ -12,8 +12,15 @@ import {
 import { useBuiConversation } from '@/hooks/useBuiConversation'
 import { useGestureCapture } from '@/hooks/useGestureCapture'
 import type { GestureCandidate } from '@/types/api/models.generated'
-import { useGestureShortcut, useHoldSpace, usePageMapShortcut } from '@/hooks/shortcuts'
+import {
+  useDevPanelBridge,
+  useGestureShortcut,
+  usePageMapShortcut,
+  usePanelShortcut,
+  useSpaceKey,
+} from '@/hooks/shortcuts'
 import { useElementActions } from '@/browser/actions/useElementActions'
+import { IS_DEVELOPMENT } from '@/lib/env'
 import { useErrorNotice } from '@/lib/errorNotice'
 import { useJevLive } from '@/execution/jevLive'
 import type { VoiceState } from '@/services/voice'
@@ -21,10 +28,9 @@ import type { VoiceState } from '@/services/voice'
 import { DiscoveryPanel } from './panels/DiscoveryPanel'
 import { JevPanel } from './panels/JevPanel'
 import { ErrorNote } from './panels/ErrorNote'
+import { PanelHost } from './panels/PanelHost'
 
-const WorkspacePanel = lazy(() =>
-  import('@/workspace/WorkspacePanel').then((module) => ({ default: module.WorkspacePanel })),
-)
+const CURSOR_COLOR = 'var(--bui-primary)'
 
 export function App() {
   const [isThinking, setIsThinking] = useState(true)
@@ -35,10 +41,8 @@ export function App() {
   const gestureCandidatesRef = useRef<GestureCandidate[]>([])
   const { x, y, isVisible: isMouseVisible } = useMousePosition()
   const { targetX, targetY, isGliding, isDrawing, moveTo, trace } = useCursorTarget(x, y)
-  const cursorColor = 'var(--bui-primary)'
   const errorNotice = useErrorNotice()
   const jevState = useJevLive()
-  const isSpaceHeld = useHoldSpace()
   usePageMapShortcut()
   const {
     ripple,
@@ -78,7 +82,10 @@ export function App() {
     onAudioErrorChange: setHasAudioError,
     gestureCandidatesRef,
   })
-  const { discovery, workspaceBlocks, dismissWorkspace } = conversation
+  const { discovery } = conversation
+  usePanelShortcut(conversation.panel.toggle)
+  const isSpaceHeld = useSpaceKey({ hold: IS_DEVELOPMENT, onDoubleTap: conversation.panel.toggle })
+  useDevPanelBridge({ ask: conversation.askFromPanel, openPanel: conversation.panel.open })
 
   const cursorMode = cursorModeFor({
     listening: voiceState === 'listening',
@@ -92,7 +99,7 @@ export function App() {
   return (
     <>
       <Cursor
-        color={cursorColor}
+        color={CURSOR_COLOR}
         x={targetX}
         y={targetY}
         visible={isMouseVisible || isGliding || isThinking || cursorMode !== 'pointer'}
@@ -101,7 +108,7 @@ export function App() {
         mode={cursorMode}
         hasAudioError={hasAudioError}
       />
-      {ripple && <ClickRipple x={ripple.x} y={ripple.y} color={cursorColor} />}
+      {ripple && <ClickRipple x={ripple.x} y={ripple.y} color={CURSOR_COLOR} />}
       <AnimatePresence>
         {discovery && (
           <DiscoveryPanel key={discovery.jobId} update={discovery} x={targetX} y={targetY} />
@@ -113,11 +120,7 @@ export function App() {
       {errorNotice && (
         <ErrorNote key={errorNotice.id} notice={errorNotice} x={targetX} y={targetY} />
       )}
-      {conversation.isWorkspaceOpen && (
-        <Suspense fallback={null}>
-          <WorkspacePanel blocks={workspaceBlocks} onDismiss={dismissWorkspace} />
-        </Suspense>
-      )}
+      <PanelHost conversation={conversation} />
     </>
   )
 }

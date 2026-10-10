@@ -1,6 +1,7 @@
 import { sendMessage } from '@/messaging'
 
-import { BUI_HAS_SESSION_MESSAGE } from './protocol'
+import { BUI_HAS_SESSION_MESSAGE, BUI_PROFILE_MESSAGE } from './protocol'
+import type { SignedInProfile } from './protocol'
 
 export async function hasSession(): Promise<boolean> {
   try {
@@ -8,5 +9,13 @@ export async function hasSession(): Promise<boolean> {
     return !!response?.hasSession
   } catch {
     return true
+  }
+}
+
+export async function loadProfile(): Promise<SignedInProfile | null> {
+  try {
+    return (await sendMessage({ type: BUI_PROFILE_MESSAGE })) ?? null
+  } catch {
+    return null
   }
 }

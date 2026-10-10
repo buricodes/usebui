@@ -1,4 +1,3 @@
-import type { WorkspaceBlock } from '@/workspace/workspaceBlock'
 import { parseBackendError } from '@/lib/backendError'
 import type { BackendError } from '@/lib/backendError'
 import type { TurnEventMessage } from '@/services/turn/protocol'
@@ -6,7 +5,7 @@ import type { SpeechItem } from '@/services/speech'
 import type { VoiceErrorReason } from '@/services/voice'
 import { mergeConversationMemory, recordTaskOutcome } from '@/session/conversationMemory'
 import type { ConversationMemory, ConversationTurn } from '@/session/conversationMemory'
-import type { ActionEvent, PendingJobStatus, UIBlockEvent } from '@/types/api/models.generated'
+import type { ActionEvent, PendingJobStatus } from '@/types/api/models.generated'
 import { base64ToArrayBuffer } from '@/lib/audioEncoding'
 
 export type PendingSpeech = {
@@ -37,8 +36,6 @@ export type TurnSessionDeps = {
   setSpeaking: (speaking: boolean) => void
   setThinking: (thinking: boolean) => void
   finishVoice: (error?: { reason: VoiceErrorReason }) => void
-  stageBlock: (block: WorkspaceBlock) => void
-  revealBlock: (id: string) => void
   showError: (error: BackendError, unspokenText?: string) => void
   setUnspokenText: (text: string) => void
   failTurn: (error: BackendError) => void
@@ -48,20 +45,6 @@ export type TurnSessionDeps = {
   memoryStore: {
     load: () => Promise<ConversationMemory | null>
     save: (memory: ConversationMemory) => Promise<void>
-  }
-}
-
-function toWorkspaceBlock(raw: UIBlockEvent): WorkspaceBlock {
-  if (raw.kind === 'text') return { kind: 'text', id: raw.id, text: raw.text ?? '' }
-  return {
-    kind: 'component',
-    id: raw.id,
-    instruction: {
-      id: raw.id,
-      component: raw.component ?? '',
-      data: raw.data,
-      caption: raw.caption,
-    },
   }
 }
 
@@ -181,12 +164,6 @@ export function createTurnSession(deps: TurnSessionDeps) {
       case 'acknowledgment':
         appendSpokenText(message.data.text)
         enqueueTurnAudio(`${turnId}-ack`, message.data.text, message.data.b64)
-        break
-      case 'ui.block':
-        deps.stageBlock(toWorkspaceBlock(message.data))
-        break
-      case 'ui.reveal':
-        deps.revealBlock(message.data.id)
         break
       case 'error': {
         const error = parseBackendError(message.data)

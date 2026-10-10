@@ -1,4 +1,4 @@
-export type ElementState = {
+type ElementState = {
   selected?: boolean
   current?: boolean
   expanded?: boolean

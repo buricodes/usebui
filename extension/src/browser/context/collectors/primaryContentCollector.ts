@@ -1,4 +1,9 @@
-import { collapseWhitespace, isVisible } from '@/browser/dom'
+import {
+  MAIN_CONTENT_SELECTOR,
+  PAGE_CHROME_SELECTOR,
+  collapseWhitespace,
+  isVisible,
+} from '@/browser/dom'
 
 import { capUniqueTexts, prioritizeByViewport } from '../collectorUtils'
 
@@ -6,14 +11,11 @@ const MAX_PRIMARY_CONTENT_CHARS = 4000
 const MIN_BLOCK_TEXT_LENGTH = 40
 const MAX_TABLE_ROWS = 20
 
-const SEMANTIC_SELECTOR = 'main, article, [role="main"]'
-const CHROME_SELECTOR =
-  'nav, header, footer, aside, [role="navigation"], [role="banner"], [role="contentinfo"]'
 const TEXT_BLOCK_SELECTOR = 'p, li, blockquote, div'
 const TABLE_SELECTOR = 'table'
 
 function isChrome(element: HTMLElement): boolean {
-  return element.closest(CHROME_SELECTOR) !== null
+  return element.closest(PAGE_CHROME_SELECTOR) !== null
 }
 
 function isInsideTable(element: HTMLElement): boolean {
@@ -53,7 +55,7 @@ function describeTable(table: HTMLTableElement): string {
 }
 
 function findSemanticRoot(root: ParentNode): HTMLElement | undefined {
-  const candidates = Array.from(root.querySelectorAll<HTMLElement>(SEMANTIC_SELECTOR)).filter(
+  const candidates = Array.from(root.querySelectorAll<HTMLElement>(MAIN_CONTENT_SELECTOR)).filter(
     (element) => isVisible(element) && !isChrome(element),
   )
   return prioritizeByViewport(candidates)[0]

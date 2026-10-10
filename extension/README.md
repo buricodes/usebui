@@ -148,7 +148,10 @@ no copy-paste, no breaking your flow.
   and quick tripwires ([`src/execution/outcome/tripwires.ts`](src/execution/outcome/tripwires.ts))
   describe each step's effect; changes made while the user is speaking reach
   `/turn` too.
-- **Jev live panel**: hold **Space** anywhere (not in a text field) and a panel
+- **Open the panel**: tap **Space** twice quickly anywhere outside a text field, a button or a video player
+  (or press **Alt+Shift+B**). The page scrolls back to where it was, and nothing happens while media is
+  playing ([`src/hooks/shortcuts/useSpaceKey.ts`](src/hooks/shortcuts/useSpaceKey.ts)).
+- **Jev live panel** (development builds only): hold **Space** anywhere (not in a text field) and a panel
   by the cursor shows the running task: Jev's current step with its top
   choices, the scores, what changed, earlier steps and the spoken ending
   ([`src/content/panels/JevPanel.tsx`](src/content/panels/JevPanel.tsx)). Every
@@ -398,7 +401,7 @@ src/
   const/          small shared constants
   content/        the content script: index.tsx (mount), App.tsx,
                   discoveryWorker.ts
-    panels/       JevPanel.tsx (hold Space), DiscoveryPanel.tsx, ErrorNote.tsx
+    panels/       JevPanel.tsx (hold Space, development), DiscoveryPanel.tsx, ErrorNote.tsx
   cursor/         Bui's cursor: Cursor, ClickRipple, the gesture sketch and
                   their hooks, exported from index.ts
   devtools/       development only: pageMapOverlay.ts (Ctrl+Shift), pageAudit.ts,
@@ -411,7 +414,7 @@ src/
                   useGestureCapture.ts, useVoiceInput.ts
     conversation/ the turn's parts: turnSession.ts, turnRequest.ts,
                   useSpeechOutput, useWorkspacePanel, useAgentJobs, useDoingLoop
-    shortcuts/    keyboard shortcuts (voice, gesture, hold Space, page map),
+    shortcuts/    keyboard shortcuts (voice, gesture, double and hold Space, page map),
                   exported from index.ts
   lib/            framework agnostic helpers: timing.ts (cursor pacing),
                   backendError.ts and errorNotice.ts (the error system), env.ts,

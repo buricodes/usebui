@@ -1,6 +1,6 @@
 import type { AnyRequest, MessageType, RequestOf, ResponseOf } from './messageMap'
 
-export type { AnyRequest, MessageMap, MessageType, RequestOf, ResponseOf } from './messageMap'
+export type { AnyRequest, MessageType, RequestOf, ResponseOf } from './messageMap'
 
 type Reply<M extends AnyRequest> = ResponseOf<M['type']> | undefined
 

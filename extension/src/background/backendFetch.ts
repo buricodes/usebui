@@ -5,7 +5,7 @@ import type { BackendError, BackendResult } from '@/lib/backendError'
 import { BUI_BACKEND_URL } from '@/lib/env'
 
 type BackendRequest = {
-  method?: 'GET' | 'POST'
+  method?: 'GET' | 'POST' | 'DELETE'
   json?: unknown
   form?: FormData
   signal?: AbortSignal

@@ -1,75 +1,148 @@
 import { useState } from 'react'
-import { TamboProvider } from '@tambo-ai/react'
 
-import { PanelSidebar } from '@/workspace/cards/PanelSidebar'
-import { MinimizedPanelPill } from '@/workspace/cards/MinimizedPanelPill'
-import { mockOverlayData } from '@/workspace/cards/mockup/mockData'
-import { PanelWindowControls } from '@/workspace/cards/PanelWindowControls'
-import { BUI_SANS_FONT } from '@/lib/buiFonts'
-import { TAMBO_API_KEY } from '@/lib/env'
+import type { AgentJob } from '@/session/agentJob'
+import type { Memory } from '@/types/api/models.generated'
+import type { ConversationList } from '@/services/conversations/protocol'
 
-import { CardActionsBar } from './CardActionsBar'
-import { tamboComponents } from './registry'
-import { WorkspaceFlow } from './WorkspaceFlow'
-import type { WorkspaceBlock } from './workspaceBlock'
+import { Text } from './kit'
+import { PanelActions } from './PanelActions'
+import type { PanelView } from './panelRun'
+import { PanelFlow } from './parts/PanelFlow'
+import { PanelSkeleton, TrailingSkeleton } from './parts/PanelSkeleton'
+import { ConversationColumn } from './shell/ConversationColumn'
+import { memoryGroups } from './shell/memoryGroups'
+import { MemoryPage } from './shell/MemoryPage'
+import { PanelSidebar } from './shell/PanelSidebar'
+import { PanelWindowControls } from './shell/PanelWindowControls'
+import { useSignedInProfile } from './shell/useSignedInProfile'
+import { WorkspaceWindow } from './shell/WorkspaceWindow'
 
 type WorkspacePanelProps = {
-  blocks: WorkspaceBlock[]
+  active: PanelView
+  kept: PanelView[]
+  agents: AgentJob[]
+  saved: ConversationList
+  shownConversationId: string | null
+  onOpenConversation: (id: string) => void
+  onPick: (id: string) => void
+  onAsk: (text: string) => void
+  onSpeak: (text: string) => void
+  onRegenerate: () => void
   onDismiss: () => void
+  raised?: number
+  memories: Memory[] | null
+  memoryProblem?: string | null
+  onForget: (id: number) => void
 }
 
-export function WorkspacePanel({ blocks, onDismiss }: WorkspacePanelProps) {
-  const [minimized, setMinimized] = useState(false)
+function PanelBody({
+  active,
+  onAsk,
+  onSpeak,
+  onRegenerate,
+}: Pick<WorkspacePanelProps, 'active' | 'onAsk' | 'onSpeak' | 'onRegenerate'>) {
+  if (active.parts.length === 0 && active.status === 'building' && !active.pending) {
+    return <PanelSkeleton goal={active.goal} activity={active.activity} />
+  }
+  if (active.parts.length === 0 && !active.pending) {
+    return (
+      <>
+        <Text as="p" variant="body" tone="muted" className="mx-auto w-full max-w-[820px]">
+          Couldn't put that together. Ask again, or press regenerate.
+        </Text>
+        <PanelActions view={active} onSpeak={onSpeak} onRegenerate={onRegenerate} />
+      </>
+    )
+  }
+  return (
+    <>
+      <PanelFlow
+        parts={active.parts}
+        citations={active.citations}
+        pending={active.pending}
+        onAsk={onAsk}
+      />
+      {active.status === 'failed' && (
+        <Text as="p" variant="small" tone="muted" className="mx-auto mt-4 w-full max-w-[820px]">
+          This stopped partway. Press regenerate to try again.
+        </Text>
+      )}
+      {active.status === 'building' && !active.pending && (
+        <div className="mx-auto mt-4 w-full max-w-[820px]">
+          <TrailingSkeleton activity={active.activity} />
+        </div>
+      )}
+      <PanelActions view={active} onSpeak={onSpeak} onRegenerate={onRegenerate} />
+    </>
+  )
+}
+
+export function WorkspacePanel(props: WorkspacePanelProps) {
+  const { active, kept, onPick, onDismiss } = props
+  const [conversationOpen, setConversationOpen] = useState(false)
+  const profile = useSignedInProfile()
+  const [memoryView, setMemoryView] = useState<{ group: string; over: string } | null>(null)
+  const shownGroup = memoryGroups(props.memories ?? []).find(
+    (group) => memoryView?.over === active.id && group.id === memoryView.group,
+  )
+  const leaveMemories =
+    <A extends unknown[]>(go: (...args: A) => void) =>
+    (...args: A) => {
+      setMemoryView(null)
+      go(...args)
+    }
+  const hasConversation = active.conversation.length > 0
 
   return (
-    <TamboProvider apiKey={TAMBO_API_KEY} userKey="bui-content-script" components={tamboComponents}>
-      <div
-        className={`fixed inset-0 z-[2147483000] overflow-hidden ${minimized ? 'pointer-events-none' : ''}`}
-        style={{ fontFamily: BUI_SANS_FONT }}
-      >
-        <div
-          className="absolute inset-0 bg-black/46 transition-opacity duration-500 ease-out"
-          style={{ opacity: minimized ? 0 : 1 }}
-        />
-
-        <div className="bui-overlay-in absolute top-1/2 left-1/2 flex h-[80vh] w-[80vw] max-w-[1200px]">
-          <div
-            className="flex min-w-0 flex-1 origin-bottom-right transition-all duration-500 ease-out"
-            style={
-              minimized
-                ? { transform: 'translate(38%,42%) scale(.06)', opacity: 0 }
-                : { transform: 'none', opacity: 1 }
-            }
-          >
-            <div className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-[28px] border border-white/16 bg-[#121415] text-white shadow-[0_40px_100px_rgba(0,0,0,.55)]">
-              <PanelWindowControls onClose={onDismiss} onMinimize={() => setMinimized(true)} />
-              <div className="flex min-h-0 flex-1">
-                <PanelSidebar
-                  identity={mockOverlayData.identity}
-                  sources={mockOverlayData.sources}
-                  savedDocs={mockOverlayData.savedDocs}
-                  skills={mockOverlayData.skills}
-                  tip={mockOverlayData.tip}
+    <WorkspaceWindow
+      busy={kept.some((view) => view.status === 'building')}
+      raised={props.raised ?? 0}
+    >
+      {(minimize) => (
+        <>
+          <PanelWindowControls
+            onClose={onDismiss}
+            onMinimize={minimize}
+            conversationOpen={conversationOpen && hasConversation}
+            canShowConversation={hasConversation}
+            onToggleConversation={() => setConversationOpen((open) => !open)}
+          />
+          <div className="flex min-h-0 flex-1">
+            <PanelSidebar
+              profile={profile}
+              active={active}
+              kept={kept}
+              agents={props.agents}
+              saved={props.saved}
+              shownConversationId={props.shownConversationId}
+              onPick={leaveMemories(onPick)}
+              onOpenConversation={leaveMemories(props.onOpenConversation)}
+              memories={props.memories}
+              memoryProblem={props.memoryProblem ?? null}
+              shownGroup={shownGroup?.id ?? null}
+              onOpenMemories={(group) => setMemoryView({ group, over: active.id })}
+            />
+            <div className="flex min-w-0 flex-[2_1_520px] flex-col overflow-auto px-6 py-5">
+              {shownGroup ? (
+                <MemoryPage
+                  group={shownGroup}
+                  problem={props.memoryProblem ?? null}
+                  onForget={props.onForget}
                 />
-                <div className="flex min-w-0 flex-1 flex-col overflow-auto p-8">
-                  {blocks.length === 0 ? (
-                    <div className="bui-blink flex-1 text-[13px] leading-none font-normal text-white/45">
-                      Getting that ready…
-                    </div>
-                  ) : (
-                    <>
-                      <WorkspaceFlow blocks={blocks} threadId="bui-reveal" />
-                      <CardActionsBar blocks={blocks} />
-                    </>
-                  )}
-                </div>
-              </div>
+              ) : (
+                <PanelBody {...props} />
+              )}
             </div>
+            {conversationOpen && hasConversation && (
+              <ConversationColumn
+                turns={active.conversation}
+                userName={profile?.name ?? 'You'}
+                userImage={profile?.imageUrl}
+              />
+            )}
           </div>
-        </div>
-
-        {minimized && <MinimizedPanelPill onRestore={() => setMinimized(false)} />}
-      </div>
-    </TamboProvider>
+        </>
+      )}
+    </WorkspaceWindow>
   )
 }

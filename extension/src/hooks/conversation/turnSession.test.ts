@@ -23,8 +23,6 @@ function setup(overrides: Partial<TurnSessionDeps> = {}) {
     setSpeaking: (speaking) => calls.push(`speaking:${speaking}`),
     setThinking: (thinking) => calls.push(`thinking:${thinking}`),
     finishVoice: (error) => calls.push(`finishVoice:${error?.reason ?? 'ok'}`),
-    stageBlock: (block) => calls.push(`stage:${block.id}`),
-    revealBlock: (id) => calls.push(`reveal:${id}`),
     showError: (error, unspoken) => calls.push(`error:${error.stage ?? ''}:${unspoken ?? ''}`),
     setUnspokenText: (text) => calls.push(`unspoken:${text}`),
     failTurn: (error) => calls.push(`failTurn:${error.reason}`),
@@ -74,13 +72,6 @@ describe('turn session', () => {
     expect(calls).not.toContain('speaking:false')
     clips[0]!.onEnd?.()
     expect(calls.filter((call) => call === 'speaking:false')).toHaveLength(1)
-  })
-
-  it('stages and reveals cards', () => {
-    const { send, calls } = setup()
-    send({ event: 'ui.block', data: { id: 'b1', kind: 'text', text: 'Note' } })
-    send({ event: 'ui.reveal', data: { id: 'b1' } })
-    expect(calls).toEqual(['stage:b1', 'reveal:b1'])
   })
 
   it('adds the answer after a task to the exchange that asked for it', async () => {

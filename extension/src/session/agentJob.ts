@@ -1,5 +1,5 @@
 import { valuesOf } from '@/lib/valuesOf'
-import type { AgentName, JobStatus, TaskType } from '@/types/api/models.generated'
+import type { AgentName, TaskType } from '@/types/api/models.generated'
 
 export type { AgentName }
 
@@ -18,8 +18,6 @@ export type AgentJob = {
   createdAt: number
   stage?: string
 }
-
-export type PendingJobStatus = JobStatus
 
 const AGENT_JOB_MAX_AGE_MS = 30 * 60 * 1000
 

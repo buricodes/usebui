@@ -265,6 +265,10 @@ export const TurnTypeDiscover = 'discover'
 export const TurnTypeBackgroundTask = 'background_task'
 export const TurnTypeOpen = 'open'
 export const TurnTypeResearch = 'research'
+export const TurnTypePanel = 'panel'
+export const TurnTypeShowPanel = 'show_panel'
+export const TurnTypeRemember = 'remember'
+export const TurnTypeForget = 'forget'
 export type TurnType =
   | typeof TurnTypeReply
   | typeof TurnTypeDoing
@@ -273,6 +277,10 @@ export type TurnType =
   | typeof TurnTypeBackgroundTask
   | typeof TurnTypeOpen
   | typeof TurnTypeResearch
+  | typeof TurnTypePanel
+  | typeof TurnTypeShowPanel
+  | typeof TurnTypeRemember
+  | typeof TurnTypeForget
 export const FinalActionSend = 'send'
 export const FinalActionPost = 'post'
 export const FinalActionSave = 'save'
@@ -316,15 +324,10 @@ export const ErrorStageTTS = 'tts'
 export const ErrorStageJob = 'job'
 export type ErrorStage =
   typeof ErrorStageSTT | typeof ErrorStageLLM | typeof ErrorStageTTS | typeof ErrorStageJob
-export const BlockKindComponent = 'component'
-export const BlockKindText = 'text'
-export type BlockKind = typeof BlockKindComponent | typeof BlockKindText
 export const TurnEventNameTranscript = 'transcript.final'
 export const TurnEventNameAcknowledgment = 'acknowledgment'
 export const TurnEventNameSentence = 'reply.sentence'
 export const TurnEventNameAudioChunk = 'audio.chunk'
-export const TurnEventNameBlock = 'ui.block'
-export const TurnEventNameReveal = 'ui.reveal'
 export const TurnEventNameAction = 'action'
 export const TurnEventNameError = 'error'
 export const TurnEventNameDone = 'done'
@@ -333,11 +336,26 @@ export type TurnEventName =
   | typeof TurnEventNameAcknowledgment
   | typeof TurnEventNameSentence
   | typeof TurnEventNameAudioChunk
-  | typeof TurnEventNameBlock
-  | typeof TurnEventNameReveal
   | typeof TurnEventNameAction
   | typeof TurnEventNameError
   | typeof TurnEventNameDone
+export const PanelEventNameStart = 'start'
+export const PanelEventNameActivity = 'activity'
+export const PanelEventNameWeb = 'web'
+export const PanelEventNameRead = 'read'
+export const PanelEventNameDelta = 'delta'
+export const PanelEventNamePart = 'part'
+export const PanelEventNameDone = 'done'
+export const PanelEventNameError = 'error'
+export type PanelEventName =
+  | typeof PanelEventNameStart
+  | typeof PanelEventNameActivity
+  | typeof PanelEventNameWeb
+  | typeof PanelEventNameRead
+  | typeof PanelEventNameDelta
+  | typeof PanelEventNamePart
+  | typeof PanelEventNameDone
+  | typeof PanelEventNameError
 export const AnnotateEventNameStep = 'step'
 export const AnnotateEventNameDone = 'done'
 export const AnnotateEventNameError = 'error'
@@ -470,6 +488,68 @@ export type TrustedInputResult =
   | typeof TrustedInputResultFailed
 export type FollowUpKind = string
 export const FollowUpKindEnding: FollowUpKind = 'ending'
+export const PanelPartKindHeading = 'heading'
+export const PanelPartKindParagraph = 'paragraph'
+export const PanelPartKindList = 'list'
+export const PanelPartKindPoints = 'points'
+export const PanelPartKindItems = 'items'
+export const PanelPartKindGallery = 'gallery'
+export const PanelPartKindTable = 'table'
+export const PanelPartKindChart = 'chart'
+export const PanelPartKindMetric = 'metric'
+export const PanelPartKindSteps = 'steps'
+export const PanelPartKindCallout = 'callout'
+export const PanelPartKindChoices = 'choices'
+export const PanelPartKindSuggestions = 'suggestions'
+export type PanelPartKind =
+  | typeof PanelPartKindHeading
+  | typeof PanelPartKindParagraph
+  | typeof PanelPartKindList
+  | typeof PanelPartKindPoints
+  | typeof PanelPartKindItems
+  | typeof PanelPartKindGallery
+  | typeof PanelPartKindTable
+  | typeof PanelPartKindChart
+  | typeof PanelPartKindMetric
+  | typeof PanelPartKindSteps
+  | typeof PanelPartKindCallout
+  | typeof PanelPartKindChoices
+  | typeof PanelPartKindSuggestions
+export const ChartKindBar = 'bar'
+export const ChartKindLine = 'line'
+export type ChartKind = typeof ChartKindBar | typeof ChartKindLine
+export const CalloutToneTip = 'tip'
+export const CalloutToneNote = 'note'
+export const CalloutToneWarning = 'warning'
+export type CalloutTone = typeof CalloutToneTip | typeof CalloutToneNote | typeof CalloutToneWarning
+export const StepStatusDone = 'done'
+export const StepStatusActive = 'active'
+export const StepStatusPending = 'pending'
+export type StepStatus = typeof StepStatusDone | typeof StepStatusActive | typeof StepStatusPending
+export const TableFilterOpEquals = 'equals'
+export const TableFilterOpContains = 'contains'
+export const TableFilterOpAbove = 'above'
+export const TableFilterOpBelow = 'below'
+export type TableFilterOp =
+  | typeof TableFilterOpEquals
+  | typeof TableFilterOpContains
+  | typeof TableFilterOpAbove
+  | typeof TableFilterOpBelow
+export const MemoryKindAboutMe = 'about_me'
+export const MemoryKindPreference = 'preference'
+export const MemoryKindContact = 'contact'
+export const MemoryKindItem = 'item'
+export const MemoryKindSnippet = 'snippet'
+export const MemoryKindLink = 'link'
+export const MemoryKindNote = 'note'
+export type MemoryKind =
+  | typeof MemoryKindAboutMe
+  | typeof MemoryKindPreference
+  | typeof MemoryKindContact
+  | typeof MemoryKindItem
+  | typeof MemoryKindSnippet
+  | typeof MemoryKindLink
+  | typeof MemoryKindNote
 
 export interface GestureRect {
   left: number
@@ -503,6 +583,225 @@ export interface JobStatusResponse {
   result: unknown
   error: string
   progress: unknown
+}
+
+export interface Memory {
+  id: number
+  kind: MemoryKind
+  personal: boolean
+  title: string
+  content: string
+  data?: { [key: string]: string }
+  keywords?: string[]
+  sourceUrl?: string
+  sourceTitle?: string
+  createdAt: unknown
+  updatedAt: unknown
+}
+export interface MemoryList {
+  memories: Memory[]
+}
+export interface MemoryDraft {
+  kind: MemoryKind
+  personal: boolean
+  title: string
+  content: string
+  data?: { [key: string]: string }
+  keywords?: string[]
+}
+export interface MemorySource {
+  url?: string
+  title?: string
+}
+
+export interface PageSection {
+  heading?: string
+  text: string
+}
+export interface PageTable {
+  caption?: string
+  columns: string[]
+  rows: string[][]
+  total: number
+}
+export interface PageImage {
+  src: string
+  alt?: string
+  near?: string
+  link?: string
+  width: number
+  height: number
+}
+export interface PageLink {
+  text: string
+  href: string
+}
+export interface PageRead {
+  url: string
+  title: string
+  site?: string
+  icon?: string
+  sections: PageSection[]
+  tables: PageTable[]
+  images: PageImage[]
+  links?: PageLink[]
+  truncated?: boolean
+}
+
+export interface PanelPayload {
+  goal: string
+  page: PageRead
+  historySummary?: string
+  recentTurns?: ConversationTurn[]
+  journey?: JourneyPage[]
+  linked?: ResearchedPage[]
+  previous?: string
+}
+export interface PanelCitation {
+  id: string
+  title: string
+  url: string
+  site: string
+  icon?: string
+}
+export interface PanelPartEvent {
+  index: number
+  part: unknown
+  citations?: PanelCitation[]
+}
+export interface PanelStartEvent {
+  index: number
+  kind: PanelPartKind
+}
+export interface PanelActivityEvent {
+  text: string
+}
+export interface PanelReadEvent {
+  pages: PanelCitation[]
+}
+export interface PanelWebEvent {
+  pages: PanelCitation[]
+}
+export interface PanelDoneEvent {
+  parts: number
+  dropped: number
+}
+export interface HeadingPart {
+  kind: typeof PanelPartKindHeading
+  text: string
+}
+export interface ParagraphPart {
+  kind: typeof PanelPartKindParagraph
+  text: string
+  lead?: boolean
+}
+export interface ListPart {
+  kind: typeof PanelPartKindList
+  items: string[]
+  ordered?: boolean
+}
+export interface PanelPoint {
+  label: string
+  text: string
+}
+export interface PointsPart {
+  kind: typeof PanelPartKindPoints
+  items: PanelPoint[]
+}
+export interface PanelItem {
+  title: string
+  text?: string
+  image?: string
+  chip?: string
+  facts?: MetricFigure[]
+  url?: string
+}
+export interface ItemsPart {
+  kind: typeof PanelPartKindItems
+  items: PanelItem[]
+}
+export interface PanelImage {
+  src: string
+  caption?: string
+  url?: string
+}
+export interface GalleryPart {
+  kind: typeof PanelPartKindGallery
+  images: PanelImage[]
+}
+export interface TableFilter {
+  column: string
+  op: TableFilterOp
+  value: string
+}
+export interface TableQuery {
+  table: string
+  columns?: string[]
+  where?: TableFilter[]
+  sortBy?: string
+  descending?: boolean
+  limit?: number
+}
+export interface TablePart {
+  kind: typeof PanelPartKindTable
+  caption?: string
+  columns: string[]
+  rows: string[][]
+}
+export interface ChartSeries {
+  name: string
+  values: number[]
+}
+export interface ChartPart {
+  kind: typeof PanelPartKindChart
+  chart: ChartKind
+  title: string
+  labels: string[]
+  series: ChartSeries[]
+  unit?: string
+  xAxis?: string
+  yAxis?: string
+}
+export interface MetricFigure {
+  label: string
+  value: string
+}
+export interface MetricPart {
+  kind: typeof PanelPartKindMetric
+  label: string
+  value: string
+  unit?: string
+  badge?: string
+  progressPercent?: number
+  caption?: string[]
+  breakdown?: MetricFigure[]
+  sparkline?: number[]
+  note?: string
+}
+export interface PanelStep {
+  name: string
+  status: StepStatus
+  note?: string
+}
+export interface StepsPart {
+  kind: typeof PanelPartKindSteps
+  title?: string
+  items: PanelStep[]
+}
+export interface CalloutPart {
+  kind: typeof PanelPartKindCallout
+  tone: CalloutTone
+  text: string
+}
+export interface ChoicesPart {
+  kind: typeof PanelPartKindChoices
+  question: string
+  options: string[]
+  multiple?: boolean
+}
+export interface SuggestionsPart {
+  kind: typeof PanelPartKindSuggestions
+  items: string[]
 }
 
 export interface SpeechRequest {
@@ -553,25 +852,6 @@ export interface ErrorEvent extends Info {
   stage: ErrorStage
   message: string
 }
-export interface UIBlockInstruction {
-  kind: BlockKind
-  component?: string
-  data?: unknown
-  caption?: string
-  text?: string
-  afterSentence: number
-}
-export interface UIBlockEvent {
-  id: string
-  kind: BlockKind
-  component?: string
-  data?: unknown
-  caption?: string
-  text?: string
-}
-export interface UIRevealEvent {
-  id: string
-}
 export interface PendingJobStatus {
   jobId: number
   status: JobStatus
@@ -608,6 +888,19 @@ export interface TurnPayload {
   proactive?: boolean
   pendingJobId?: number
   followUp?: TaskFollowUp
+  panels?: KeptPanel[]
+}
+export interface KeptPanelPart {
+  ref: string
+  kind: PanelPartKind
+  label: string
+}
+export interface KeptPanel {
+  ref: string
+  goal: string
+  ago: string
+  page?: string
+  parts?: KeptPanelPart[]
 }
 export interface TaskFollowUp {
   question: string

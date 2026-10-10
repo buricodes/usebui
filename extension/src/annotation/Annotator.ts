@@ -248,7 +248,7 @@ export class Annotator {
     markAsBuiUi(this.host)
     this.host.style.cssText = `position:fixed;inset:0;z-index:${zIndex};pointer-events:none`
 
-    this.shadow = this.host.attachShadow({ mode: 'open' })
+    this.shadow = this.host.attachShadow({ mode: 'closed' })
 
     const style = document.createElement('style')
     style.textContent = `

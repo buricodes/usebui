@@ -44,6 +44,12 @@ export default defineManifest({
       128: 'icons/icon-128.png',
     },
   },
+  commands: {
+    'open-panel': {
+      suggested_key: { default: 'Alt+Shift+B', mac: 'Alt+Shift+B' },
+      description: 'Open or close the Bui panel',
+    },
+  },
   options_page: 'src/options/index.html',
   background: {
     service_worker: 'src/background/index.ts',
@@ -64,6 +70,7 @@ export default defineManifest({
   ],
   permissions: [
     'storage',
+    'unlimitedStorage',
     'tabs',
     'cookies',
     'declarativeNetRequestWithHostAccess',
@@ -73,7 +80,7 @@ export default defineManifest({
   host_permissions: ['<all_urls>', `${CLERK_SYNC_HOST}/*`, `${CLERK_FRONTEND_API}/*`],
   web_accessible_resources: [
     {
-      resources: ['content.css', 'fonts/*'],
+      resources: ['content.css', 'fonts/*', 'icons/icon-128.png'],
       matches: ['<all_urls>'],
       use_dynamic_url: true,
     },

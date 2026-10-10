@@ -1,0 +1,32 @@
+import { CitationChip } from './cite/CitationChip'
+import { splitCitations, splitStrong } from './textRuns'
+
+function TextRunView({ text }: { text: string }) {
+  return (
+    <>
+      {splitCitations(text).map((run, index) =>
+        'cite' in run ? (
+          <CitationChip key={index} ids={run.cite} />
+        ) : (
+          <span key={index}>{run.text}</span>
+        ),
+      )}
+    </>
+  )
+}
+
+export function RichText({ text }: { text: string }) {
+  return (
+    <>
+      {splitStrong(text).map((run, index) =>
+        run.strong ? (
+          <strong key={index} className="font-bold text-white">
+            <TextRunView text={run.text} />
+          </strong>
+        ) : (
+          <TextRunView key={index} text={run.text} />
+        ),
+      )}
+    </>
+  )
+}

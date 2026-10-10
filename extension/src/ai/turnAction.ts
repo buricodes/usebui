@@ -24,6 +24,10 @@ export type TurnAction =
       answerAfter?: string
     }
   | { type: 'annotate'; text: string; goal: string }
+  | { type: 'panel'; text: string; goal: string; ref?: string }
+  | { type: 'show_panel'; text: string; ref: string }
+  | { type: 'remember'; text: string }
+  | { type: 'forget'; text: string }
   | { type: 'discover'; text: string; goal: string; synonyms: string[] }
   | { type: 'open'; text: string; url: string }
   | { type: 'research'; text: string; goal: string; refs: string[] }

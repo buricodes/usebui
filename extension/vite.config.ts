@@ -12,10 +12,6 @@ export default defineConfig(({ command }) => ({
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),
-      '@standard-community/standard-json': path.resolve(
-        __dirname,
-        './src/stubs/standardJsonStub.ts',
-      ),
     },
   },
   server: {

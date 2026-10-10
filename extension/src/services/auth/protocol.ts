@@ -7,3 +7,15 @@ export type HasSessionRequest = {
 export type HasSessionResponse = {
   hasSession: boolean
 }
+
+export const BUI_PROFILE_MESSAGE = 'bui/profile'
+
+export type ProfileRequest = {
+  type: typeof BUI_PROFILE_MESSAGE
+}
+
+export type SignedInProfile = {
+  name: string
+  email?: string
+  imageUrl?: string
+}

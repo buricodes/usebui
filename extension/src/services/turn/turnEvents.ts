@@ -10,8 +10,6 @@ import type {
   ReplySentenceEvent,
   TranscriptEvent,
   TurnEventName,
-  UIBlockEvent,
-  UIRevealEvent,
 } from '@/types/api/models.generated'
 
 type ServerTurnPayloads = {
@@ -19,8 +17,6 @@ type ServerTurnPayloads = {
   acknowledgment: AcknowledgmentEvent
   'reply.sentence': ReplySentenceEvent
   'audio.chunk': AudioChunkEvent
-  'ui.block': UIBlockEvent
-  'ui.reveal': UIRevealEvent
   action: ActionEvent
   error: ErrorEvent
   done: DoneEvent
@@ -42,8 +38,6 @@ const SERVER_TURN_EVENTS = valuesOf<TurnEventName>({
   acknowledgment: true,
   'reply.sentence': true,
   'audio.chunk': true,
-  'ui.block': true,
-  'ui.reveal': true,
   action: true,
   error: true,
   done: true,

@@ -1,6 +1,6 @@
 import { createRoot } from 'react-dom/client'
 
-import { markAsBuiUi } from '@/browser/dom'
+import { attachBuiRoot, markAsBuiUi } from '@/browser/dom'
 import { BUI_HOST_ID } from '@/const/dom'
 import { buildBuiFontFaceCss } from '@/lib/buiFonts'
 import { watchAudioContextLifecycle } from '@/services/speech'
@@ -15,7 +15,7 @@ function mount() {
   markAsBuiUi(host)
   document.documentElement.appendChild(host)
 
-  const shadow = host.attachShadow({ mode: 'open' })
+  const shadow = attachBuiRoot(host)
 
   const link = document.createElement('link')
   link.rel = 'stylesheet'

@@ -5,6 +5,7 @@ import type { ConversationMemory } from '@/session/conversationMemory'
 import type {
   BrowserContext,
   GestureCandidate,
+  KeptPanel,
   PendingReply,
   TaskFollowUp,
   TurnPayload,
@@ -25,6 +26,7 @@ type TurnRequestInput = {
   recorded: RecordedTurn
   pendingJobId?: number
   followUp?: TaskFollowUp
+  panels?: KeptPanel[]
 }
 
 function nonEmpty<T>(list: T[] | undefined): T[] | undefined {
@@ -44,6 +46,7 @@ export function buildTurnRequest(input: TurnRequestInput): TurnMessageRequest {
     journey: nonEmpty(recorded.journey),
     pendingJobId: input.pendingJobId,
     followUp: input.followUp,
+    panels: nonEmpty(input.panels),
   }
   const base = { type: BUI_TURN_MESSAGE, turnId: input.turnId } as const
 

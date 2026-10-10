@@ -50,6 +50,17 @@ const ACTION_READERS: Record<string, ActionReader> = {
       : null,
   annotate: (raw) =>
     typeof raw.goal === 'string' ? { type: 'annotate', text: textOf(raw), goal: raw.goal } : null,
+  panel: (raw) => {
+    const [ref] = stringsOf(raw.refs)
+    const goal = filledText(raw.goal)
+    return goal ? { type: 'panel', text: textOf(raw), goal, ...(ref ? { ref } : {}) } : null
+  },
+  show_panel: (raw) => {
+    const [ref] = stringsOf(raw.refs)
+    return ref ? { type: 'show_panel', text: textOf(raw), ref } : null
+  },
+  remember: (raw) => ({ type: 'remember', text: textOf(raw) }),
+  forget: (raw) => ({ type: 'forget', text: textOf(raw) }),
   discover: (raw) =>
     typeof raw.goal === 'string'
       ? { type: 'discover', text: textOf(raw), goal: raw.goal, synonyms: stringsOf(raw.synonyms) }

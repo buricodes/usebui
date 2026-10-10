@@ -16,7 +16,7 @@ export function linksOfRefs(refs: string[]): string[] {
   return Array.from(new Set(links))
 }
 
-export async function researchFollowUp(goal: string, refs: string[]): Promise<TaskFollowUp> {
+async function researchFollowUp(goal: string, refs: string[]): Promise<TaskFollowUp> {
   const links = linksOfRefs(refs)
   const pages = links.length > 0 ? await readPagesInBackground(links) : []
   return { question: goal, pages }
