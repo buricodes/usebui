@@ -124,6 +124,8 @@ func reasonForStatus(status int) Reason {
 		return ReasonNotFound
 	case http.StatusConflict:
 		return ReasonConflict
+	case http.StatusPaymentRequired:
+		return ReasonLimitReached
 	case http.StatusRequestEntityTooLarge:
 		return ReasonTooLarge
 	case http.StatusTooManyRequests:
@@ -170,6 +172,8 @@ func statusFor(reason Reason) int {
 		return http.StatusConflict
 	case ReasonTooLarge:
 		return http.StatusRequestEntityTooLarge
+	case ReasonLimitReached:
+		return http.StatusPaymentRequired
 	case ReasonRateLimited, ReasonBusy:
 		return http.StatusTooManyRequests
 	case ReasonTimeout:
@@ -219,6 +223,8 @@ func messageFor(reason Reason, provider string) string {
 		return "That's not quite ready yet. Give it a sec."
 	case ReasonTooLarge:
 		return "That's a bit too much for me in one go."
+	case ReasonLimitReached:
+		return "You've used all your questions for now. You can get more at usebui.com."
 	case ReasonOutOfCredits:
 		return service + " has run out of credits, so I can't " + blocked + " right now."
 	case ReasonUpstreamAuth:

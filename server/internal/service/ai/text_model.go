@@ -36,6 +36,10 @@ func NewTextModel(label, apiKey string, cfg setting.AnthropicSettings) *TextMode
 	}
 }
 
+func (p *TextModel) Model() string {
+	return p.model
+}
+
 func buildMessageContent(message string, cacheablePrefixLen int) []anthropic.ContentBlock {
 	if cacheablePrefixLen <= 0 || cacheablePrefixLen >= len(message) {
 		return []anthropic.ContentBlock{anthropic.Text(message)}

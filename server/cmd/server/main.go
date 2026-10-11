@@ -53,18 +53,21 @@ func main() {
 	global.Logger.Info("environment", "appEnv", global.Config.App.Env, "logUserContent", global.Config.Logging.UserContent, "jevTrace", global.Config.Jev.Trace)
 
 	clerkWebhookSecret := initialize.ClerkWebhookSecret()
+	payments := initialize.LoadPayments()
 
 	pool := initialize.Database()
 	defer pool.Close()
-	services := service.NewServiceContainer(
-		repo.New(pool),
-		initialize.AI(),
-		initialize.Acknowledgment(),
-		initialize.Annotate(),
-		initialize.Jev(),
-		initialize.ElevenLabs(),
-		pool,
-	)
+	services := service.NewServiceContainer(service.Deps{
+		Queries:      repo.New(pool),
+		Pool:         pool,
+		AI:           initialize.AI(),
+		Ack:          initialize.Acknowledgment(),
+		Annotate:     initialize.Annotate(),
+		Jev:          initialize.Jev(),
+		ElevenLabs:   initialize.ElevenLabs(),
+		Dodo:         payments.Dodo,
+		PlanProducts: payments.Products,
+	})
 	failInterruptedJobs(services)
 
 	middlewares := middlewares.NewMiddlewareContainer(services)

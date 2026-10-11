@@ -2,6 +2,7 @@ package service
 
 import (
 	"server-bui/global"
+	"server-bui/internal/models"
 	"server-bui/internal/repo"
 	"server-bui/internal/service/ai"
 	"server-bui/internal/service/elevenlabs"
@@ -10,6 +11,7 @@ import (
 	"server-bui/internal/service/panel"
 	"server-bui/internal/service/payment_service"
 	"server-bui/internal/service/payment_service/dodo"
+	"server-bui/internal/service/plan"
 	"server-bui/internal/service/turn"
 	"server-bui/internal/service/user"
 
@@ -27,24 +29,37 @@ type Container struct {
 	ElevenLabs            *elevenlabs.Client
 	UserService           *user.UserService
 	PaymentService        *payment_service.PaymentService
+	PlanService           *plan.Service
 	TurnService           *turn.Service
 }
 
-func NewServiceContainer(q *repo.Queries, aiService *ai.AIService, ackService *ai.AcknowledgmentService, annotateService *ai.AnnotateService, jevService *ai.JevService, elevenLabs *elevenlabs.Client, pool *pgxpool.Pool) *Container {
-	dodoAdapter := dodo.NewDodoPaymentAdapter()
-	jobService := job.NewJobService(q, aiService)
-	memoryService := memory.NewService(q, aiService.Fast)
+type Deps struct {
+	Queries      *repo.Queries
+	Pool         *pgxpool.Pool
+	AI           *ai.AIService
+	Ack          *ai.AcknowledgmentService
+	Annotate     *ai.AnnotateService
+	Jev          *ai.JevService
+	ElevenLabs   *elevenlabs.Client
+	Dodo         dodo.Settings
+	PlanProducts map[string]models.PlanName
+}
+
+func NewServiceContainer(d Deps) *Container {
+	jobService := job.NewJobService(d.Queries, d.AI)
+	memoryService := memory.NewService(d.Queries, d.AI.Fast)
 	return &Container{
-		AIService:             aiService,
-		AcknowledgmentService: ackService,
-		AnnotateService:       annotateService,
-		JevService:            jevService,
+		AIService:             d.AI,
+		AcknowledgmentService: d.Ack,
+		AnnotateService:       d.Annotate,
+		JevService:            d.Jev,
 		JobService:            jobService,
-		PanelService:          panel.NewService(aiService.Panel, panel.WebLimitsFrom(global.Config.Panel)),
+		PanelService:          panel.NewService(d.AI.Panel, panel.WebLimitsFrom(global.Config.Panel)),
 		MemoryService:         memoryService,
-		TurnService:           turn.NewService(aiService, ackService, elevenLabs, jobService, memoryService),
-		ElevenLabs:            elevenLabs,
-		UserService:           user.NewUserService(q),
-		PaymentService:        payment_service.NewPaymentService(q, dodoAdapter, pool),
+		TurnService:           turn.NewService(d.AI, d.Ack, d.ElevenLabs, jobService, memoryService),
+		ElevenLabs:            d.ElevenLabs,
+		UserService:           user.NewUserService(d.Queries),
+		PaymentService:        payment_service.NewPaymentService(d.Queries, dodo.NewDodoPaymentAdapter(d.Dodo), d.Pool),
+		PlanService:           plan.NewService(d.Queries, d.PlanProducts, global.Config.Payments.Plans),
 	}
 }

@@ -4,8 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"os"
 	"strconv"
+	"time"
 
 	"github.com/dodopayments/dodopayments-go"
 	"github.com/dodopayments/dodopayments-go/option"
@@ -17,23 +17,70 @@ import (
 
 const providerName = "dodo"
 
+type Settings struct {
+	APIKey        string
+	WebhookSecret string
+	Live          bool
+	ReturnURL     string
+	Products      map[string]string
+}
+
 type DodoPaymentAdapter struct {
-	client *dodopayments.Client
+	client        *dodopayments.Client
+	webhookSecret string
+	returnURL     string
+	products      map[string]string
+	live          bool
 }
 
 var _ payment_service.PaymentGatewayProviders = (*DodoPaymentAdapter)(nil)
 
-func NewDodoPaymentAdapter() *DodoPaymentAdapter {
-	client := dodopayments.NewClient(option.WithEnvironmentTestMode())
+func NewDodoPaymentAdapter(settings Settings) *DodoPaymentAdapter {
+	mode := option.WithEnvironmentTestMode()
+	if settings.Live {
+		mode = option.WithEnvironmentLiveMode()
+	}
 	return &DodoPaymentAdapter{
-		client: client,
+		client:        dodopayments.NewClient(option.WithBearerToken(settings.APIKey), mode),
+		webhookSecret: settings.WebhookSecret,
+		returnURL:     settings.ReturnURL,
+		products:      settings.Products,
+		live:          settings.Live,
 	}
 }
 
+func (d *DodoPaymentAdapter) CheckProducts(ctx context.Context) error {
+	for plan, id := range d.products {
+		product, err := d.client.Products.Get(ctx, id)
+		if err != nil {
+			return fmt.Errorf("dodo: %s product %s: %w", plan, id, err)
+		}
+		if !product.IsRecurring {
+			return fmt.Errorf("dodo: %s product %s is not a subscription", plan, id)
+		}
+		if err := checkFullPrice(product.Price); d.live && err != nil {
+			return fmt.Errorf("dodo: %s product %s: %w", plan, id, err)
+		}
+	}
+	return nil
+}
+
+func checkFullPrice(price dodopayments.Price) error {
+	switch {
+	case price.PurchasingPowerParity:
+		return fmt.Errorf("purchasing power parity is on, so some countries pay less")
+	case price.Discount > 0:
+		return fmt.Errorf("a %d%% discount is set", price.Discount)
+	case price.TrialPeriodDays > 0:
+		return fmt.Errorf("a %d day free trial is set", price.TrialPeriodDays)
+	}
+	return nil
+}
+
 func (d *DodoPaymentAdapter) CreatePayment(ctx context.Context, req *payment_service.CreatePaymentRequest) (*payment_service.CreatePaymentResult, error) {
-	productID := findProductID(req.Plan, req.Period)
+	productID := d.products[req.Plan]
 	if productID == "" {
-		return nil, fmt.Errorf("dodo: no product configured for plan %q period %q", req.Plan, req.Period)
+		return nil, fmt.Errorf("dodo: no product configured for plan %q", req.Plan)
 	}
 	res, err := d.client.CheckoutSessions.New(ctx, dodopayments.CheckoutSessionNewParams{
 		CheckoutSessionRequest: dodopayments.CheckoutSessionRequestParam{
@@ -49,7 +96,7 @@ func (d *DodoPaymentAdapter) CreatePayment(ctx context.Context, req *payment_ser
 			Metadata: dodopayments.F(dodopayments.MetadataParam{
 				"user_id": shared.UnionString(strconv.FormatInt(req.UserID, 10)),
 			}),
-			ReturnURL: dodopayments.F("https://usebui.com/"),
+			ReturnURL: dodopayments.F(d.returnURL),
 		},
 	})
 	if err != nil {
@@ -62,27 +109,8 @@ func (d *DodoPaymentAdapter) CreatePayment(ctx context.Context, req *payment_ser
 	}, nil
 }
 
-func findProductID(plan string, period string) string {
-	if plan == "plus" {
-		if period == "monthly" {
-			return os.Getenv("DODO_PAYMENTS_PRODUCT_ID_PLUS_MONTHLY")
-		} else if period == "yearly" {
-			return os.Getenv("DODO_PAYMENTS_PRODUCT_ID_PLUS_YEARLY")
-		}
-	}
-	if plan == "pro" {
-		if period == "monthly" {
-			return os.Getenv("DODO_PAYMENTS_PRODUCT_ID_PRO_MONTHLY")
-		} else if period == "yearly" {
-			return os.Getenv("DODO_PAYMENTS_PRODUCT_ID_PRO_YEARLY")
-		}
-	}
-	return ""
-}
-
 func (d *DodoPaymentAdapter) ParseWebhook(body []byte, headers payment_service.WebhookHeaders) (*payment_service.SubscriptionEvent, error) {
-	secret := os.Getenv("DODO_PAYMENTS_WEBHOOK_SECRET")
-	if err := svix.Verify(body, headers.ID, headers.Timestamp, headers.Signature, secret); err != nil {
+	if err := svix.Verify(body, headers.ID, headers.Timestamp, headers.Signature, d.webhookSecret); err != nil {
 		return nil, fmt.Errorf("%w: %v", payment_service.ErrInvalidSignature, err)
 	}
 
@@ -105,16 +133,21 @@ func (d *DodoPaymentAdapter) ParseWebhook(body []byte, headers payment_service.W
 		return nil, fmt.Errorf("%w: %v", payment_service.ErrInvalidPayload, err)
 	}
 
-	// Set at checkout-session creation; without it the event cannot be synced.
 	userID, err := strconv.ParseInt(sub.Metadata["user_id"], 10, 64)
 	if err != nil {
 		return nil, fmt.Errorf("%w: missing or invalid user_id metadata on subscription %s", payment_service.ErrUnknownUser, sub.SubscriptionID)
+	}
+
+	eventAt, err := time.Parse(time.RFC3339, envelope.Timestamp)
+	if err != nil {
+		return nil, fmt.Errorf("%w: event timestamp %q: %v", payment_service.ErrInvalidPayload, envelope.Timestamp, err)
 	}
 
 	return &payment_service.SubscriptionEvent{
 		Provider:        providerName,
 		ProviderEventID: headers.ID,
 		EventType:       envelope.Type,
+		EventAt:         eventAt,
 		Subscription: payment_service.SubscriptionState{
 			ProviderSubscriptionID:  sub.SubscriptionID,
 			ProviderCustomerID:      sub.Customer.CustomerID,

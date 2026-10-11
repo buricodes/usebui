@@ -3,6 +3,8 @@ package turn
 import (
 	"reflect"
 	"testing"
+
+	"server-bui/internal/models"
 )
 
 func TestSplitPointers(t *testing.T) {
@@ -15,6 +17,20 @@ func TestSplitPointers(t *testing.T) {
 	}
 	plain, none := splitPointers("No pointers here [like this].")
 	if plain != "No pointers here [like this]." || none != nil {
+		t.Fatalf("got %q %v", plain, none)
+	}
+}
+
+func TestSplitShortcuts(t *testing.T) {
+	text, keys := splitShortcuts("Press Command and Control together [keys:talk], and tap Space twice for the panel [keys:panel].")
+	if text != "Press Command and Control together, and tap Space twice for the panel." {
+		t.Fatalf("spoken text %q", text)
+	}
+	if !reflect.DeepEqual(keys, []models.Shortcut{models.ShortcutTalk, models.ShortcutPanel}) {
+		t.Fatalf("keys %v", keys)
+	}
+	plain, none := splitShortcuts("No such shortcut [keys:fly].")
+	if plain != "No such shortcut [keys:fly]." || none != nil {
 		t.Fatalf("got %q %v", plain, none)
 	}
 }

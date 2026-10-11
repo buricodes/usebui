@@ -62,6 +62,14 @@ type Subscription struct {
 	CancelledAt                pgtype.Timestamptz
 	CreatedAt                  pgtype.Timestamptz
 	UpdatedAt                  pgtype.Timestamptz
+	ProviderEventAt            pgtype.Timestamptz
+}
+
+type UsageEvent struct {
+	ID        int64
+	UserID    int64
+	Kind      string
+	CreatedAt pgtype.Timestamptz
 }
 
 type User struct {

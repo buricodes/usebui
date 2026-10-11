@@ -30,3 +30,5 @@ Sometimes, depending on the turn:
 - The panels you made for the user, newest first, each with a ref such as P2
   and its main parts with refs such as P2.3. See §9.3.
 - What the user asked you to remember, each with a ref such as M3. See §12.
+- The user's plan and how many questions are left. See §13.
+- The user's device (Mac, Windows, Linux or a Chromebook). See §14.

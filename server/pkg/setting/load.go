@@ -72,6 +72,11 @@ func (c *Config) Validate() error {
 	positive("panel.maxTokens", c.Panel.MaxTokens)
 	positive("panel.timeoutSeconds", c.Panel.TimeoutSeconds)
 	positive("panel.maxConcurrent", c.Panel.MaxConcurrent)
+	required("payments.returnUrl", c.Payments.ReturnURL)
+	positive("payments.plans.free.questions", c.Payments.Plans.Free.Questions)
+	positive("payments.plans.free.perDay", c.Payments.Plans.Free.PerDay)
+	positive("payments.plans.plus.questions", c.Payments.Plans.Plus.Questions)
+	positive("payments.plans.pro.questions", c.Payments.Plans.Pro.Questions)
 
 	return errors.Join(problems...)
 }

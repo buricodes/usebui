@@ -1,11 +1,13 @@
 package middlewares
 
 import (
+	"context"
 	"os"
 	"strings"
 
 	"server-bui/global"
 	"server-bui/internal/service"
+	"server-bui/internal/service/plan"
 
 	"github.com/gin-gonic/gin"
 )
@@ -16,18 +18,35 @@ type Container struct {
 	RequestLogger  gin.HandlerFunc
 	CORS           gin.HandlerFunc
 	BodyLimit      gin.HandlerFunc
+	FullQuality    gin.HandlerFunc
+	PaidQuality    gin.HandlerFunc
+	Heavy          gin.HandlerFunc
+	Speech         gin.HandlerFunc
+	PlanAllowed    gin.HandlerFunc
 }
 
 func NewMiddlewareContainer(services *service.Container) *Container {
 	keys := newJWKCache()
 	parties := authorizedParties()
 	sync := services.UserService.SyncFromClerk
+	lite := services.AIService.Fast.Model()
 	return &Container{
 		ClerkAuth:      ClerkAuth(services.UserService.GetByClerkIDCached, sync, keys, parties),
 		ClerkAuthFresh: ClerkAuth(services.UserService.GetByClerkID, sync, keys, parties),
 		RequestLogger:  RequestLogger(),
 		CORS:           CORS(),
 		BodyLimit:      BodyLimit(),
+		FullQuality:    PlanModel(services.PlanService.FullQuality, lite),
+		PaidQuality:    PlanModel(services.PlanService.Paid, lite),
+		Heavy:          PlanGate(spend(services.PlanService, plan.UsageHeavy)),
+		Speech:         PlanGate(spend(services.PlanService, plan.UsageSpeech)),
+		PlanAllowed:    PlanGate(services.PlanService.Allowed),
+	}
+}
+
+func spend(plans *plan.Service, kind string) func(ctx context.Context, userID int64) error {
+	return func(ctx context.Context, userID int64) error {
+		return plans.Spend(ctx, userID, kind)
 	}
 }
 

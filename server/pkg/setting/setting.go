@@ -97,6 +97,23 @@ type PanelSettings struct {
 	SaveFixtures      bool `yaml:"-"`
 }
 
+type PlanAllowance struct {
+	Questions   int `yaml:"questions"`
+	PerDay      int `yaml:"perDay"`
+	FullQuality int `yaml:"fullQuality"`
+}
+
+type PlanAllowances struct {
+	Free PlanAllowance `yaml:"free"`
+	Plus PlanAllowance `yaml:"plus"`
+	Pro  PlanAllowance `yaml:"pro"`
+}
+
+type PaymentsSettings struct {
+	ReturnURL string         `yaml:"returnUrl"`
+	Plans     PlanAllowances `yaml:"plans"`
+}
+
 type Config struct {
 	App            AppSettings            `yaml:"-"`
 	Server         ServerSettings         `yaml:"server"`
@@ -110,4 +127,5 @@ type Config struct {
 	Annotate       AnnotateSettings       `yaml:"annotate"`
 	Panel          PanelSettings          `yaml:"panel"`
 	Logging        LoggingSettings        `yaml:"logging"`
+	Payments       PaymentsSettings       `yaml:"payments"`
 }

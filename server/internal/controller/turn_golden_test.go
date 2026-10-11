@@ -2,6 +2,7 @@ package controller
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"io"
 	"log/slog"
@@ -13,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
+
 	"server-bui/global"
 	"server-bui/internal/middlewares"
 	"server-bui/internal/models"
@@ -20,6 +23,7 @@ import (
 	"server-bui/internal/service/ai"
 	"server-bui/internal/service/elevenlabs"
 	"server-bui/internal/service/job"
+	"server-bui/internal/service/plan"
 	"server-bui/internal/service/turn"
 	"server-bui/pkg/httpx"
 	"server-bui/pkg/setting"
@@ -111,7 +115,26 @@ func newTestTurnController() *TurnController {
 		setting.ElevenLabsSettings{DefaultVoiceID: "voice", ModelID: "tts", TimeoutSeconds: 30, MaxConcurrent: 4},
 		setting.STTElevenLabsSettings{ModelID: "stt", TimeoutSeconds: 30, MaxConcurrent: 4},
 	)
-	return NewTurnController(turn.NewService(aiService, nil, voice, job.NewJobService(nil, aiService), nil))
+	plans := plan.NewService(proUser{}, map[string]models.PlanName{"pro": models.PlanNamePro}, setting.PlanAllowances{Pro: setting.PlanAllowance{Questions: 300}})
+	return NewTurnController(turn.NewService(aiService, nil, voice, job.NewJobService(nil, aiService), nil), plans, "lite-model")
+}
+
+type proUser struct{}
+
+func (proUser) ActiveSubscriptions(context.Context, int64) ([]repo.ActiveSubscriptionsRow, error) {
+	return []repo.ActiveSubscriptionsRow{{ProductID: "pro"}}, nil
+}
+
+func (proUser) CountUsageSince(context.Context, repo.CountUsageSinceParams) (int64, error) {
+	return 0, nil
+}
+
+func (proUser) LastUsageAt(context.Context, repo.LastUsageAtParams) (pgtype.Timestamptz, error) {
+	return pgtype.Timestamptz{Time: time.Now(), Valid: true}, nil
+}
+
+func (proUser) AddUsage(context.Context, repo.AddUsageParams) error {
+	return nil
 }
 
 type recordedEvent struct {

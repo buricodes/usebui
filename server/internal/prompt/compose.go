@@ -16,6 +16,8 @@ type ActionPromptInput struct {
 	AgentsBusy        bool
 	Panels            []models.KeptPanel
 	Memories          []models.Memory
+	Plan              models.PlanStatus
+	Device            models.Device
 }
 
 func ComposeActionPrompt(in ActionPromptInput) (string, int) {
@@ -59,6 +61,6 @@ func ComposeActionPrompt(in ActionPromptInput) (string, int) {
 	}
 
 	contextBlock := FormatBrowserContextForTurn(ctx)
-	rest := historySection + previousSection + pendingSection + jobSection + busySection + gestureSection + changesSection + panelsSection + trailer
+	rest := historySection + previousSection + pendingSection + jobSection + busySection + gestureSection + changesSection + panelsSection + FormatPlan(in.Plan) + FormatDevice(in.Device) + trailer
 	return contextBlock + "\n\n" + rest, len(contextBlock)
 }

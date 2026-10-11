@@ -9,17 +9,21 @@ import (
 	"server-bui/global"
 	"server-bui/internal/middlewares"
 	"server-bui/internal/models"
+	"server-bui/internal/service/anthropic"
+	"server-bui/internal/service/plan"
 	"server-bui/internal/service/turn"
 	"server-bui/pkg/apperr"
 	"server-bui/pkg/response"
 )
 
 type TurnController struct {
-	turns *turn.Service
+	turns     *turn.Service
+	plans     *plan.Service
+	liteModel string
 }
 
-func NewTurnController(turns *turn.Service) *TurnController {
-	return &TurnController{turns: turns}
+func NewTurnController(turns *turn.Service, plans *plan.Service, liteModel string) *TurnController {
+	return &TurnController{turns: turns, plans: plans, liteModel: liteModel}
 }
 
 type sseTurnEmitter struct {
@@ -51,6 +55,17 @@ func (tc *TurnController) Turn(c *gin.Context) {
 	}
 	req.UserID = authedUser.ID
 
+	status, err := tc.plans.Ask(c.Request.Context(), req.UserID, !req.Proactive)
+	if err != nil {
+		middlewares.RefusePlan(c, err)
+		return
+	}
+	req.Plan = status
+	ctx := c.Request.Context()
+	if !status.Paid() {
+		ctx = anthropic.WithModel(ctx, tc.liteModel)
+	}
+
 	startSSE(c)
-	tc.turns.Run(c.Request.Context(), req, sseTurnEmitter{c: c})
+	tc.turns.Run(ctx, req, sseTurnEmitter{c: c})
 }

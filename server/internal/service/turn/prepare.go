@@ -93,6 +93,8 @@ func (r *run) composePrompt(transcript string, pendingJob *models.PendingJob) (s
 		AgentsBusy:        agentsBusy,
 		Panels:            req.Panels,
 		Memories:          r.recallMemories(transcript),
+		Plan:              req.Plan,
+		Device:            req.Device,
 	})
 	contextBytes := len(req.ContextRaw)
 	global.Logger.Info("composed turn prompt",
@@ -129,6 +131,7 @@ func (r *run) composePrompt(transcript string, pendingJob *models.PendingJob) (s
 
 func (r *run) say(written string) {
 	text, refs := splitPointers(written)
+	text, keys := splitShortcuts(text)
 	if text == "" {
 		return
 	}
@@ -138,8 +141,8 @@ func (r *run) say(written string) {
 	}
 	index := r.spoken
 	r.spoken++
-	global.Logger.Info("bui said", "index", index, "refs", refs, global.UserText("text", text))
-	r.out.Emit(models.TurnEventNameSentence, models.ReplySentenceEvent{Index: index, Text: text, Refs: refs})
+	global.Logger.Info("bui said", "index", index, "refs", refs, "keys", keys, global.UserText("text", text))
+	r.out.Emit(models.TurnEventNameSentence, models.ReplySentenceEvent{Index: index, Text: text, Refs: refs, Keys: keys})
 	if err != nil {
 		r.out.Error(models.ErrorStageTTS, err)
 		return

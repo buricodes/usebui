@@ -2,7 +2,7 @@ server:
   port: 8787
 
 anthropic:
-  model: claude-haiku-5-5
+  model: claude-sonnet-5
   fastModel: claude-haiku-5-5
   effort: low
   cacheTtl: 1h
@@ -41,7 +41,7 @@ jev:
   maxConcurrent: 8
 
 panel:
-  model: claude-haiku-5-5
+  model: claude-sonnet-5
   disableThinking: true
   cacheTtl: 1h
   webSearches: 1
@@ -52,9 +52,9 @@ panel:
   maxConcurrent: 20
 
 annotate:
-  model: claude-haiku-5-5
-  explainerModel: claude-haiku-5-5
-  frameModel: claude-haiku-5-5
+  model: claude-sonnet-5
+  explainerModel: claude-sonnet-5
+  frameModel: claude-sonnet-5
   frames: true
   freehand: true
   explainerThinking: true
@@ -67,3 +67,15 @@ annotate:
 
 logging:
   dir: logs
+
+payments:
+  returnUrl: https://usebui.com/?checkout=done
+  plans:
+    free:
+      questions: 40
+      perDay: 10
+      fullQuality: 5
+    plus:
+      questions: 150
+    pro:
+      questions: 300

@@ -52,6 +52,7 @@ CREATE TABLE subscriptions (
     previous_billing_date TIMESTAMPTZ,
     cancel_at_next_billing_date BOOLEAN NOT NULL DEFAULT FALSE,
     cancelled_at               TIMESTAMPTZ,
+    provider_event_at TIMESTAMPTZ,
     
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -92,3 +93,12 @@ CREATE TABLE memories (
 
 CREATE INDEX memories_user_kind_idx ON memories (user_id, kind);
 CREATE INDEX memories_search_idx ON memories USING GIN (search);
+
+CREATE TABLE usage_events (
+    id BIGSERIAL PRIMARY KEY,
+    user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL CHECK (kind IN ('question','full_quality','proactive','heavy','speech')),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX usage_events_user_kind_time_idx ON usage_events (user_id, kind, created_at);

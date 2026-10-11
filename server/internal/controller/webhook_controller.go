@@ -76,7 +76,10 @@ func (wc *WebhookController) PaymentProviderWebhook(c *gin.Context) {
 	case errors.Is(err, payment_service.ErrInvalidSignature):
 		global.Logger.Warn("payment webhook signature verification failed", "error", err)
 		response.Fail(c, http.StatusUnauthorized, "invalid signature")
-	case errors.Is(err, payment_service.ErrInvalidPayload), errors.Is(err, payment_service.ErrUnknownUser):
+	case errors.Is(err, payment_service.ErrUnknownUser):
+		global.Logger.Error("payment webhook for no known user, not retried", "error", err)
+		response.OK(c, nil)
+	case errors.Is(err, payment_service.ErrInvalidPayload):
 		global.Logger.Warn("payment webhook rejected", "error", err)
 		response.Fail(c, http.StatusBadRequest, "invalid webhook payload")
 	default:

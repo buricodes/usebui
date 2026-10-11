@@ -286,3 +286,29 @@ const (
 	MemoryKindLink       MemoryKind = "link"
 	MemoryKindNote       MemoryKind = "note"
 )
+
+type PlanName string
+
+const (
+	PlanNameFree PlanName = "free"
+	PlanNamePlus PlanName = "plus"
+	PlanNamePro  PlanName = "pro"
+)
+
+type Device string
+
+const (
+	DeviceMac      Device = "mac"
+	DeviceWindows  Device = "windows"
+	DeviceLinux    Device = "linux"
+	DeviceChromeOS Device = "chromeos"
+)
+
+type Shortcut string
+
+const (
+	ShortcutTalk  Shortcut = "talk"
+	ShortcutPoint Shortcut = "point"
+	ShortcutPanel Shortcut = "panel"
+	ShortcutClose Shortcut = "close"
+)

@@ -9,6 +9,7 @@ const (
 	ReasonConflict            Reason = "conflict"
 	ReasonTooLarge            Reason = "too_large"
 	ReasonOutOfCredits        Reason = "out_of_credits"
+	ReasonLimitReached        Reason = "limit_reached"
 	ReasonRateLimited         Reason = "rate_limited"
 	ReasonUpstreamAuth        Reason = "upstream_auth"
 	ReasonBusy                Reason = "busy"

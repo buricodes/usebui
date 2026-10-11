@@ -39,6 +39,7 @@ func (c *Client) Stream(ctx context.Context, label string, req Request, onText f
 }
 
 func (c *Client) StreamBlocks(ctx context.Context, label string, req Request, onText func(string), onBlock func(Block)) (Result, error) {
+	req = withChosenModel(ctx, req)
 	req.Stream = true
 	resp, err := c.send(ctx, req)
 	if err != nil {
@@ -77,6 +78,7 @@ func (c *Client) StreamBlocks(ctx context.Context, label string, req Request, on
 }
 
 func (c *Client) Create(ctx context.Context, label string, req Request) (Result, error) {
+	req = withChosenModel(ctx, req)
 	req.Stream = false
 	start := time.Now()
 	resp, err := c.send(ctx, req)

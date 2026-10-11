@@ -11,6 +11,7 @@ type Container struct {
 	*PanelController
 	*MemoryController
 	*PaymentController
+	*PlanController
 	*SpeechController
 	*TranscriptionController
 	*TurnController
@@ -26,10 +27,11 @@ func NewContainer(services *service.Container, clerkWebhookSecret string) *Conta
 		JobController:           NewJobController(services.JobService),
 		PanelController:         NewPanelController(services.PanelService),
 		MemoryController:        NewMemoryController(services.MemoryService),
-		PaymentController:       NewPaymentController(services.PaymentService),
+		PaymentController:       NewPaymentController(services.PaymentService, services.PlanService),
+		PlanController:          NewPlanController(services.PlanService),
 		SpeechController:        NewSpeechController(services.ElevenLabs),
 		TranscriptionController: NewTranscriptionController(services.ElevenLabs, services.TurnService.PrewarmTurnPrompt),
-		TurnController:          NewTurnController(services.TurnService),
+		TurnController:          NewTurnController(services.TurnService, services.PlanService, services.AIService.Fast.Model()),
 		WebhookController:       NewWebhookController(services.UserService, services.PaymentService, clerkWebhookSecret),
 	}
 }

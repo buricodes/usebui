@@ -12,9 +12,10 @@ type TranscriptEvent struct {
 }
 
 type ReplySentenceEvent struct {
-	Index int      `json:"index"`
-	Text  string   `json:"text"`
-	Refs  []string `json:"refs,omitempty"`
+	Index int        `json:"index"`
+	Text  string     `json:"text"`
+	Refs  []string   `json:"refs,omitempty"`
+	Keys  []Shortcut `json:"keys,omitempty"`
 }
 
 type AudioChunkEvent struct {
@@ -97,6 +98,7 @@ type TurnPayload struct {
 	PendingJobID      int64              `json:"pendingJobId,omitempty"`
 	FollowUp          *TaskFollowUp      `json:"followUp,omitempty"`
 	Panels            []KeptPanel        `json:"panels,omitempty"`
+	Device            Device             `json:"device,omitempty"`
 }
 
 type KeptPanelPart struct {

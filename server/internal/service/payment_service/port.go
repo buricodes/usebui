@@ -26,7 +26,6 @@ type CreatePaymentRequest struct {
 	UserID int64
 	Email  string
 	Plan   string
-	Period string
 }
 
 type CreatePaymentResult struct {
@@ -45,6 +44,7 @@ type SubscriptionEvent struct {
 	Provider        string
 	ProviderEventID string
 	EventType       string
+	EventAt         time.Time
 	Subscription    SubscriptionState
 }
 

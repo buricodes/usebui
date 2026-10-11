@@ -37,6 +37,8 @@ type Request struct {
 	Proactive         bool
 	FollowUp          *models.TaskFollowUp
 	Panels            []models.KeptPanel
+	Plan              models.PlanStatus
+	Device            models.Device
 }
 
 type Service struct {

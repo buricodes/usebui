@@ -8,5 +8,5 @@ import (
 )
 
 func registerPanelRoutes(router *gin.RouterGroup, controllers *controller.Container, middlewares *middlewares.Container) {
-	router.POST("/panel", middlewares.ClerkAuth, controllers.Panel)
+	router.POST("/panel", middlewares.ClerkAuth, middlewares.Heavy, middlewares.FullQuality, controllers.Panel)
 }

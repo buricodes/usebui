@@ -2,9 +2,11 @@ package payment_service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -62,7 +64,7 @@ func (s *PaymentService) syncSubscription(ctx context.Context, event *Subscripti
 	}
 
 	sub := event.Subscription
-	if _, err := qtx.UpsertSubscription(ctx, repo.UpsertSubscriptionParams{
+	if err := qtx.UpsertSubscription(ctx, repo.UpsertSubscriptionParams{
 		Provider:                   event.Provider,
 		ProviderSubscriptionID:     sub.ProviderSubscriptionID,
 		UserID:                     sub.UserID,
@@ -76,7 +78,11 @@ func (s *PaymentService) syncSubscription(ctx context.Context, event *Subscripti
 		PreviousBillingDate:        timestamptz(sub.PreviousBillingDate),
 		CancelAtNextBillingDate:    sub.CancelAtNextBillingDate,
 		CancelledAt:                timestamptz(sub.CancelledAt),
+		ProviderEventAt:            timestamptz(&event.EventAt),
 	}); err != nil {
+		if isMissingUser(err) {
+			return fmt.Errorf("%w: user %d does not exist", ErrUnknownUser, sub.UserID)
+		}
 		return fmt.Errorf("upsert subscription: %w", err)
 	}
 
@@ -90,6 +96,11 @@ func (s *PaymentService) syncSubscription(ctx context.Context, event *Subscripti
 	}
 
 	return tx.Commit(ctx)
+}
+
+func isMissingUser(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "23503"
 }
 
 func timestamptz(t *time.Time) pgtype.Timestamptz {

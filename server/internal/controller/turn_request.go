@@ -59,5 +59,6 @@ func parseTurnPayload(c *gin.Context) (req turn.Request, ok bool) {
 	req.PendingJobID = payload.PendingJobID
 	req.FollowUp = payload.FollowUp
 	req.Panels = payload.Panels
+	req.Device = payload.Device
 	return req, true
 }

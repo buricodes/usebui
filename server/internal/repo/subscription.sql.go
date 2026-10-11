@@ -11,6 +11,46 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const activeSubscriptions = `-- name: ActiveSubscriptions :many
+SELECT product_id, previous_billing_date, next_billing_date, created_at
+FROM subscriptions
+WHERE user_id = $1 AND status = 'active'
+  AND (next_billing_date IS NULL OR next_billing_date > now() - interval '3 days')
+ORDER BY created_at DESC
+`
+
+type ActiveSubscriptionsRow struct {
+	ProductID           string
+	PreviousBillingDate pgtype.Timestamptz
+	NextBillingDate     pgtype.Timestamptz
+	CreatedAt           pgtype.Timestamptz
+}
+
+func (q *Queries) ActiveSubscriptions(ctx context.Context, userID int64) ([]ActiveSubscriptionsRow, error) {
+	rows, err := q.db.Query(ctx, activeSubscriptions, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ActiveSubscriptionsRow
+	for rows.Next() {
+		var i ActiveSubscriptionsRow
+		if err := rows.Scan(
+			&i.ProductID,
+			&i.PreviousBillingDate,
+			&i.NextBillingDate,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const claimWebhookEvent = `-- name: ClaimWebhookEvent :execrows
 INSERT INTO webhook_events (provider, provider_webhook_id, event_type)
 VALUES ($1, $2, $3)
@@ -32,7 +72,9 @@ func (q *Queries) ClaimWebhookEvent(ctx context.Context, arg ClaimWebhookEventPa
 }
 
 const setUserPaymentProviderCustomerID = `-- name: SetUserPaymentProviderCustomerID :exec
-UPDATE users SET payment_provider_customer_id = $2, updated_at = now() WHERE id = $1
+UPDATE users SET payment_provider_customer_id = $2, updated_at = now()
+WHERE users.id = $1
+  AND NOT EXISTS (SELECT 1 FROM users other WHERE other.payment_provider_customer_id = $2 AND other.id <> $1)
 `
 
 type SetUserPaymentProviderCustomerIDParams struct {
@@ -45,7 +87,7 @@ func (q *Queries) SetUserPaymentProviderCustomerID(ctx context.Context, arg SetU
 	return err
 }
 
-const upsertSubscription = `-- name: UpsertSubscription :one
+const upsertSubscription = `-- name: UpsertSubscription :exec
 INSERT INTO subscriptions (
     provider,
     provider_subscription_id,
@@ -59,9 +101,10 @@ INSERT INTO subscriptions (
     next_billing_date,
     previous_billing_date,
     cancel_at_next_billing_date,
-    cancelled_at
+    cancelled_at,
+    provider_event_at
 )
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
 
 ON CONFLICT (provider, provider_subscription_id) DO UPDATE SET
     status = EXCLUDED.status,
@@ -74,9 +117,10 @@ ON CONFLICT (provider, provider_subscription_id) DO UPDATE SET
     previous_billing_date = EXCLUDED.previous_billing_date,
     cancel_at_next_billing_date = EXCLUDED.cancel_at_next_billing_date,
     cancelled_at = EXCLUDED.cancelled_at,
+    provider_event_at = EXCLUDED.provider_event_at,
     updated_at = now()
-
-RETURNING id, provider, provider_subscription_id, user_id, status, product_id, currency, recurring_pre_tax_amount, subscription_period_interval, subscription_period_count, next_billing_date, previous_billing_date, cancel_at_next_billing_date, cancelled_at, created_at, updated_at
+WHERE subscriptions.provider_event_at IS NULL
+   OR subscriptions.provider_event_at <= EXCLUDED.provider_event_at
 `
 
 type UpsertSubscriptionParams struct {
@@ -93,10 +137,11 @@ type UpsertSubscriptionParams struct {
 	PreviousBillingDate        pgtype.Timestamptz
 	CancelAtNextBillingDate    bool
 	CancelledAt                pgtype.Timestamptz
+	ProviderEventAt            pgtype.Timestamptz
 }
 
-func (q *Queries) UpsertSubscription(ctx context.Context, arg UpsertSubscriptionParams) (Subscription, error) {
-	row := q.db.QueryRow(ctx, upsertSubscription,
+func (q *Queries) UpsertSubscription(ctx context.Context, arg UpsertSubscriptionParams) error {
+	_, err := q.db.Exec(ctx, upsertSubscription,
 		arg.Provider,
 		arg.ProviderSubscriptionID,
 		arg.UserID,
@@ -110,25 +155,7 @@ func (q *Queries) UpsertSubscription(ctx context.Context, arg UpsertSubscription
 		arg.PreviousBillingDate,
 		arg.CancelAtNextBillingDate,
 		arg.CancelledAt,
+		arg.ProviderEventAt,
 	)
-	var i Subscription
-	err := row.Scan(
-		&i.ID,
-		&i.Provider,
-		&i.ProviderSubscriptionID,
-		&i.UserID,
-		&i.Status,
-		&i.ProductID,
-		&i.Currency,
-		&i.RecurringPreTaxAmount,
-		&i.SubscriptionPeriodInterval,
-		&i.SubscriptionPeriodCount,
-		&i.NextBillingDate,
-		&i.PreviousBillingDate,
-		&i.CancelAtNextBillingDate,
-		&i.CancelledAt,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
+	return err
 }

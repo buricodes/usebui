@@ -8,6 +8,6 @@ import (
 )
 
 func registerAnnotateRoutes(router *gin.RouterGroup, controllers *controller.Container, middlewares *middlewares.Container) {
-	router.POST("/annotate", middlewares.ClerkAuth, controllers.Annotate)
-	router.POST("/locate", middlewares.ClerkAuth, controllers.Locate)
+	router.POST("/annotate", middlewares.ClerkAuth, middlewares.Heavy, middlewares.FullQuality, controllers.Annotate)
+	router.POST("/locate", middlewares.ClerkAuth, middlewares.Heavy, middlewares.PaidQuality, controllers.Locate)
 }

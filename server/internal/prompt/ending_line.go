@@ -1,6 +1,6 @@
 package prompt
 
-const EndingLinePromptVersion = "v1"
+const EndingLinePromptVersion = "v2"
 
 var EndingLineSystemInstruction = text("ending_line.md")
 
