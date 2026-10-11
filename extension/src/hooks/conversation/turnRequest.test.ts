@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
+import { deviceOf } from '@/lib/device'
 import type { ConversationMemory } from '@/session/conversationMemory'
 
 import { buildTurnRequest } from './turnRequest'
@@ -13,6 +14,7 @@ const context = {
 }
 
 const empty = { pageChanges: [], journey: [] }
+const device = deviceOf(navigator.userAgent)
 
 describe('buildTurnRequest', () => {
   it('leaves out every empty optional part', () => {
@@ -28,12 +30,13 @@ describe('buildTurnRequest', () => {
     expect(request).toEqual({
       type: 'bui/turn-message',
       turnId: 't1',
-      payload: { context, transcript: 'hello', clientSttMs: 300 },
+      payload: { context, transcript: 'hello', clientSttMs: 300, device },
     })
     expect(JSON.parse(JSON.stringify(request.payload))).toEqual({
       context,
       transcript: 'hello',
       clientSttMs: 300,
+      ...(device && { device }),
     })
   })
 
@@ -88,6 +91,7 @@ describe('buildTurnRequest', () => {
       context,
       proactive: true,
       followUp: { question: 'read the email out loud' },
+      device,
     })
   })
 
