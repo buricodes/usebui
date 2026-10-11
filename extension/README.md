@@ -148,8 +148,8 @@ no copy-paste, no breaking your flow.
   and quick tripwires ([`src/execution/outcome/tripwires.ts`](src/execution/outcome/tripwires.ts))
   describe each step's effect; changes made while the user is speaking reach
   `/turn` too.
-- **Open the panel**: tap **Space** twice quickly anywhere outside a text field, a button or a video player
-  (or press **Alt+Shift+B**). The page scrolls back to where it was, and nothing happens while media is
+- **Open the panel**: tap **Space** twice quickly anywhere outside a text field, a button or a video player.
+  The page scrolls back to where it was, and nothing happens while media is
   playing ([`src/hooks/shortcuts/useSpaceKey.ts`](src/hooks/shortcuts/useSpaceKey.ts)).
 - **Jev live panel** (development builds only): hold **Space** anywhere (not in a text field) and a panel
   by the cursor shows the running task: Jev's current step with its top

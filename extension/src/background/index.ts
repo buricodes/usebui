@@ -11,7 +11,6 @@ import { registerResearchHandlers } from './handlers/research'
 import { registerTurnHandler } from './handlers/turn'
 import { registerLocateHandler } from './locate'
 import { registerOffscreenHandler } from './offscreen'
-import { registerPanelShortcut } from './panelShortcut'
 import { registerPanelHandler } from './panelStream'
 import { registerMemoryTabCleanup } from './stores/conversationMemoryStore'
 import { registerConversationTabCleanup } from './stores/savedConversationStore'
@@ -26,7 +25,6 @@ registerConversationTabCleanup()
 registerPendingReplyTabCleanup()
 registerAnnotateHandler()
 registerPanelHandler()
-registerPanelShortcut()
 registerDiscoveryHandlers()
 registerLocateHandler()
 registerBackendHandlers()

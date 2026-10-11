@@ -37,11 +37,9 @@ import {
 } from '@/services/conversations/protocol'
 import {
   BUI_PANEL_ABORT_MESSAGE,
-  BUI_TOGGLE_PANEL_MESSAGE,
   BUI_PANEL_EVENT_MESSAGE,
   BUI_PANEL_MESSAGE,
   type PanelAbortRequest,
-  type TogglePanelRequest,
   type PanelEventMessage,
   type PanelMessageRequest,
 } from '@/services/panel/protocol'
@@ -218,7 +216,6 @@ interface MessageMap {
   [BUI_SAVE_PANEL_MESSAGE]: Entry<SavePanelRequest>
   [BUI_LIST_CONVERSATIONS_MESSAGE]: Entry<ListConversationsRequest, ConversationList>
   [BUI_PANEL_ABORT_MESSAGE]: Entry<PanelAbortRequest>
-  [BUI_TOGGLE_PANEL_MESSAGE]: Entry<TogglePanelRequest>
   [BUI_PANEL_EVENT_MESSAGE]: Entry<PanelEventMessage>
 
   [BUI_DISCOVERY_START_MESSAGE]: Entry<DiscoveryStartRequest>

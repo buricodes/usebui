@@ -30,6 +30,7 @@ import { arrayBufferToBase64 } from '@/lib/audioEncoding'
 import { errorFromCaught, isVoiceOutage, makeBackendError } from '@/lib/backendError'
 import type { BackendError } from '@/lib/backendError'
 import { setUnspokenText, showErrorNotice } from '@/lib/errorNotice'
+import { showShortcutNote } from '@/lib/shortcutNote'
 import { listen, sendMessage } from '@/messaging'
 import {
   cancelJourneyRecording,
@@ -243,6 +244,7 @@ export function useBuiConversation({
       pendingSpeech: () => pendingSpeechRef.current,
       enqueueClip: speech.enqueueClip,
       pointAt: (refs) => void pointAtRefs(refs, onTraceCursor),
+      showKeys: showShortcutNote,
       stopAllAudio: speech.stopAllAudio,
       setAwaitingSpeech: speech.setIsAwaitingSpeech,
       setSpeaking: (speaking) => onSpeakingChange?.(speaking),

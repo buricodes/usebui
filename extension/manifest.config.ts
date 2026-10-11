@@ -44,12 +44,6 @@ export default defineManifest({
       128: 'icons/icon-128.png',
     },
   },
-  commands: {
-    'open-panel': {
-      suggested_key: { default: 'Alt+Shift+B', mac: 'Alt+Shift+B' },
-      description: 'Open or close the Bui panel',
-    },
-  },
   options_page: 'src/options/index.html',
   background: {
     service_worker: 'src/background/index.ts',

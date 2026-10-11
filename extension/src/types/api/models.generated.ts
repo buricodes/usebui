@@ -550,6 +550,22 @@ export type MemoryKind =
   | typeof MemoryKindSnippet
   | typeof MemoryKindLink
   | typeof MemoryKindNote
+export const PlanNameFree = 'free'
+export const PlanNamePlus = 'plus'
+export const PlanNamePro = 'pro'
+export type PlanName = typeof PlanNameFree | typeof PlanNamePlus | typeof PlanNamePro
+export const DeviceMac = 'mac'
+export const DeviceWindows = 'windows'
+export const DeviceLinux = 'linux'
+export const DeviceChromeOS = 'chromeos'
+export type Device =
+  typeof DeviceMac | typeof DeviceWindows | typeof DeviceLinux | typeof DeviceChromeOS
+export const ShortcutTalk = 'talk'
+export const ShortcutPoint = 'point'
+export const ShortcutPanel = 'panel'
+export const ShortcutClose = 'close'
+export type Shortcut =
+  typeof ShortcutTalk | typeof ShortcutPoint | typeof ShortcutPanel | typeof ShortcutClose
 
 export interface GestureRect {
   left: number
@@ -804,6 +820,15 @@ export interface SuggestionsPart {
   items: string[]
 }
 
+export interface PlanStatus {
+  plan: PlanName
+  questions: number
+  questionsLeft: number
+  todayLeft?: number
+  fullQualityLeft?: number
+  resetsAt: string
+}
+
 export interface SpeechRequest {
   text: string
 }
@@ -819,6 +844,7 @@ export interface ReplySentenceEvent {
   index: number
   text: string
   refs?: string[]
+  keys?: Shortcut[]
 }
 export interface AudioChunkEvent {
   sentenceIndex: number
@@ -889,6 +915,7 @@ export interface TurnPayload {
   pendingJobId?: number
   followUp?: TaskFollowUp
   panels?: KeptPanel[]
+  device?: Device
 }
 export interface KeptPanelPart {
   ref: string

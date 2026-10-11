@@ -2,7 +2,14 @@ import { describe, expect, it } from 'vitest'
 
 import type { DecideResult } from '@/services/decide'
 
-import { blockedEnding, doneEnding, goalScoreOf, settleUnsureDone, targetEnding } from './jevRules'
+import {
+  blockedEnding,
+  doneEnding,
+  goalScoreOf,
+  isRepeat,
+  settleUnsureDone,
+  targetEnding,
+} from './jevRules'
 import type { JevStepRecord } from './jevTypes'
 
 function decision(fields: Partial<DecideResult>): DecideResult {
@@ -138,5 +145,24 @@ describe('settleUnsureDone', () => {
       actionProbabilities: scores(0.48, 0.47),
     })
     expect(settleUnsureDone(finished).action).toBe('done')
+  })
+})
+
+describe('isRepeat', () => {
+  const fill = (target: string, value: string) => ({ type: 'fill', target, value }) as const
+
+  it('treats refilling the same field on an unchanged page as a repeat, whatever the value', () => {
+    const prior = { action: fill('#152', 'first try'), fingerprint: 'page' }
+    expect(isRepeat(fill('#152', 'second try'), 'page', prior)).toBe(true)
+  })
+
+  it('lets the next field of a form be filled', () => {
+    const prior = { action: fill('#152', 'Bui Plus'), fingerprint: 'page' }
+    expect(isRepeat(fill('#156', 'Twelve'), 'page', prior)).toBe(false)
+  })
+
+  it('lets a field be filled again once the page has changed', () => {
+    const prior = { action: fill('#152', 'first try'), fingerprint: 'before' }
+    expect(isRepeat(fill('#152', 'second try'), 'after', prior)).toBe(false)
   })
 })

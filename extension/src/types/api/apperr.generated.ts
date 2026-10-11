@@ -4,6 +4,7 @@ export const ReasonNotFound = 'not_found'
 export const ReasonConflict = 'conflict'
 export const ReasonTooLarge = 'too_large'
 export const ReasonOutOfCredits = 'out_of_credits'
+export const ReasonLimitReached = 'limit_reached'
 export const ReasonRateLimited = 'rate_limited'
 export const ReasonUpstreamAuth = 'upstream_auth'
 export const ReasonBusy = 'busy'
@@ -18,6 +19,7 @@ export type Reason =
   | typeof ReasonConflict
   | typeof ReasonTooLarge
   | typeof ReasonOutOfCredits
+  | typeof ReasonLimitReached
   | typeof ReasonRateLimited
   | typeof ReasonUpstreamAuth
   | typeof ReasonBusy

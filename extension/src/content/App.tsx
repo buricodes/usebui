@@ -16,12 +16,12 @@ import {
   useDevPanelBridge,
   useGestureShortcut,
   usePageMapShortcut,
-  usePanelShortcut,
   useSpaceKey,
 } from '@/hooks/shortcuts'
 import { useElementActions } from '@/browser/actions/useElementActions'
 import { IS_DEVELOPMENT } from '@/lib/env'
 import { useErrorNotice } from '@/lib/errorNotice'
+import { useShortcutNote } from '@/lib/shortcutNote'
 import { useJevLive } from '@/execution/jevLive'
 import type { VoiceState } from '@/services/voice'
 
@@ -29,6 +29,7 @@ import { DiscoveryPanel } from './panels/DiscoveryPanel'
 import { JevPanel } from './panels/JevPanel'
 import { ErrorNote } from './panels/ErrorNote'
 import { PanelHost } from './panels/PanelHost'
+import { ShortcutNote } from './panels/ShortcutNote'
 
 const CURSOR_COLOR = 'var(--bui-primary)'
 
@@ -42,6 +43,7 @@ export function App() {
   const { x, y, isVisible: isMouseVisible } = useMousePosition()
   const { targetX, targetY, isGliding, isDrawing, moveTo, trace } = useCursorTarget(x, y)
   const errorNotice = useErrorNotice()
+  const shortcutNote = useShortcutNote()
   const jevState = useJevLive()
   usePageMapShortcut()
   const {
@@ -83,7 +85,6 @@ export function App() {
     gestureCandidatesRef,
   })
   const { discovery } = conversation
-  usePanelShortcut(conversation.panel.toggle)
   const isSpaceHeld = useSpaceKey({ hold: IS_DEVELOPMENT, onDoubleTap: conversation.panel.toggle })
   useDevPanelBridge({ ask: conversation.askFromPanel, openPanel: conversation.panel.open })
 
@@ -119,6 +120,9 @@ export function App() {
       </AnimatePresence>
       {errorNotice && (
         <ErrorNote key={errorNotice.id} notice={errorNotice} x={targetX} y={targetY} />
+      )}
+      {shortcutNote && (
+        <ShortcutNote key={shortcutNote.id} note={shortcutNote} x={targetX} y={targetY} />
       )}
       <PanelHost conversation={conversation} />
     </>

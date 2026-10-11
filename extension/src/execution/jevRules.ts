@@ -155,7 +155,7 @@ export function isRepeat(
     return false
   }
   if (action.type === 'fill' && prior.action.type === 'fill')
-    return action.value === prior.action.value
+    return action.target === prior.action.target
   return true
 }
 

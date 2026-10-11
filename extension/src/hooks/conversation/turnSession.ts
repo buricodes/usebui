@@ -5,7 +5,7 @@ import type { SpeechItem } from '@/services/speech'
 import type { VoiceErrorReason } from '@/services/voice'
 import { mergeConversationMemory, recordTaskOutcome } from '@/session/conversationMemory'
 import type { ConversationMemory, ConversationTurn } from '@/session/conversationMemory'
-import type { ActionEvent, PendingJobStatus } from '@/types/api/models.generated'
+import type { ActionEvent, PendingJobStatus, Shortcut } from '@/types/api/models.generated'
 import { base64ToArrayBuffer } from '@/lib/audioEncoding'
 
 export type PendingSpeech = {
@@ -31,6 +31,7 @@ export type TurnSessionDeps = {
   pendingSpeech: () => PendingSpeech | null
   enqueueClip: (item: SpeechItem) => void
   pointAt?: (refs: string[]) => void
+  showKeys?: (shortcuts: Shortcut[]) => void
   stopAllAudio: () => void
   setAwaitingSpeech: (waiting: boolean) => void
   setSpeaking: (speaking: boolean) => void
@@ -64,6 +65,7 @@ export function createTurnSession(deps: TurnSessionDeps) {
   let pageTitle = ''
   let activity: string[] = []
   const pointers = new Map<string, string[]>()
+  const keys = new Map<string, Shortcut[]>()
   let markMemorySaved: () => void = () => {}
   const memorySaved = new Promise<void>((resolve) => {
     markMemorySaved = resolve
@@ -90,6 +92,7 @@ export function createTurnSession(deps: TurnSessionDeps) {
         deps.setAwaitingSpeech(false)
         deps.setSpeaking(true)
         deps.pointAt?.(pointers.get(id) ?? [])
+        deps.showKeys?.(keys.get(id) ?? [])
       },
       onEnd: () => {
         markSaid(deps.pendingSpeech(), id)
@@ -156,6 +159,7 @@ export function createTurnSession(deps: TurnSessionDeps) {
         appendSpokenText(message.data.text)
         deps.pendingSpeech()?.unsaid.push({ id, text: message.data.text })
         if (message.data.refs) pointers.set(id, message.data.refs)
+        if (message.data.keys) keys.set(id, message.data.keys)
         break
       }
       case 'audio.chunk':

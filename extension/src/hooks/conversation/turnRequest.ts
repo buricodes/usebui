@@ -1,3 +1,4 @@
+import { deviceOf } from '@/lib/device'
 import type { RecordedTurn } from '@/liveChanges/journeyRecorder'
 import { BUI_TURN_MESSAGE } from '@/services/turn/protocol'
 import type { TurnMessageRequest } from '@/services/turn/protocol'
@@ -47,6 +48,7 @@ export function buildTurnRequest(input: TurnRequestInput): TurnMessageRequest {
     pendingJobId: input.pendingJobId,
     followUp: input.followUp,
     panels: nonEmpty(input.panels),
+    device: deviceOf(navigator.userAgent),
   }
   const base = { type: BUI_TURN_MESSAGE, turnId: input.turnId } as const
 

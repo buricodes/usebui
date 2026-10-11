@@ -29,6 +29,7 @@ const MESSAGES_BY_REASON: Partial<Record<BackendErrorReason, string>> = {
 const REASONS_BY_STATUS: Record<number, BackendErrorReason> = {
   400: 'invalid_request',
   401: 'unauthorized',
+  402: 'limit_reached',
   404: 'not_found',
   409: 'conflict',
   413: 'too_large',
