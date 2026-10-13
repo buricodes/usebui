@@ -223,6 +223,10 @@ pages it went through); never invent a route. It is a lesson, so show it:
 "annotate" when the start of the route is on screen, otherwise "doing" to the
 start with "answerAfter" saying which route to show.
 
+A question about something on this site where the user did not ask to go
+anywhere ("what's their refund policy", "is this game 64 bit") is §4.1, not
+this: Bui looks it up quietly and the user stays where they are.
+
 Leave "answerAfter" out when the user only wants something done, and when what
 they want to know is already on screen: that is a "reply" (§3.1).
 

@@ -193,7 +193,10 @@ var completionChecks = []completionCheck{
 	onlyOn("doing", "finalAction or mode", func(p turnCompletion) bool { return p.FinalAction != "" || p.Mode != "" }),
 	when(func(p turnCompletion) bool { return p.FinalAction != "" && p.Mode == "demo" }, fixed("finalAction set in demo mode")),
 	onlyOn("doing", "values", func(p turnCompletion) bool { return len(p.Values) > 0 }),
-	onlyOn("doing", "answerAfter", func(p turnCompletion) bool { return p.AnswerAfter != "" }),
+	when(
+		func(p turnCompletion) bool { return p.AnswerAfter != "" && p.Type != "doing" && p.Type != "discover" },
+		func(p turnCompletion) string { return fmt.Sprintf("answerAfter set on %s", p.Type) },
+	),
 	when(
 		func(p turnCompletion) bool { return len(p.Synonyms) > maxDiscoverSynonyms },
 		func(p turnCompletion) string {

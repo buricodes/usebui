@@ -2,7 +2,7 @@ package prompt
 
 import "encoding/json"
 
-const TurnActionPromptVersion = "v51"
+const TurnActionPromptVersion = "v52"
 
 var TurnActionSystemInstruction = turnSection0Identity +
 	"\n\n" + turnSection1Inputs +

@@ -116,9 +116,10 @@ type KeptPanel struct {
 }
 
 type TaskFollowUp struct {
-	Question string           `json:"question"`
-	Kind     FollowUpKind     `json:"kind,omitempty"`
-	Pages    []ResearchedPage `json:"pages,omitempty"`
+	Question  string           `json:"question"`
+	Kind      FollowUpKind     `json:"kind,omitempty"`
+	Pages     []ResearchedPage `json:"pages,omitempty"`
+	NotOnSite bool             `json:"notOnSite,omitempty"`
 }
 
 type RefList []string

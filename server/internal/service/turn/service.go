@@ -61,6 +61,7 @@ type run struct {
 	spoken     int
 	pendingJob *models.PendingJobStatus
 	recalled   []models.Memory
+	web        string
 }
 
 func (s *Service) Run(ctx context.Context, req Request, out Emitter) {
@@ -80,6 +81,7 @@ func (s *Service) Run(ctx context.Context, req Request, out Emitter) {
 	}
 
 	acks := r.startAcknowledgment(transcript)
+	r.lookUpWeb()
 	pendingJob := r.loadPendingJob()
 	message, prefixLen := r.composePrompt(transcript, pendingJob)
 	streamed := r.streamAndSpeak(message, prefixLen, acks)

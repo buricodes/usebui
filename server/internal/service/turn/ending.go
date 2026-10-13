@@ -1,6 +1,8 @@
 package turn
 
 import (
+	"net/url"
+
 	"server-bui/global"
 	"server-bui/internal/models"
 	"server-bui/internal/prompt"
@@ -21,6 +23,28 @@ func (r *run) speakEndingLine() bool {
 	global.Logger.Info("turn done (ending line)", "elapsedMs", r.elapsedMs())
 	r.done("")
 	return true
+}
+
+func (r *run) lookUpWeb() {
+	followUp := r.req.FollowUp
+	if followUp == nil || followUp.Kind != models.FollowUpKindLookup || r.ack == nil || !r.ack.Available() {
+		return
+	}
+	page := r.req.BrowserContext
+	findings, err := r.ack.WebAnswer(r.ctx, followUp.Question, page.Title, hostOf(page.URL))
+	if err != nil {
+		global.Logger.Warn("web answer failed, answering without it", "error", err)
+		return
+	}
+	r.web = findings
+}
+
+func hostOf(address string) string {
+	parsed, err := url.Parse(address)
+	if err != nil {
+		return ""
+	}
+	return parsed.Hostname()
 }
 
 func errText(err error) string {

@@ -223,6 +223,7 @@ type FollowUpKind string
 
 const (
 	FollowUpKindEnding FollowUpKind = "ending"
+	FollowUpKindLookup FollowUpKind = "lookup"
 )
 
 type PanelPartKind string

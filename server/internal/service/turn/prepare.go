@@ -95,6 +95,7 @@ func (r *run) composePrompt(transcript string, pendingJob *models.PendingJob) (s
 		Memories:          r.recallMemories(transcript),
 		Plan:              req.Plan,
 		Device:            req.Device,
+		WebFindings:       r.web,
 	})
 	contextBytes := len(req.ContextRaw)
 	global.Logger.Info("composed turn prompt",

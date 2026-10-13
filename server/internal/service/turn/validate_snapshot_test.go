@@ -15,6 +15,7 @@ func validationCases() map[string]turnCompletion {
 		"doing demo":     action(models.TurnAction{Type: models.TurnTypeDoing, Goal: "g", FinalAction: "send", Mode: "demo"}),
 		"discover":       action(models.TurnAction{Type: models.TurnTypeDiscover, Goal: "g", Synonyms: []string{"a", "b", "c", "d", "e", "f", "g", "h", "i", "j"}}),
 		"annotate text":  action(models.TurnAction{Type: models.TurnTypeAnnotate, Goal: "g", Text: "hi"}),
+		"discover ask":   action(models.TurnAction{Type: models.TurnTypeDiscover, Goal: "g", Text: "One sec.", AnswerAfter: "say whether it is 64 bit"}),
 		"open bad":       action(models.TurnAction{Type: models.TurnTypeOpen, URL: "nope"}),
 		"task missing":   action(models.TurnAction{Type: models.TurnTypeBackgroundTask}),
 		"panel no goal":  {TurnAction: models.TurnAction{Type: models.TurnTypePanel, Refs: []string{"P1.2"}}},
@@ -26,6 +27,7 @@ func TestValidationMessagesStayTheSame(t *testing.T) {
 	want := map[string]string{
 		"annotate text":  `["first key was \"goal\", not \"type\"" "text set on annotate"]`,
 		"discover":       `["first key was \"goal\", not \"type\"" "10 synonyms, max 5" "discover without text"]`,
+		"discover ask":   `["first key was \"goal\", not \"type\""]`,
 		"doing demo":     `["first key was \"goal\", not \"type\"" "finalAction set in demo mode"]`,
 		"forget bad ref": `["first key was \"goal\", not \"type\"" "forget needs memory refs such as M3, got [\"#2\"]"]`,
 		"open bad":       `["first key was \"goal\", not \"type\"" "open without a web address"]`,

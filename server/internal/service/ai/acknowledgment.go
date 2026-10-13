@@ -50,6 +50,7 @@ type AcknowledgmentService struct {
 	maxTokens int
 	timeout   time.Duration
 	sem       chan struct{}
+	webSem    chan struct{}
 }
 
 func NewAcknowledgmentService(apiKey, model string, cfg setting.AcknowledgmentSettings) *AcknowledgmentService {
@@ -59,6 +60,7 @@ func NewAcknowledgmentService(apiKey, model string, cfg setting.AcknowledgmentSe
 		maxTokens: cfg.MaxTokens,
 		timeout:   time.Duration(cfg.TimeoutSeconds) * time.Second,
 		sem:       make(chan struct{}, cfg.MaxConcurrent),
+		webSem:    make(chan struct{}, cfg.MaxConcurrent),
 	}
 }
 

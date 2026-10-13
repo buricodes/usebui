@@ -18,6 +18,7 @@ type ActionPromptInput struct {
 	Memories          []models.Memory
 	Plan              models.PlanStatus
 	Device            models.Device
+	WebFindings       string
 }
 
 func ComposeActionPrompt(in ActionPromptInput) (string, int) {
@@ -53,6 +54,8 @@ func ComposeActionPrompt(in ActionPromptInput) (string, int) {
 	}
 	trailer := "User message: " + message
 	switch {
+	case message == "" && followUp != nil && followUp.Kind == models.FollowUpKindLookup:
+		trailer = FormatLookupFollowUp(*followUp, in.WebFindings)
 	case message == "" && followUp != nil:
 		trailer = FormatTaskFollowUp(*followUp)
 	case message == "":

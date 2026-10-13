@@ -143,13 +143,15 @@ type streamEvent struct {
 	Usage *Usage `json:"usage"`
 }
 
+type responseBlock struct {
+	Type string `json:"type"`
+	Text string `json:"text"`
+}
+
 type response struct {
-	Content []struct {
-		Type string `json:"type"`
-		Text string `json:"text"`
-	} `json:"content"`
-	StopReason string `json:"stop_reason"`
-	Usage      Usage  `json:"usage"`
+	Content    []responseBlock `json:"content"`
+	StopReason string          `json:"stop_reason"`
+	Usage      Usage           `json:"usage"`
 }
 
 func SupportsEffort(model string) bool {

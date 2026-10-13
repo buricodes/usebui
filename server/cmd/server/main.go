@@ -3,10 +3,10 @@ package main
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -76,7 +76,7 @@ func main() {
 	router := routers.RegisterRoutes(services, controllers, middlewares)
 
 	server := &http.Server{
-		Addr:              fmt.Sprintf(":%d", global.Config.Server.Port),
+		Addr:              ":" + listenPort(),
 		Handler:           router,
 		ReadHeaderTimeout: readHeaderTimeout,
 		IdleTimeout:       idleTimeout,
@@ -121,4 +121,11 @@ func failInterruptedJobs(services *service.Container) {
 	if count > 0 {
 		global.Logger.Info("failed jobs interrupted by the last restart", "count", count)
 	}
+}
+
+func listenPort() string {
+	if port := os.Getenv("PORT"); port != "" {
+		return port
+	}
+	return strconv.Itoa(global.Config.Server.Port)
 }

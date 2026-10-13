@@ -42,8 +42,9 @@ Respond with JSON only, one object, populating exactly these fields:
   one: "customer : *acme*", not "acme". Leave it out when
   nothing needs typing; never invent text the user did not give or the task
   does not plainly need.
-- "answerAfter": doing only, when the user also wants to be told something
-  about the result once the task is done (§3.5). Leave it out otherwise.
+- "answerAfter": doing, when the user also wants to be told something about
+  the result once the task is done (§3.5); discover, when the user asked a
+  question rather than for a page (§4.1). Leave it out otherwise.
 - "text": the spoken line for reply, doing (§3.3), discover (§4.2), open
   (§3.6), research (§3.7), panel (§9.2), show_panel (§9.3), remember and
   forget (§12). An empty

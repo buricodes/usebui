@@ -96,12 +96,7 @@ func (c *Client) Create(ctx context.Context, label string, req Request) (Result,
 		return Result{}, fmt.Errorf("anthropic: decoding response: %w", err)
 	}
 	result := Result{StopReason: parsed.StopReason, Usage: parsed.Usage, ModelMs: time.Since(start).Milliseconds()}
-	for _, block := range parsed.Content {
-		if block.Type == "text" {
-			result.Text = block.Text
-			break
-		}
-	}
+	result.Text = finalText(parsed.Content)
 	result.FirstTextMs = result.ModelMs
 	logUsage(label, req, result)
 	return result, nil
@@ -147,4 +142,16 @@ func logUsage(label string, req Request, result Result) {
 	if (result.StopReason == StopMaxTokens || result.StopReason == StopRefusal) && !cutShortOnPurpose {
 		global.Logger.Warn("claude-api reply did not finish", "call", label, "model", req.Model, "stopReason", result.StopReason, "maxTokens", req.MaxTokens, "outputTokens", result.Usage.OutputTokens)
 	}
+}
+
+func finalText(blocks []responseBlock) string {
+	var text strings.Builder
+	for _, block := range blocks {
+		if block.Type != "text" {
+			text.Reset()
+			continue
+		}
+		text.WriteString(block.Text)
+	}
+	return text.String()
 }
