@@ -16,8 +16,8 @@ import { createTurnSession, noteActionLine } from '@/hooks/conversation/turnSess
 import type { PendingSpeech, TurnActionContext } from '@/hooks/conversation/turnSession'
 import { describeVoiceError, isPermissionProblem } from '@/hooks/conversation/voiceErrors'
 import { useDiscovery } from '@/hooks/useDiscovery'
-import { rememberDiscovery } from '@/hooks/conversation/turnMemory'
 import { doingRunFor, startTurnAnnotation } from '@/hooks/conversation/turnActions'
+import { startDiscoverAction } from '@/hooks/conversation/lookup'
 import { startResearch } from '@/hooks/conversation/research'
 import { pointAtRefs } from '@/hooks/conversation/pointing'
 import { usePanelShelf } from '@/hooks/conversation/usePanelShelf'
@@ -131,7 +131,7 @@ export function useBuiConversation({
     onUnauthorized: () => setIsUnauthenticated(true),
     onFinished: (job) => void announceFinishedJob(job),
   })
-  const { discovery, startDiscovery, openPage } = useDiscovery({
+  const { discovery, isLookingUp, startDiscovery, openPage, stopLookup } = useDiscovery({
     announce: (line) => speech.applyNarration({ speech: line }),
   })
   const doing = useDoingLoop({
@@ -195,18 +195,14 @@ export function useBuiConversation({
     if (action.type === 'show_panel') return shelf.show(action.ref)
     if (action.type === 'remember' || action.type === 'forget') return memories.refresh()
 
-    if (action.type === 'research') {
-      const deps = { ask: askFollowUpTurn, onBusy: setIsResearching }
-      return startResearch(action, turn, turn.turnId === followUpTurnIdRef.current, deps)
-    }
+    const fromFollowUp = turn.turnId === followUpTurnIdRef.current
+    const isCurrent = () => activeTurnIdRef.current === turn.turnId
+    const lookups = { ask: askFollowUpTurn, onBusy: setIsResearching, startDiscovery, isCurrent }
+    if (action.type === 'research') return startResearch(action, turn, fromFollowUp, lookups)
+    if (action.type === 'discover') return startDiscoverAction(action, turn, fromFollowUp, lookups)
 
-    if (action.type === 'discover') {
-      startDiscovery(action.goal, action.synonyms, (update) => void rememberDiscovery(turn, update))
-      return
-    }
-
-    if (activeTurnIdRef.current !== turn.turnId) return
-    doing.start(doingRunFor(action, turn, turn.turnId === followUpTurnIdRef.current))
+    if (!isCurrent()) return
+    doing.start(doingRunFor(action, turn, fromFollowUp))
   }
 
   async function recordTurnActivity(origin: TurnOrigin): Promise<RecordedTurn> {
@@ -398,6 +394,7 @@ export function useBuiConversation({
       speech.setIsAwaitingSpeech(false)
     }
     doing.abort()
+    stopLookup()
     annotationControllerRef.current?.abort()
     voice.start()
   }
@@ -406,7 +403,7 @@ export function useBuiConversation({
 
   return {
     isUnauthenticated,
-    isResearching,
+    isResearching: isResearching || isLookingUp,
     panel,
     memories,
     askFromPanel: (text: string) => void sendTurnRequest({ kind: 'typed', text }),

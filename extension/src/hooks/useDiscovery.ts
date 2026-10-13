@@ -19,6 +19,11 @@ type UseDiscoveryOptions = {
   announce: (line: string) => void
 }
 
+export type DiscoveryStart = {
+  onSettled?: (update: DiscoveryUpdate) => void
+  quiet?: boolean
+}
+
 function spokenTitle(candidate: DiscoveryCandidate): string {
   return shortTitle(candidate.title)
 }
@@ -80,31 +85,49 @@ function describeOutcome(update: DiscoveryUpdate): string | null {
   }
 }
 
+function discoveryKeys(cancel: () => void, open: (url: string) => void, resultUrl?: string) {
+  return (event: KeyboardEvent) => {
+    if (event.key === 'Escape') return cancel()
+    if (event.key !== 'Enter' || !resultUrl || isEditableTarget(event.target)) return
+    event.preventDefault()
+    open(resultUrl)
+  }
+}
+
+function showUpdate(
+  update: DiscoveryUpdate,
+  setDiscovery: (update: DiscoveryUpdate) => void,
+  announce: (line: string) => void,
+) {
+  setDiscovery(update)
+  const line = describeOutcome(update)
+  if (line) announce(line)
+}
+
 export function useDiscovery({ announce }: UseDiscoveryOptions) {
   const [discovery, setDiscovery] = useState<DiscoveryUpdate | null>(null)
   const jobIdRef = useRef<string | null>(null)
   const latestRef = useRef<DiscoveryUpdate | null>(null)
   const [activeJobId, setActiveJobId] = useState<string | null>(null)
   const announceRef = useRef(announce)
-  const onSettledRef = useRef<((update: DiscoveryUpdate) => void) | null>(null)
+  const jobRef = useRef<DiscoveryStart>({})
+  const [isLookingUp, setIsLookingUp] = useState(false)
 
   useEffect(() => {
     announceRef.current = announce
   })
 
   useEffect(() => {
-    function handleMessage(message: DiscoveryEventMessage) {
-      if (message.update.jobId !== jobIdRef.current) return
-      setDiscovery(message.update)
-      latestRef.current = message.update
-      if (message.update.error) showErrorNotice(message.update.error)
-      const line = describeOutcome(message.update)
-      if (line) announceRef.current(line)
-      if (message.update.status !== 'exploring' && onSettledRef.current) {
-        const onSettled = onSettledRef.current
-        onSettledRef.current = null
-        onSettled(message.update)
-      }
+    function handleMessage({ update }: DiscoveryEventMessage) {
+      if (update.jobId !== jobIdRef.current) return
+      latestRef.current = update
+      const { quiet, onSettled } = jobRef.current
+      if (update.error) showErrorNotice(update.error)
+      if (quiet) setIsLookingUp(update.status === 'exploring')
+      else showUpdate(update, setDiscovery, announceRef.current)
+      if (update.status === 'exploring' || !onSettled) return
+      jobRef.current = { quiet }
+      onSettled(update)
     }
     return listen(BUI_DISCOVERY_EVENT_MESSAGE, (message) => {
       handleMessage(message)
@@ -122,13 +145,14 @@ export function useDiscovery({ announce }: UseDiscoveryOptions) {
     [],
   )
 
-  function start(goal: string, synonyms: string[], onSettled?: (update: DiscoveryUpdate) => void) {
+  function start(goal: string, synonyms: string[], job: DiscoveryStart = {}) {
     if (jobIdRef.current) cancelDiscovery(jobIdRef.current)
-    onSettledRef.current = onSettled ?? null
+    jobRef.current = job
     const jobId = crypto.randomUUID()
     jobIdRef.current = jobId
     latestRef.current = null
-    setActiveJobId(jobId)
+    setActiveJobId(job.quiet ? null : jobId)
+    setIsLookingUp(job.quiet === true)
     setDiscovery(null)
     startDiscovery(jobId, goal, synonyms)
   }
@@ -148,6 +172,7 @@ export function useDiscovery({ announce }: UseDiscoveryOptions) {
   function cancel() {
     if (jobIdRef.current) cancelDiscovery(jobIdRef.current)
     jobIdRef.current = null
+    setIsLookingUp(false)
     setDiscovery(null)
   }
 
@@ -158,21 +183,17 @@ export function useDiscovery({ announce }: UseDiscoveryOptions) {
 
   const resultUrl = discovery?.status === 'exploring' ? undefined : discovery?.result?.url
 
+  function stopLookup() {
+    if (jobRef.current.quiet) cancel()
+  }
+
   useEffect(() => {
-    if (!discovery) return
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape') {
-        cancel()
-        return
-      }
-      if (event.key !== 'Enter' || !resultUrl || isEditableTarget(event.target)) return
-      event.preventDefault()
-      open(resultUrl)
-    }
+    if (!discovery && !isLookingUp) return
+    const handleKeyDown = discoveryKeys(cancel, open, resultUrl)
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [discovery !== null, resultUrl])
+  }, [discovery !== null || isLookingUp, resultUrl])
 
-  return { discovery, startDiscovery: start, openPage: open }
+  return { discovery, isLookingUp, startDiscovery: start, openPage: open, stopLookup }
 }

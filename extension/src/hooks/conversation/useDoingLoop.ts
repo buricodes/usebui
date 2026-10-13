@@ -22,6 +22,8 @@ import { recordTaskOutcome } from '@/session/conversationMemory'
 import { pageLoadedInteraction } from '@/session/lastInteraction'
 import type { LastInteraction } from '@/session/lastInteraction'
 import { buildCheckpoint } from '@/session/doingTask'
+import type { DiscoveryStart } from '@/hooks/useDiscovery'
+import { lookupFollowUp } from '@/hooks/conversation/lookup'
 import type { DiscoveryUpdate } from '@/types/discovery'
 import { waitForSettle } from '@/verification/waitForSettle'
 
@@ -50,11 +52,7 @@ type DoingLoopDeps = {
   actions: ActionHandlers
   readRelatedStatus: (target: string) => Promise<string | undefined>
   applyNarration: (narrated: NarratedMessage | null) => void
-  startDiscovery: (
-    goal: string,
-    synonyms: string[],
-    onSettled?: (update: DiscoveryUpdate) => void,
-  ) => void
+  startDiscovery: (goal: string, synonyms: string[], start?: DiscoveryStart) => void
   answerAfterTask: (followUp: TaskFollowUp, userWords: string) => void
   onThinkingChange?: (thinking: boolean) => void
 }
@@ -81,6 +79,37 @@ async function rememberTask(run: DoingRun, outcome: JevLoopOutcome, spoken: stri
       outcome.ending === 'aborted' ? undefined : task,
     ),
   )
+}
+
+function rescueCheckpoint(
+  run: DoingRun,
+  lastInteraction: LastInteraction | undefined,
+  url: string,
+) {
+  return buildCheckpoint({
+    taskId: run.taskId,
+    userRequest: run.goal,
+    lastInteraction,
+    iterationCount: 0,
+    hostname: new URL(url, location.href).hostname,
+    userWords: run.userWords,
+    values: run.values,
+    finalAction: run.finalAction,
+    mode: run.mode,
+    answerAfter: run.answerAfter,
+    rescued: true,
+  })
+}
+
+function answerFromLookup(
+  run: DoingRun,
+  update: DiscoveryUpdate,
+  isCurrent: () => boolean,
+  ask: (followUp: TaskFollowUp, userWords: string) => void,
+) {
+  void lookupFollowUp(run.answerAfter ?? run.goal, update, false).then((followUp) => {
+    if (isCurrent()) ask(followUp, run.userWords)
+  })
 }
 
 export function useDoingLoop({
@@ -156,35 +185,27 @@ export function useDoingLoop({
     signal: AbortSignal,
   ) {
     traceJev(run.taskId, 'rescue', `Starting Deep Discovery for: ${run.goal}`)
-    startDiscovery(run.goal, [], (update) => {
+    const onSettled = (update: DiscoveryUpdate) => {
       traceJev(
         run.taskId,
         'rescue result',
         `status: ${update.status}${update.result ? `, page: ${update.result.title} (${update.result.url})` : ''}`,
       )
-      if (signal.aborted || controllerRef.current?.signal !== signal) return
+      const isCurrent = () => !signal.aborted && controllerRef.current?.signal === signal
+      if (!isCurrent()) return
       const found = update.status === 'found' ? update.result : undefined
-      if (!found || found.recordAt !== undefined) return
-      const next: DoingRun = { ...run, lastInteraction, startIteration: 0, rescued: true }
-      if (new URL(found.url, location.href).href === location.href) {
-        void runSafely(next, signal)
+      if (!found || found.recordAt !== undefined) {
+        if (run.answerAfter) answerFromLookup(run, update, isCurrent, answerAfterTask)
         return
       }
-      const checkpoint = buildCheckpoint({
-        taskId: run.taskId,
-        userRequest: run.goal,
-        lastInteraction,
-        iterationCount: 0,
-        hostname: new URL(found.url, location.href).hostname,
-        userWords: run.userWords,
-        values: run.values,
-        finalAction: run.finalAction,
-        mode: run.mode,
-        answerAfter: run.answerAfter,
-        rescued: true,
-      })
+      if (new URL(found.url, location.href).href === location.href) {
+        void runSafely({ ...run, lastInteraction, startIteration: 0, rescued: true }, signal)
+        return
+      }
+      const checkpoint = rescueCheckpoint(run, lastInteraction, found.url)
       void saveDoingTask(checkpoint).then(() => location.assign(found.url))
-    })
+    }
+    startDiscovery(run.goal, [], { onSettled, quiet: run.answerAfter !== undefined })
   }
 
   useEffect(() => {

@@ -486,8 +486,9 @@ export type TrustedInputResult =
   | typeof TrustedInputResultUnavailable
   | typeof TrustedInputResultBlocked
   | typeof TrustedInputResultFailed
-export type FollowUpKind = string
-export const FollowUpKindEnding: FollowUpKind = 'ending'
+export const FollowUpKindEnding = 'ending'
+export const FollowUpKindLookup = 'lookup'
+export type FollowUpKind = typeof FollowUpKindEnding | typeof FollowUpKindLookup
 export const PanelPartKindHeading = 'heading'
 export const PanelPartKindParagraph = 'paragraph'
 export const PanelPartKindList = 'list'
@@ -933,6 +934,7 @@ export interface TaskFollowUp {
   question: string
   kind?: FollowUpKind
   pages?: ResearchedPage[]
+  notOnSite?: boolean
 }
 export type RefList = string[]
 export type TextValues = { [key: string]: string }

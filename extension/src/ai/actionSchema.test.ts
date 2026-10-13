@@ -74,6 +74,17 @@ describe('parseTurnAction for hand offs', () => {
     ).toEqual({ type: 'discover', text: 'Looking', goal: 'Invoices', synonyms: ['bills'] })
   })
 
+  it('keeps the question a quiet discovery has to answer', () => {
+    expect(
+      parseTurnAction({
+        type: 'discover',
+        text: 'One sec.',
+        goal: 'download details',
+        answerAfter: 'say whether it is 64 bit',
+      }),
+    ).toMatchObject({ type: 'discover', answerAfter: 'say whether it is 64 bit' })
+  })
+
   it('accepts a background task only for a known agent', () => {
     const task = { type: 'background_task', jobId: 7, taskType: 'download_markdown' }
     expect(parseTurnAction({ ...task, agentName: 'Wren' })).toMatchObject({ agentName: 'Wren' })

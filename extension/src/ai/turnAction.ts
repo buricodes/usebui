@@ -28,6 +28,6 @@ export type TurnAction =
   | { type: 'show_panel'; text: string; ref: string }
   | { type: 'remember'; text: string }
   | { type: 'forget'; text: string }
-  | { type: 'discover'; text: string; goal: string; synonyms: string[] }
+  | { type: 'discover'; text: string; goal: string; synonyms: string[]; answerAfter?: string }
   | { type: 'open'; text: string; url: string }
   | { type: 'research'; text: string; goal: string; refs: string[] }

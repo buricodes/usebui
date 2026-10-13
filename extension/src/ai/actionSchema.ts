@@ -63,7 +63,13 @@ const ACTION_READERS: Record<string, ActionReader> = {
   forget: (raw) => ({ type: 'forget', text: textOf(raw) }),
   discover: (raw) =>
     typeof raw.goal === 'string'
-      ? { type: 'discover', text: textOf(raw), goal: raw.goal, synonyms: stringsOf(raw.synonyms) }
+      ? {
+          type: 'discover',
+          text: textOf(raw),
+          goal: raw.goal,
+          synonyms: stringsOf(raw.synonyms),
+          answerAfter: filledText(raw.answerAfter),
+        }
       : null,
   research: (raw) => {
     const refs = stringsOf(raw.refs)
