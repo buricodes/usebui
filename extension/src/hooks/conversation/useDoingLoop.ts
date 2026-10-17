@@ -22,6 +22,7 @@ import { recordTaskOutcome } from '@/session/conversationMemory'
 import { pageLoadedInteraction } from '@/session/lastInteraction'
 import type { LastInteraction } from '@/session/lastInteraction'
 import { buildCheckpoint } from '@/session/doingTask'
+import { describeRecordRoute } from '@/hooks/useDiscovery'
 import type { DiscoveryStart } from '@/hooks/useDiscovery'
 import { lookupFollowUp } from '@/hooks/conversation/lookup'
 import type { DiscoveryUpdate } from '@/types/discovery'
@@ -101,14 +102,21 @@ function rescueCheckpoint(
   })
 }
 
-function answerFromLookup(
-  run: DoingRun,
-  update: DiscoveryUpdate,
-  isCurrent: () => boolean,
-  ask: (followUp: TaskFollowUp, userWords: string) => void,
-) {
-  void lookupFollowUp(run.answerAfter ?? run.goal, update, false).then((followUp) => {
-    if (isCurrent()) ask(followUp, run.userWords)
+type RescueReply = {
+  isCurrent: () => boolean
+  ask: (followUp: TaskFollowUp, userWords: string) => void
+  say: (narrated: NarratedMessage) => void
+}
+
+function answerFromLookup(run: DoingRun, update: DiscoveryUpdate, reply: RescueReply) {
+  const found = update.status === 'found' ? update.result : undefined
+  if (found?.recordAt !== undefined && !run.answerAfter) {
+    reply.say({ speech: describeRecordRoute(found, found.recordAt) })
+    return
+  }
+  const question = run.answerAfter ?? (run.userWords || run.goal)
+  void lookupFollowUp(question, update, run.answerAfter === undefined).then((followUp) => {
+    if (reply.isCurrent()) reply.ask(followUp, run.userWords)
   })
 }
 
@@ -195,7 +203,7 @@ export function useDoingLoop({
       if (!isCurrent()) return
       const found = update.status === 'found' ? update.result : undefined
       if (!found || found.recordAt !== undefined) {
-        if (run.answerAfter) answerFromLookup(run, update, isCurrent, answerAfterTask)
+        answerFromLookup(run, update, { isCurrent, ask: answerAfterTask, say: applyNarration })
         return
       }
       if (new URL(found.url, location.href).href === location.href) {
@@ -205,7 +213,7 @@ export function useDoingLoop({
       const checkpoint = rescueCheckpoint(run, lastInteraction, found.url)
       void saveDoingTask(checkpoint).then(() => location.assign(found.url))
     }
-    startDiscovery(run.goal, [], { onSettled, quiet: run.answerAfter !== undefined })
+    startDiscovery(run.goal, [], { onSettled, quiet: true })
   }
 
   useEffect(() => {

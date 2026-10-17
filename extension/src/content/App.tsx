@@ -111,7 +111,7 @@ export function App() {
       />
       {ripple && <ClickRipple x={ripple.x} y={ripple.y} color={CURSOR_COLOR} />}
       <AnimatePresence>
-        {discovery && (
+        {IS_DEVELOPMENT && discovery && (
           <DiscoveryPanel key={discovery.jobId} update={discovery} x={targetX} y={targetY} />
         )}
       </AnimatePresence>

@@ -22,6 +22,7 @@ type UseDiscoveryOptions = {
 export type DiscoveryStart = {
   onSettled?: (update: DiscoveryUpdate) => void
   quiet?: boolean
+  answerIfMissing?: boolean
 }
 
 function spokenTitle(candidate: DiscoveryCandidate): string {
@@ -34,7 +35,7 @@ function joinSteps(steps: string[]): string {
   return steps.join(', then ')
 }
 
-function describeRecordRoute(result: DiscoveryCandidate, recordAt: number): string {
+export function describeRecordRoute(result: DiscoveryCandidate, recordAt: number): string {
   const [start] = result.trail
   const before = result.trail.slice(1, recordAt)
   const after = result.trail.slice(recordAt + 1)
@@ -75,8 +76,9 @@ function describeOutcome(update: DiscoveryUpdate): string | null {
     }
     case 'not-found': {
       const [closest] = alternatives
-      const searched = `I went through ${update.pagesVisited} pages and came up empty.`
-      return closest ? `${searched} The closest thing was ${spokenTitle(closest)}.` : searched
+      return closest
+        ? `I couldn't spot that page. The closest thing is ${spokenTitle(closest)}.`
+        : "I couldn't spot that page on this site."
     }
     case 'failed':
       return update.error?.message ?? 'My search went a bit sideways. Want me to try again?'
@@ -104,6 +106,19 @@ function showUpdate(
   if (line) announce(line)
 }
 
+type Reporter = {
+  setDiscovery: (update: DiscoveryUpdate) => void
+  setIsLookingUp: (lookingUp: boolean) => void
+  announce: (line: string) => void
+}
+
+function reportUpdate(job: DiscoveryStart, update: DiscoveryUpdate, report: Reporter) {
+  if (update.error) showErrorNotice(update.error)
+  if (job.quiet) report.setIsLookingUp(update.status === 'exploring')
+  else if (!job.answerIfMissing || update.status !== 'not-found')
+    showUpdate(update, report.setDiscovery, report.announce)
+}
+
 export function useDiscovery({ announce }: UseDiscoveryOptions) {
   const [discovery, setDiscovery] = useState<DiscoveryUpdate | null>(null)
   const jobIdRef = useRef<string | null>(null)
@@ -122,9 +137,11 @@ export function useDiscovery({ announce }: UseDiscoveryOptions) {
       if (update.jobId !== jobIdRef.current) return
       latestRef.current = update
       const { quiet, onSettled } = jobRef.current
-      if (update.error) showErrorNotice(update.error)
-      if (quiet) setIsLookingUp(update.status === 'exploring')
-      else showUpdate(update, setDiscovery, announceRef.current)
+      reportUpdate(jobRef.current, update, {
+        setDiscovery,
+        setIsLookingUp,
+        announce: announceRef.current,
+      })
       if (update.status === 'exploring' || !onSettled) return
       jobRef.current = { quiet }
       onSettled(update)

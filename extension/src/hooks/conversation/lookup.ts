@@ -39,6 +39,20 @@ type LookupDeps = {
 
 type DiscoverAction = { goal: string; synonyms: string[]; answerAfter?: string }
 
+function answerFromLookup(
+  question: string,
+  update: DiscoveryUpdate,
+  turn: TurnActionContext,
+  deps: LookupDeps,
+) {
+  if (!deps.isCurrent()) return
+  deps.onBusy(true)
+  void lookupFollowUp(question, update).then((followUp) => {
+    deps.onBusy(false)
+    if (deps.isCurrent()) deps.ask(followUp, turn.transcript)
+  })
+}
+
 export function startDiscoverAction(
   action: DiscoverAction,
   turn: TurnActionContext,
@@ -48,7 +62,12 @@ export function startDiscoverAction(
   const { goal, synonyms, answerAfter } = action
   if (!answerAfter || isFollowUp) {
     deps.startDiscovery(goal, synonyms, {
-      onSettled: (update) => void rememberDiscovery(turn, update),
+      answerIfMissing: !isFollowUp,
+      onSettled: (update) => {
+        void rememberDiscovery(turn, update)
+        if (isFollowUp || update.status !== 'not-found') return
+        answerFromLookup(turn.transcript || goal, update, turn, deps)
+      },
     })
     return
   }
@@ -56,12 +75,7 @@ export function startDiscoverAction(
     quiet: true,
     onSettled: (update) => {
       void rememberDiscovery(turn, update)
-      if (!deps.isCurrent()) return
-      deps.onBusy(true)
-      void lookupFollowUp(answerAfter, update).then((followUp) => {
-        deps.onBusy(false)
-        if (deps.isCurrent()) deps.ask(followUp, turn.transcript)
-      })
+      answerFromLookup(answerAfter, update, turn, deps)
     },
   })
 }
