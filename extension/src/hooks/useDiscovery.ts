@@ -44,7 +44,7 @@ function describeRecordRoute(result: DiscoveryCandidate, recordAt: number): stri
       ? `go to ${joinSteps(before)}, open any one there`
       : 'open any one of the records there'
   const rest = after.length > 0 ? `, then ${joinSteps(after)}` : ''
-  return `${title} is part of each individual record, not a page of its own. From ${start}, ${reach}${rest}.`
+  return `To get to ${title} from ${start}, ${reach}${rest}.`
 }
 
 function describeProgress(update: DiscoveryUpdate): string {

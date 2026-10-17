@@ -1,4 +1,5 @@
 import type { BackendResult } from '@/lib/backendError'
+import { BUI_OPEN_WELCOME_MESSAGE, type OpenWelcomeRequest } from '@/services/consent/protocol'
 import {
   BUI_CAPTURE_PAGE_MESSAGE,
   type CapturePageRequest,
@@ -203,6 +204,7 @@ interface MessageMap {
   [BUI_TRUSTED_INPUT_MESSAGE]: Entry<TrustedInputRequest, TrustedInputResult>
   [BUI_RESEARCH_MESSAGE]: Entry<ResearchRequest, ResearchedPage[]>
   [BUI_SIGNED_OUT_NOTICE_MESSAGE]: Entry<SignedOutNoticeRequest, BackendResult<SpeechPayload>>
+  [BUI_OPEN_WELCOME_MESSAGE]: Entry<OpenWelcomeRequest>
 
   [BUI_TURN_MESSAGE]: Entry<TurnMessageRequest>
   [BUI_TURN_ABORT_MESSAGE]: Entry<TurnAbortMessageRequest>

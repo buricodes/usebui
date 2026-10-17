@@ -10,6 +10,7 @@ export const LOCAL_STORAGE_KEYS = {
   discoveryAcquisitionModes: 'bui.discovery.acquisitionModes',
   agentJobs: 'bui-agent-jobs',
   micGrantedBefore: 'bui-mic-granted-before',
+  dataConsent: 'bui-data-consent',
   savedConversations: 'bui-saved-conversations',
 } as const
 

@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "vite",
     "build": "node scripts/gen-api/run.mjs && tsc -b && vite build",
+    "build:store": "node scripts/gen-api/run.mjs && tsc -b && vite build --mode store",
     "gen:api": "node scripts/gen-api/run.mjs",
     "page-audit": "node scripts/page-audit/run.mjs",
     "preview": "vite preview",

@@ -1,6 +1,8 @@
 node_modules
 dist
 dist-dev
+dist-store
+bui-store.zip
 dist-ssr
 *.local
 

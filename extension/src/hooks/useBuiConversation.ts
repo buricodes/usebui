@@ -40,6 +40,7 @@ import {
 } from '@/liveChanges/journeyRecorder'
 import type { RecordedTurn } from '@/liveChanges/journeyRecorder'
 import { hasSession } from '@/services/auth/authClient'
+import { withConsent } from '@/services/consent/consent'
 import { loadConversationMemory, saveConversationMemory } from '@/services/memory/memoryClient'
 import { loadPendingReply, savePendingReply } from '@/services/pendingReply/pendingReplyClient'
 import { fadeOutAudio, unlockAudioContext } from '@/services/speech'
@@ -399,14 +400,14 @@ export function useBuiConversation({
     voice.start()
   }
 
-  useVoiceShortcut({ onTrigger: () => void toggleVoiceInput() })
+  useVoiceShortcut({ onTrigger: () => withConsent(toggleVoiceInput)() })
 
   return {
     isUnauthenticated,
     isResearching: isResearching || isLookingUp,
     panel,
     memories,
-    askFromPanel: (text: string) => void sendTurnRequest({ kind: 'typed', text }),
+    askFromPanel: (text: string) => withConsent(() => sendTurnRequest({ kind: 'typed', text }))(),
     speakText: speech.speakAndClearOnFinish,
     activeAgents: jobs.activeJobs,
     discovery,

@@ -7,7 +7,7 @@ import { defineConfig } from 'vite'
 
 import manifest from './manifest.config'
 
-export default defineConfig(({ command }) => ({
+export default defineConfig(({ command, mode }) => ({
   plugins: [react(), tailwindcss(), crx({ manifest })],
   resolve: {
     alias: {
@@ -22,7 +22,7 @@ export default defineConfig(({ command }) => ({
     },
   },
   build: {
-    outDir: command === 'serve' ? 'dist-dev' : 'dist',
+    outDir: command === 'serve' ? 'dist-dev' : mode === 'store' ? 'dist-store' : 'dist',
     rollupOptions: {
       input: { offscreen: path.resolve(__dirname, 'src/offscreen/index.html') },
     },

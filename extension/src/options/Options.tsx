@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
 
-import { PlaceholderPage } from '@/components/PlaceholderPage'
 import { LOCAL_STORAGE_KEYS } from '@/const/storage'
 import { describeException } from '@/lib/backendError'
+import { giveConsent, hasConsent } from '@/services/consent/consent'
 import { micPermission, micSettingsUrl } from '@/services/voice/micPermission'
+
+import { Disclosure, HowToUse } from './Welcome'
 
 type GrantStep = 'checking' | 'ask' | 'allowed' | 'blocked'
 
@@ -124,10 +126,27 @@ function MicrophoneGrant() {
 }
 
 export function Options() {
+  const [agreed, setAgreed] = useState<boolean | null>(null)
+
+  useEffect(() => {
+    void hasConsent().then(setAgreed)
+  }, [])
+
+  function agree() {
+    void giveConsent().then(() => setAgreed(true))
+  }
+
   return (
     <>
-      <PlaceholderPage title="Options" />
-      <MicrophoneGrant />
+      <main className="mx-auto flex w-[min(560px,90vw)] flex-col gap-8 pt-16 pb-40">
+        <header className="flex items-center gap-3">
+          <img src="/icons/icon-48.png" alt="" className="h-10 w-10" />
+          <h1 className="text-lg font-semibold">Welcome to Bui</h1>
+        </header>
+        {agreed === false && <Disclosure onAgree={agree} />}
+        {agreed && <HowToUse />}
+      </main>
+      {agreed && <MicrophoneGrant />}
     </>
   )
 }

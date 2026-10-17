@@ -1,3 +1,5 @@
+import { IS_DEVELOPMENT } from '@/lib/env'
+
 import { warmClerkClient } from './clerkAuth'
 import { registerAnnotateHandler } from './annotateCapture'
 import { registerDiscoveryHandlers } from './discovery'
@@ -7,6 +9,7 @@ import { registerJourneyHandlers } from './handlers/journey'
 import { registerMicHandlers } from './handlers/mic'
 import { registerStoreHandlers } from './handlers/stores'
 import { registerTrustedInputHandlers } from './handlers/trustedInput'
+import { registerWelcomeHandlers } from './handlers/welcome'
 import { registerResearchHandlers } from './handlers/research'
 import { registerTurnHandler } from './handlers/turn'
 import { registerLocateHandler } from './locate'
@@ -33,6 +36,7 @@ registerStoreHandlers()
 registerTurnHandler()
 registerMicHandlers()
 registerJourneyHandlers()
-registerTrustedInputHandlers()
+if (IS_DEVELOPMENT) registerTrustedInputHandlers()
+registerWelcomeHandlers()
 registerResearchHandlers()
 registerOffscreenHandler()

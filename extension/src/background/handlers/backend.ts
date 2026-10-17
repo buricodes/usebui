@@ -14,6 +14,7 @@ import {
   BUI_SPEAK_MESSAGE,
 } from '@/services/speech'
 import { listen } from '@/messaging'
+import { IS_DEVELOPMENT } from '@/lib/env'
 
 import { backendJson } from '../backendFetch'
 import { getSignedInProfile, hasClerkSession } from '../clerkAuth'
@@ -30,9 +31,11 @@ export function registerBackendHandlers() {
       (data) => data?.value,
     ),
   )
-  listen(BUI_TRACE_MESSAGE, (message) => {
-    void backendJson('/api/v1/trace', { json: message })
-  })
+  if (IS_DEVELOPMENT) {
+    listen(BUI_TRACE_MESSAGE, (message) => {
+      void backendJson('/api/v1/trace', { json: message })
+    })
+  }
   listen(BUI_SIGNED_OUT_NOTICE_MESSAGE, async () =>
     mapResult(await fetchSpokenNotice('signed-out'), (speech) => ({
       audio: arrayBufferToBase64(speech.buffer),
