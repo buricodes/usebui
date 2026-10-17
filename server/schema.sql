@@ -12,7 +12,7 @@ CREATE TABLE users (
 
 CREATE TABLE jobs (
     id BIGSERIAL PRIMARY KEY,
-    user_id BIGINT NOT NULL REFERENCES users(id),
+    user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     agent_name TEXT NOT NULL CHECK (agent_name IN ('Wren','Fig','Moss','Ash','Sable')),
     type TEXT NOT NULL,
     status TEXT NOT NULL DEFAULT 'pending'
@@ -38,7 +38,7 @@ CREATE TABLE subscriptions (
     id BIGSERIAL PRIMARY KEY,
     provider TEXT NOT NULL,
     provider_subscription_id TEXT NOT NULL,
-    user_id BIGINT NOT NULL REFERENCES users(id),
+    user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     status TEXT NOT NULL,
 
     product_id TEXT NOT NULL,
