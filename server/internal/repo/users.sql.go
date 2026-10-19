@@ -11,12 +11,59 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const getOldestUserByEmail = `-- name: GetOldestUserByEmail :one
+SELECT id, clerk_id, email, first_name, last_name, image_url, created_at, updated_at, payment_provider_customer_id FROM users WHERE lower(email) = lower($1) ORDER BY id LIMIT 1
+`
+
+func (q *Queries) GetOldestUserByEmail(ctx context.Context, lower string) (User, error) {
+	row := q.db.QueryRow(ctx, getOldestUserByEmail, lower)
+	var i User
+	err := row.Scan(
+		&i.ID,
+		&i.ClerkID,
+		&i.Email,
+		&i.FirstName,
+		&i.LastName,
+		&i.ImageUrl,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.PaymentProviderCustomerID,
+	)
+	return i, err
+}
+
 const getUserByClerkID = `-- name: GetUserByClerkID :one
 SELECT id, clerk_id, email, first_name, last_name, image_url, created_at, updated_at, payment_provider_customer_id FROM users WHERE clerk_id = $1
 `
 
 func (q *Queries) GetUserByClerkID(ctx context.Context, clerkID string) (User, error) {
 	row := q.db.QueryRow(ctx, getUserByClerkID, clerkID)
+	var i User
+	err := row.Scan(
+		&i.ID,
+		&i.ClerkID,
+		&i.Email,
+		&i.FirstName,
+		&i.LastName,
+		&i.ImageUrl,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.PaymentProviderCustomerID,
+	)
+	return i, err
+}
+
+const relinkUser = `-- name: RelinkUser :one
+UPDATE users SET clerk_id = $2, updated_at = now() WHERE id = $1 RETURNING id, clerk_id, email, first_name, last_name, image_url, created_at, updated_at, payment_provider_customer_id
+`
+
+type RelinkUserParams struct {
+	ID      int64
+	ClerkID string
+}
+
+func (q *Queries) RelinkUser(ctx context.Context, arg RelinkUserParams) (User, error) {
+	row := q.db.QueryRow(ctx, relinkUser, arg.ID, arg.ClerkID)
 	var i User
 	err := row.Scan(
 		&i.ID,

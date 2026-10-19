@@ -181,14 +181,18 @@ func TestSpendCaps(t *testing.T) {
 		{"free panels used up for the month", (&fakeStore{}).used(UsageHeavy, 40, now.AddDate(0, 0, -3)), UsageHeavy, true},
 		{"last month's panels do not count", (&fakeStore{}).used(UsageHeavy, 40, now.AddDate(0, -1, 0)), UsageHeavy, false},
 		{"plus has more panels", (&fakeStore{subs: []repo.ActiveSubscriptionsRow{plusSubscription(now.AddDate(0, 0, -3))}}).used(UsageHeavy, 100, now), UsageHeavy, false},
-		{"speech within the day", (&fakeStore{}).used(UsageSpeech, speechPerDay-1, now), UsageSpeech, false},
-		{"speech used up for the day", (&fakeStore{}).used(UsageSpeech, speechPerDay, now), UsageSpeech, true},
+		{"speech within the day", (&fakeStore{}).used(UsageSpeech, speechPerDayFree-1, now), UsageSpeech, false},
+		{"speech used up for the day", (&fakeStore{}).used(UsageSpeech, speechPerDayFree, now), UsageSpeech, true},
+		{"plus gets more speech", (&fakeStore{subs: []repo.ActiveSubscriptionsRow{plusSubscription(now.AddDate(0, 0, -3))}}).used(UsageSpeech, speechPerDayFree, now), UsageSpeech, false},
+		{"listening within the day", (&fakeStore{}).used(UsageListen, listenPerDayFree-1, now), UsageListen, false},
+		{"listening used up for the day", (&fakeStore{}).used(UsageListen, listenPerDayFree, now), UsageListen, true},
+		{"yesterday's listening does not count", (&fakeStore{}).used(UsageListen, listenPerDayFree, now.AddDate(0, 0, -1)), UsageListen, false},
 		{"out of questions long ago", (&fakeStore{}).used(usageQuestion, 40, now.AddDate(0, 0, -3)), UsageSpeech, true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			err := newTestService(tc.store).Spend(context.Background(), 1, tc.kind)
-			refused := errors.Is(err, ErrTooMany) || errors.Is(err, ErrLimitReached)
+			refused := errors.Is(err, ErrTooMany) || errors.Is(err, ErrLimitReached) || errors.Is(err, ErrDailyVoice)
 			if refused != tc.refused {
 				t.Fatalf("refused %v, want %v (err %v)", refused, tc.refused, err)
 			}
@@ -201,4 +205,115 @@ func boolInt(b bool) int {
 		return 1
 	}
 	return 0
+}
+
+type countingStore struct {
+	*fakeStore
+	lookups int
+}
+
+func (c *countingStore) ActiveSubscriptions(ctx context.Context, userID int64) ([]repo.ActiveSubscriptionsRow, error) {
+	c.lookups++
+	return c.fakeStore.ActiveSubscriptions(ctx, userID)
+}
+
+func countingService(store *countingStore) *Service {
+	s := NewService(store, nil, setting.PlanAllowances{Free: setting.PlanAllowance{Questions: 40, PerDay: 10}})
+	s.now = func() time.Time { return now }
+	return s
+}
+
+func TestAllowedRemembersAPassForAWhile(t *testing.T) {
+	store := &countingStore{fakeStore: &fakeStore{}}
+	s := countingService(store)
+	for range 3 {
+		if err := s.Allowed(context.Background(), 1); err != nil {
+			t.Fatalf("allowed: %v", err)
+		}
+	}
+	if store.lookups != 1 {
+		t.Fatalf("plan looked up %d times, want 1", store.lookups)
+	}
+}
+
+func TestAllowedDoesNotRememberARefusal(t *testing.T) {
+	store := &countingStore{fakeStore: (&fakeStore{}).used(usageQuestion, 40, now.Add(-time.Hour))}
+	s := countingService(store)
+	for range 2 {
+		if err := s.Allowed(context.Background(), 1); !errors.Is(err, ErrLimitReached) {
+			t.Fatalf("got %v, want the limit", err)
+		}
+	}
+	if store.lookups != 2 {
+		t.Fatalf("plan looked up %d times, want 2", store.lookups)
+	}
+}
+
+func TestAQuestionCountsAsAPassedCheck(t *testing.T) {
+	store := &countingStore{fakeStore: &fakeStore{}}
+	s := countingService(store)
+	if _, err := s.Ask(context.Background(), 1, true); err != nil {
+		t.Fatalf("ask: %v", err)
+	}
+	if err := s.Allowed(context.Background(), 1); err != nil {
+		t.Fatalf("allowed: %v", err)
+	}
+	if store.lookups != 1 {
+		t.Fatalf("plan looked up %d times, want 1", store.lookups)
+	}
+}
+
+func TestATaskGetsAFixedNumberOfStepsPerQuestion(t *testing.T) {
+	s := countingService(&countingStore{fakeStore: &fakeStore{}})
+	if _, err := s.Ask(context.Background(), 1, true); err != nil {
+		t.Fatalf("ask: %v", err)
+	}
+	for step := range agentStepsPerQuestion {
+		if err := s.AgentStep(context.Background(), 1); err != nil {
+			t.Fatalf("step %d refused: %v", step, err)
+		}
+	}
+	if err := s.AgentStep(context.Background(), 1); !errors.Is(err, ErrTaskStepsUsed) {
+		t.Fatalf("got %v, want the steps used up", err)
+	}
+	if _, err := s.Ask(context.Background(), 1, true); err != nil {
+		t.Fatalf("ask again: %v", err)
+	}
+	if err := s.AgentStep(context.Background(), 1); err != nil {
+		t.Fatalf("a new question should give new steps: %v", err)
+	}
+}
+
+func TestStepsAfterARestartAreLimitedToo(t *testing.T) {
+	s := countingService(&countingStore{fakeStore: &fakeStore{}})
+	for range agentStepsUnseen {
+		if err := s.AgentStep(context.Background(), 2); err != nil {
+			t.Fatalf("refused early: %v", err)
+		}
+	}
+	if err := s.AgentStep(context.Background(), 2); !errors.Is(err, ErrTaskStepsUsed) {
+		t.Fatalf("got %v, want the steps used up", err)
+	}
+}
+
+func TestStepsDoNotPileUpWithoutLimit(t *testing.T) {
+	s := countingService(&countingStore{fakeStore: &fakeStore{}})
+	for range 10 {
+		s.agents.grant(3)
+	}
+	taken := 0
+	for s.AgentStep(context.Background(), 3) == nil {
+		taken++
+	}
+	if taken != agentStepsBank {
+		t.Fatalf("took %d steps, want the bank of %d", taken, agentStepsBank)
+	}
+}
+
+func TestAnExhaustedPlanGetsNoSteps(t *testing.T) {
+	store := &countingStore{fakeStore: (&fakeStore{}).used(usageQuestion, 40, now.Add(-time.Hour))}
+	s := countingService(store)
+	if err := s.AgentStep(context.Background(), 4); !errors.Is(err, ErrLimitReached) {
+		t.Fatalf("got %v, want the plan limit", err)
+	}
 }

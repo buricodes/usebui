@@ -11,11 +11,13 @@ import (
 	"server-bui/internal/models"
 	"server-bui/internal/repo"
 	"server-bui/pkg/setting"
+	"server-bui/pkg/ttlcache"
 )
 
 var (
 	ErrLimitReached = errors.New("plan: no questions left")
 	ErrTooMany      = errors.New("plan: too many requests of this kind")
+	ErrDailyVoice   = errors.New("plan: today's voice allowance is used")
 )
 
 const (
@@ -24,11 +26,17 @@ const (
 	usageProactive       = "proactive"
 	UsageHeavy           = "heavy"
 	UsageSpeech          = "speech"
+	UsageListen          = "listen"
 	followUpWindow       = 10 * time.Minute
 	sameAnswerWindow     = 2 * time.Minute
 	proactiveWindow      = time.Hour
-	proactivePerQuestion = 5
-	speechPerDay         = 150
+	proactivePerQuestion = 3
+	speechPerDayFree     = 40
+	speechPerDayPaid     = 150
+	listenPerDayFree     = 40
+	listenPerDayPaid     = 300
+	allowedFor           = 30 * time.Second
+	allowedUsers         = 10000
 )
 
 type store interface {
@@ -43,10 +51,20 @@ type Service struct {
 	products   map[string]models.PlanName
 	allowances setting.PlanAllowances
 	now        func() time.Time
+	allowed    *ttlcache.Cache[int64, bool]
+	agents     *agentBudget
+	locks      userLocks
 }
 
 func NewService(store store, products map[string]models.PlanName, allowances setting.PlanAllowances) *Service {
-	return &Service{store: store, products: products, allowances: allowances, now: time.Now}
+	return &Service{
+		store:      store,
+		products:   products,
+		allowances: allowances,
+		now:        time.Now,
+		allowed:    ttlcache.New[int64, bool](allowedFor, allowedUsers),
+		agents:     newAgentBudget(),
+	}
 }
 
 type period struct {
@@ -92,6 +110,8 @@ func (s *Service) addFreeLimits(ctx context.Context, userID int64, status models
 }
 
 func (s *Service) Ask(ctx context.Context, userID int64, counted bool) (models.PlanStatus, error) {
+	unlock := s.locks.lock(userID)
+	defer unlock()
 	if !counted {
 		return s.proactive(ctx, userID)
 	}
@@ -105,6 +125,8 @@ func (s *Service) Ask(ctx context.Context, userID int64, counted bool) (models.P
 	if err := s.add(ctx, userID, usageQuestion); err != nil {
 		return status, err
 	}
+	s.allowed.Put(userID, true)
+	s.agents.grant(userID)
 	status.QuestionsLeft--
 	if !status.Paid() {
 		status.TodayLeft--
@@ -135,11 +157,37 @@ func (s *Service) proactive(ctx context.Context, userID int64) (models.PlanStatu
 }
 
 func (s *Service) Allowed(ctx context.Context, userID int64) error {
-	_, err := s.followUpStatus(ctx, userID)
-	return err
+	if _, ok := s.allowed.Get(userID); ok {
+		return nil
+	}
+	if _, err := s.followUpStatus(ctx, userID); err != nil {
+		return err
+	}
+	s.allowed.Put(userID, true)
+	return nil
+}
+
+func dailyLimit(kind string, plan models.PlanName) (int, bool) {
+	paid := plan != models.PlanNameFree
+	switch kind {
+	case UsageSpeech:
+		return pick(paid, speechPerDayPaid, speechPerDayFree), true
+	case UsageListen:
+		return pick(paid, listenPerDayPaid, listenPerDayFree), true
+	}
+	return 0, false
+}
+
+func pick(paid bool, paidLimit, freeLimit int) int {
+	if paid {
+		return paidLimit
+	}
+	return freeLimit
 }
 
 func (s *Service) Spend(ctx context.Context, userID int64, kind string) error {
+	unlock := s.locks.lock(userID)
+	defer unlock()
 	if _, err := s.followUpStatus(ctx, userID); err != nil {
 		return err
 	}
@@ -148,15 +196,16 @@ func (s *Service) Spend(ctx context.Context, userID int64, kind string) error {
 		return err
 	}
 	since, limit := p.since, s.allowanceFor(p.plan).Questions
-	if kind == UsageSpeech {
-		since, limit = startOfDay(s.now()), speechPerDay
+	refusal := ErrTooMany
+	if daily, ok := dailyLimit(kind, p.plan); ok {
+		since, limit, refusal = startOfDay(s.now()), daily, ErrDailyVoice
 	}
 	used, err := s.count(ctx, userID, kind, since)
 	if err != nil {
 		return err
 	}
 	if used >= limit {
-		return ErrTooMany
+		return refusal
 	}
 	return s.add(ctx, userID, kind)
 }

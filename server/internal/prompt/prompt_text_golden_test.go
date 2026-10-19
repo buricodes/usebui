@@ -16,6 +16,8 @@ func TestPromptTextIsUnchanged(t *testing.T) {
 		"frame_reader":       FrameReaderInstruction,
 		"acknowledgment":     AcknowledgmentSystemInstruction,
 		"field_value":        FieldValueSystemInstruction,
+		"fill_plan":          FillPlanSystemInstruction,
+		"task_steps":         TaskStepsSystemInstruction,
 		"locate":             locateSystemInstruction,
 		"panel":              PanelSystemInstruction,
 		"memory_writer":      MemoryWriterInstruction,

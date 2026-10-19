@@ -10,6 +10,7 @@ import (
 	"server-bui/global"
 	"server-bui/internal/service/anthropic"
 	"server-bui/internal/service/plan"
+	"server-bui/pkg/apperr"
 	"server-bui/pkg/response"
 )
 
@@ -48,6 +49,16 @@ func RefusePlan(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, plan.ErrLimitReached):
 		response.Fail(c, http.StatusPaymentRequired, "no questions left on this plan")
+	case errors.Is(err, plan.ErrTaskStepsUsed):
+		used := apperr.FromStatus(http.StatusTooManyRequests, "task steps used")
+		used.Retryable = false
+		used.Message = "That task used all the steps I get for one question. Ask me again and I'll carry on."
+		response.Error(c, used)
+	case errors.Is(err, plan.ErrDailyVoice):
+		voice := apperr.FromStatus(http.StatusTooManyRequests, "daily voice allowance used")
+		voice.Retryable = false
+		voice.Message = "That's my voice allowance for today. It resets tomorrow, and you can still type to me."
+		response.Error(c, voice)
 	case errors.Is(err, plan.ErrTooMany):
 		global.Logger.Warn("plan usage cap reached", "path", c.FullPath(), "error", err)
 		response.Fail(c, http.StatusTooManyRequests, "too many requests, try again later")

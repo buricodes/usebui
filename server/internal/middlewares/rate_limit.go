@@ -28,6 +28,8 @@ var (
 		"/api/v1/decide":        {perMinute: 60, burst: 30},
 		"/api/v1/discover/step": {perMinute: 60, burst: 30},
 		"/api/v1/field-value":   {perMinute: 30, burst: 15},
+		"/api/v1/fill-plan":     {perMinute: 10, burst: 5},
+		"/api/v1/task-steps":    {perMinute: 10, burst: 5},
 	}
 )
 

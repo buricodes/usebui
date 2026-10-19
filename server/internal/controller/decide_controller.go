@@ -24,6 +24,7 @@ func (dc *DecideController) Decide(c *gin.Context) {
 		response.Fail(c, http.StatusBadRequest, "invalid decide request: "+err.Error())
 		return
 	}
+	models.CapContext(&req.Context)
 
 	result, err := dc.jevService.DecideNextAction(c.Request.Context(), req)
 	if err != nil {

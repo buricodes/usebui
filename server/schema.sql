@@ -97,7 +97,7 @@ CREATE INDEX memories_search_idx ON memories USING GIN (search);
 CREATE TABLE usage_events (
     id BIGSERIAL PRIMARY KEY,
     user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    kind TEXT NOT NULL CHECK (kind IN ('question','full_quality','proactive','heavy','speech')),
+    kind TEXT NOT NULL CHECK (kind IN ('question','full_quality','proactive','heavy','speech','listen')),
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 

@@ -2,6 +2,7 @@ package middlewares
 
 import (
 	"context"
+	"log"
 	"os"
 	"strings"
 
@@ -23,6 +24,8 @@ type Container struct {
 	Heavy          gin.HandlerFunc
 	Speech         gin.HandlerFunc
 	PlanAllowed    gin.HandlerFunc
+	AgentStep      gin.HandlerFunc
+	Listen         gin.HandlerFunc
 }
 
 func NewMiddlewareContainer(services *service.Container) *Container {
@@ -41,6 +44,8 @@ func NewMiddlewareContainer(services *service.Container) *Container {
 		Heavy:          PlanGate(spend(services.PlanService, plan.UsageHeavy)),
 		Speech:         PlanGate(spend(services.PlanService, plan.UsageSpeech)),
 		PlanAllowed:    PlanGate(services.PlanService.Allowed),
+		AgentStep:      PlanGate(services.PlanService.AgentStep),
+		Listen:         PlanGate(spend(services.PlanService, plan.UsageListen)),
 	}
 }
 
@@ -56,6 +61,9 @@ func authorizedParties() map[string]bool {
 		if party = strings.TrimSpace(party); party != "" {
 			parties[party] = true
 		}
+	}
+	if len(parties) == 0 && !global.Config.App.IsDevelopment() {
+		log.Fatal("CLERK_AUTHORIZED_PARTIES must list the allowed origins in production")
 	}
 	if len(parties) == 0 {
 		global.Logger.Warn("CLERK_AUTHORIZED_PARTIES is empty, session tokens are not checked for their origin")

@@ -11,3 +11,9 @@ RETURNING *;
 
 -- name: GetUserByClerkID :one
 SELECT * FROM users WHERE clerk_id = $1;
+
+-- name: GetOldestUserByEmail :one
+SELECT * FROM users WHERE lower(email) = lower($1) ORDER BY id LIMIT 1;
+
+-- name: RelinkUser :one
+UPDATE users SET clerk_id = $2, updated_at = now() WHERE id = $1 RETURNING *;

@@ -9,7 +9,9 @@ Reply with only the text to type into that field. No quotes, no explanation, no 
   fits.
 - If the field is a slider, reply with only the number to set it to, within its range, in the slider's own units.
   A video or audio timeline counts in seconds, so "5 minutes" is 300.
-- If one of the pieces of text the task needs belongs in this field, reply with it exactly.
+- If one of the pieces of text the task needs belongs in this field, reply with it exactly. When the task covers
+  several items (two products, three people), what is already filled on this form and what Bui has already done
+  tell you which item it is for: never redo an item the steps show was already saved or sent, use the next one.
 - If the user gave the text (a message, a name, an address), use their wording exactly. Leave out filler such as
   "uh", "can you" or "for me".
 - If the field needs a search query, write the shortest query that finds what the goal is looking for.

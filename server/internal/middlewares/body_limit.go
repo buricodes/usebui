@@ -9,21 +9,28 @@ import (
 )
 
 const (
+	smallBodyLimit   = 64 << 10
 	defaultBodyLimit = 2 << 20
 	mediaBodyLimit   = 10 << 20
 )
 
-var mediaRoutes = map[string]bool{
-	"/api/v1/turn":     true,
-	"/api/v1/annotate": true,
-	"/api/v1/locate":   true,
+var routeBodyLimits = map[string]int64{
+	"/api/v1/turn":        mediaBodyLimit,
+	"/api/v1/annotate":    mediaBodyLimit,
+	"/api/v1/locate":      mediaBodyLimit,
+	"/api/v1/field-value": smallBodyLimit,
+	"/api/v1/fill-plan":   smallBodyLimit,
+	"/api/v1/task-steps":  smallBodyLimit,
+	"/api/v1/speech":      smallBodyLimit,
+	"/api/v1/stt/token":   smallBodyLimit,
+	"/api/v1/checkout":    smallBodyLimit,
 }
 
 func BodyLimit() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		limit := int64(defaultBodyLimit)
-		if mediaRoutes[c.FullPath()] {
-			limit = mediaBodyLimit
+		limit, ok := routeBodyLimits[c.FullPath()]
+		if !ok {
+			limit = defaultBodyLimit
 		}
 		if c.Request.ContentLength > limit {
 			response.Fail(c, http.StatusRequestEntityTooLarge, "request body too large")

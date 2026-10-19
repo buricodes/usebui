@@ -22,6 +22,7 @@ func fastAnthropic() setting.AnthropicSettings {
 		fast.Model = fast.FastModel
 	}
 	fast.Effort = ""
+	fast.DisableThinking = true
 	return fast
 }
 

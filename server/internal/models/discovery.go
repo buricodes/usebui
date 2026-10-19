@@ -24,8 +24,8 @@ type DiscoverPage struct {
 }
 
 type DiscoverStepRequest struct {
-	Goal     string       `json:"goal" binding:"required"`
-	Synonyms []string     `json:"synonyms,omitempty"`
+	Goal     string       `json:"goal" binding:"required,max=2000"`
+	Synonyms []string     `json:"synonyms,omitempty" binding:"max=20,dive,max=200"`
 	Page     DiscoverPage `json:"page"`
 }
 

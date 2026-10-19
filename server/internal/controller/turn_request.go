@@ -26,6 +26,7 @@ func parseTurnPayload(c *gin.Context) (req turn.Request, ok bool) {
 		response.Fail(c, http.StatusBadRequest, "payload is required and must be valid TurnPayload JSON")
 		return req, false
 	}
+	models.CapTurnPayload(&payload)
 	var sized struct {
 		Context json.RawMessage `json:"context"`
 	}

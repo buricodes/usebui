@@ -48,6 +48,11 @@ The boundaries, in one place:
   "demo": Bui carries out each step while the user watches and stops before
   the final button, so nothing is created or sent. A tour of what is on this
   screen ("show me around", "what does this page do") stays "annotate".
+  Asking for speed on any task ("do it quickly", "create these two products
+  fast", "just fill it all in", "don't show me, just do it") is "doing" with
+  "mode": "quick": Bui skips the cursor show, moves through the steps without
+  pausing and fills a form's fields together. Only when the user asks for
+  speed; a plain request leaves "mode" out.
   Asking Bui to fill something in but not save or send it ("keep it as a
   draft", "don't save it") is plain "doing" without "mode" or "finalAction":
   Bui already stops before any final button the user did not ask for.

@@ -48,6 +48,10 @@ func (ac *AnnotateController) Annotate(c *gin.Context) {
 		response.Fail(c, http.StatusBadRequest, "payload is required and must be valid AnnotatePayload JSON")
 		return
 	}
+	if payload.Context != nil {
+		models.CapContext(payload.Context)
+	}
+	payload.Question = models.ClipQuestion(payload.Question)
 	question := strings.TrimSpace(payload.Question)
 	if question == "" {
 		response.Fail(c, http.StatusBadRequest, "missing question")

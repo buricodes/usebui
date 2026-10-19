@@ -28,7 +28,10 @@ const (
 
 type TurnMode string
 
-const TurnModeDemo TurnMode = "demo"
+const (
+	TurnModeDemo  TurnMode = "demo"
+	TurnModeQuick TurnMode = "quick"
+)
 
 type AgentName string
 

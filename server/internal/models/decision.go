@@ -2,11 +2,11 @@ package models
 
 type DecideRequest struct {
 	Context         BrowserContext   `json:"context"`
-	UserRequest     string           `json:"userRequest"`
-	UserWords       string           `json:"userWords,omitempty"`
+	UserRequest     string           `json:"userRequest" binding:"max=2000"`
+	UserWords       string           `json:"userWords,omitempty" binding:"max=8000"`
 	LastInteraction *LastInteraction `json:"lastInteraction,omitempty"`
-	FocusRefs       []string         `json:"focusRefs,omitempty"`
-	SelectedRefs    []string         `json:"selectedRefs,omitempty"`
+	FocusRefs       []string         `json:"focusRefs,omitempty" binding:"max=300"`
+	SelectedRefs    []string         `json:"selectedRefs,omitempty" binding:"max=300"`
 	TaskID          string           `json:"taskId,omitempty"`
 }
 
@@ -48,15 +48,22 @@ type DecideResult struct {
 	InputTokens         int                `json:"inputTokens"`
 }
 
+type FormValue struct {
+	Label string `json:"label" binding:"max=300"`
+	Value string `json:"value" binding:"max=400"`
+}
+
 type FieldValueRequest struct {
-	Goal        string            `json:"goal" binding:"required"`
-	UserWords   string            `json:"userWords,omitempty"`
-	FieldLabel  string            `json:"fieldLabel" binding:"required"`
-	Placeholder string            `json:"placeholder,omitempty"`
-	FieldKind   string            `json:"fieldKind,omitempty"`
-	Values      map[string]string `json:"values,omitempty"`
-	Options     []string          `json:"options,omitempty"`
+	Goal        string            `json:"goal" binding:"required,max=2000"`
+	UserWords   string            `json:"userWords,omitempty" binding:"max=8000"`
+	FieldLabel  string            `json:"fieldLabel" binding:"required,max=500"`
+	Placeholder string            `json:"placeholder,omitempty" binding:"max=500"`
+	FieldKind   string            `json:"fieldKind,omitempty" binding:"max=40"`
+	Values      map[string]string `json:"values,omitempty" binding:"max=30,dive,keys,max=100,endkeys,max=8000"`
+	Options     []string          `json:"options,omitempty" binding:"max=100,dive,max=300"`
 	Range       *SliderRange      `json:"range,omitempty"`
+	FormValues  []FormValue       `json:"formValues,omitempty" binding:"max=20,dive"`
+	Progress    []string          `json:"progress,omitempty" binding:"max=12,dive,max=500"`
 }
 
 type SliderRange struct {
@@ -68,6 +75,48 @@ type SliderRange struct {
 
 type FieldValueResponse struct {
 	Value string `json:"value"`
+}
+
+type FillPlanField struct {
+	Ref         string   `json:"ref" binding:"required,max=20"`
+	Label       string   `json:"label" binding:"max=500"`
+	Placeholder string   `json:"placeholder,omitempty" binding:"max=500"`
+	Kind        string   `json:"kind,omitempty" binding:"max=40"`
+	Options     []string `json:"options,omitempty" binding:"max=100,dive,max=300"`
+	Required    bool     `json:"required,omitempty"`
+}
+
+type FillPlanRequest struct {
+	Goal       string            `json:"goal" binding:"required,max=2000"`
+	UserWords  string            `json:"userWords,omitempty" binding:"max=8000"`
+	Values     map[string]string `json:"values,omitempty" binding:"max=30,dive,keys,max=100,endkeys,max=8000"`
+	Fields     []FillPlanField   `json:"fields" binding:"required,min=1,max=12,dive"`
+	FormValues []FormValue       `json:"formValues,omitempty" binding:"max=20,dive"`
+	Progress   []string          `json:"progress,omitempty" binding:"max=12,dive,max=500"`
+}
+
+type FillPlanEntry struct {
+	Ref   string `json:"ref"`
+	Value string `json:"value"`
+}
+
+type FillPlanResponse struct {
+	Fills []FillPlanEntry `json:"fills"`
+}
+
+type TaskStepsRequest struct {
+	Goal      string            `json:"goal" binding:"required,max=2000"`
+	UserWords string            `json:"userWords,omitempty" binding:"max=8000"`
+	Values    map[string]string `json:"values,omitempty" binding:"max=30,dive,keys,max=100,endkeys,max=8000"`
+}
+
+type TaskStepsResponse struct {
+	Steps []string `json:"steps"`
+}
+
+type PlannedTaskSteps struct {
+	Results int      `json:"results"`
+	Steps   []string `json:"steps"`
 }
 
 type LocateRequest struct {
