@@ -13,6 +13,31 @@ function createBackgroundClerkClient() {
 }
 
 let clerkClientPromise: ReturnType<typeof createBackgroundClerkClient> | null = null
+let heldToken: { token: string; expiresAt: number } | null = null
+
+const TOKEN_REUSE_MARGIN_MS = 15_000
+
+export function tokenExpiry(token: string): number {
+  try {
+    const payload = token.split('.')[1] ?? ''
+    const claims = JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/'))) as {
+      exp?: unknown
+    }
+    return typeof claims.exp === 'number' ? claims.exp * 1000 : 0
+  } catch {
+    return 0
+  }
+}
+
+function reusableToken(): string | null {
+  if (!heldToken || heldToken.expiresAt - Date.now() < TOKEN_REUSE_MARGIN_MS) return null
+  return heldToken.token
+}
+
+function holdToken(token: string | null): string | null {
+  heldToken = token ? { token, expiresAt: tokenExpiry(token) } : null
+  return token
+}
 
 function getClerkClient() {
   if (!clerkClientPromise) clerkClientPromise = createBackgroundClerkClient()
@@ -21,6 +46,7 @@ function getClerkClient() {
 
 function invalidateClerkClient(): void {
   clerkClientPromise = null
+  heldToken = null
 }
 
 export function warmClerkClient(): void {
@@ -46,6 +72,7 @@ export async function hasClerkSession(): Promise<boolean> {
 
     invalidateClerkClient()
     clerk = await readySessionClerk()
+    if (!clerk?.session) heldToken = null
     return !!clerk?.session
   } catch {
     invalidateClerkClient()
@@ -55,6 +82,8 @@ export async function hasClerkSession(): Promise<boolean> {
 
 async function getClerkSessionToken(): Promise<string | null> {
   if (!CLERK_PUBLISHABLE_KEY) return null
+  const reusable = reusableToken()
+  if (reusable) return reusable
 
   try {
     let clerk = await readySessionClerk()
@@ -62,8 +91,8 @@ async function getClerkSessionToken(): Promise<string | null> {
       invalidateClerkClient()
       clerk = await readySessionClerk()
     }
-    if (!clerk?.session) return null
-    return await clerk.session.getToken()
+    if (!clerk?.session) return holdToken(null)
+    return holdToken(await clerk.session.getToken())
   } catch {
     invalidateClerkClient()
     return null

@@ -54,10 +54,16 @@ import {
 } from '@/services/auth/protocol'
 import {
   BUI_DECIDE_MESSAGE,
+  BUI_FILL_PLAN_MESSAGE,
   BUI_GENERATE_CONTENT_MESSAGE,
+  BUI_TASK_STEPS_MESSAGE,
   type DecideMessageRequest,
   type DecideResult,
+  type FillPlanMessageRequest,
+  type FillPlanResponse,
   type GenerateContentMessageRequest,
+  type TaskStepsMessageRequest,
+  type TaskStepsResponse,
 } from '@/services/decide/protocol'
 import {
   BUI_DISCOVERY_CANCEL_MESSAGE,
@@ -196,6 +202,8 @@ interface MessageMap {
   [BUI_PROFILE_MESSAGE]: Entry<ProfileRequest, SignedInProfile | null>
   [BUI_DECIDE_MESSAGE]: Entry<DecideMessageRequest, BackendResult<DecideResult>>
   [BUI_GENERATE_CONTENT_MESSAGE]: Entry<GenerateContentMessageRequest, BackendResult<unknown>>
+  [BUI_FILL_PLAN_MESSAGE]: Entry<FillPlanMessageRequest, BackendResult<FillPlanResponse>>
+  [BUI_TASK_STEPS_MESSAGE]: Entry<TaskStepsMessageRequest, BackendResult<TaskStepsResponse>>
   [BUI_LOCATE_MESSAGE]: Entry<LocateMessageRequest, BackendResult<LocateResult | null>>
   [BUI_TRACE_MESSAGE]: Entry<TraceMessageRequest>
   [BUI_LIST_MEMORIES_MESSAGE]: Entry<ListMemoriesRequest, ListMemoriesResponse>

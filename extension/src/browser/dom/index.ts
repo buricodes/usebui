@@ -3,6 +3,7 @@ export { getElementState, isDisabled, isNativeCheckable, isSwitchedOn } from './
 export {
   FILLABLE_SELECTOR,
   fieldLabelHints,
+  fieldCaption,
   getFieldLabel,
   isEditableTarget,
   isSecretField,

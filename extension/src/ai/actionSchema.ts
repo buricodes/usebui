@@ -1,4 +1,4 @@
-import { FINAL_VERBS } from '@/ai/turnAction'
+import { DOING_MODES, FINAL_VERBS } from '@/ai/turnAction'
 import type { TurnAction } from '@/ai/turnAction'
 import { normalizeUrl } from '@/discovery/urls'
 import { AGENT_NAMES } from '@/session/agentJob'
@@ -44,7 +44,7 @@ const ACTION_READERS: Record<string, ActionReader> = {
           goal: raw.goal,
           values: parseValues(raw.values),
           finalAction: isOneOf(FINAL_VERBS, raw.finalAction) ? raw.finalAction : undefined,
-          mode: raw.mode === 'demo' ? 'demo' : undefined,
+          mode: isOneOf(DOING_MODES, raw.mode) ? raw.mode : undefined,
           answerAfter: filledText(raw.answerAfter),
         }
       : null,

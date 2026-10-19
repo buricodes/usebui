@@ -57,7 +57,7 @@ export default defineManifest(({ mode }) => {
       },
       {
         matches: ['<all_urls>'],
-        js: ['src/content/permissionWatch.ts'],
+        js: ['src/content/permissionWatch.ts', 'src/content/networkWatch.ts'],
         run_at: 'document_start',
         world: 'MAIN',
       },

@@ -12,7 +12,9 @@ import {
 import type { ContextSnapshot } from '@/browser/context/domTree'
 import { diffContextSnapshots, formatChangesForModel } from '@/browser/context/diffContext'
 import type { ContextChange } from '@/browser/context/diffContext'
+import type { FinalVerb } from '@/ai/turnAction'
 import type { BackendResult } from '@/lib/backendError'
+import { isFullyOnScreen } from '@/lib/geometry'
 import { truncate } from '@/lib/text'
 import { diffTripwires, expandedByAction, readTripwires } from '@/execution/outcome/tripwires'
 import type { TripwireState } from '@/execution/outcome/tripwires'
@@ -26,7 +28,24 @@ import { buildCheckpoint } from '@/session/doingTask'
 import type { DoingTask } from '@/session/doingTask'
 import { waitForSettle } from '@/verification/waitForSettle'
 
+import { beginPace } from '@/lib/pace'
+
 import { buildJevAction } from './buildJevAction'
+import type { ValueSource } from './buildJevAction'
+import {
+  continuesForm,
+  FORM_CONTINUES,
+  FORM_NOT_SAVED,
+  changesForm,
+  FORM_NOT_SAVED_AT_END,
+  leavesForm,
+  STEP_NOT_STARTED,
+  LIST_STILL_OPEN,
+  listLeftOpen,
+} from './formFlow'
+import { formAround } from './formValues'
+import { applyFills, describeBatchResult, planRestOfForm, planWholeForm } from './formBatch'
+import type { PlannedFill } from './formBatch'
 import { describeLostField, FieldLedger, readFieldValues } from './fieldLedger'
 import { FocusScopes } from './focusScopes'
 import { describeJevStep } from './jevSummary'
@@ -57,22 +76,79 @@ import type {
   JevLoopParams,
   JevStepRecord,
 } from './jevTypes'
-import { checkAction, confirmFinalAction, keepsAsDraft } from './safetyGate'
+import { allowedFinalVerbs, checkAction, keepsAsDraft } from './safetyGate'
+import type { GateVerdict } from './safetyGate'
 import { actionTarget, MAX_DECISIONS, MAX_ITERATIONS } from './stepTypes'
 import type { StepResult } from './stepTypes'
 
 const MAX_LABEL_CHARS = 60
 const MAX_RECOVERY_ATTEMPTS = 2
+const MAX_NUDGES = 3
+const MAX_PROGRESS_STEPS = 12
+const MAX_PROGRESS_CHARS = 480
+const MAX_FORM_ERROR_FIXES = 4
+const STATUS_PREFIX = 'status or alert message: '
 const MAX_STEPS_WITHOUT_CHANGE = 3
 const MAX_VISION_USES = 2
 const RECOVERY_SCROLL_SHARE = 0.8
 const ACTIONABLE_SELECTOR =
   'a[href], button, input, textarea, select, [contenteditable="true"], [role="button"], [role="link"], [role="tab"], [role="menuitem"], [role="option"], [role="checkbox"], [role="radio"], [role="row"], [role="textbox"]'
 const LATE_CHANGE_PREFIX = 'after the previous step settled, '
+
+function linesForModel(changes: ContextChange[], lateChanges: ContextChange[]): string[] {
+  return [
+    ...formatChangesForModel(changes),
+    ...formatChangesForModel(lateChanges).map((line) => LATE_CHANGE_PREFIX + line),
+  ]
+}
 const LIVE_NOTE_EVENTS = new Set(['vision', 'field retry'])
 
 function labelFor(target: string): string {
   return truncate(describeRefTarget(toRef(target)), MAX_LABEL_CHARS)
+}
+
+function alreadyDoneNote(action: ExecutableAction): string {
+  const target = actionTarget(action)
+  const what = target ? `"${labelFor(target)}"` : 'That step'
+  return `${what} is already done, there is nothing to repeat. Carry on with what is left of the task, or finish if nothing is.`
+}
+
+function progressOf(steps: JevStepRecord[]): string[] {
+  return steps.slice(-MAX_PROGRESS_STEPS).map((step) => {
+    const status = [...step.tripwires, ...step.changes].find((line) =>
+      line.startsWith(STATUS_PREFIX),
+    )
+    const said = status
+      ? `, and the page said "${truncate(status.slice(STATUS_PREFIX.length), MAX_LABEL_CHARS)}"`
+      : ''
+    return truncate(describeJevStep(step) + said, MAX_PROGRESS_CHARS)
+  })
+}
+
+function lastRepeatIndex(
+  history: HistoryEntry[],
+  action: ExecutableAction,
+  fingerprint: string | undefined,
+): number {
+  for (let index = history.length - 1; index >= 0; index--) {
+    const entry = history[index]
+    if (entry && isRepeat(action, fingerprint, entry)) return index
+  }
+  return -1
+}
+
+function closedByLastStep(steps: JevStepRecord[]): boolean {
+  return !!steps.at(-1)?.tripwires.some((line) => line.includes('expanded: true → false'))
+}
+
+function secretNote(label: string): string {
+  return `Bui never types into "${label}" (a password or other secret): leave it for the user and carry on with the rest of the task.`
+}
+
+function isScrollToVisible(action: ExecutableAction): boolean {
+  if (action.type !== 'scroll') return false
+  const element = resolveByRef(toRef(action.target))
+  return !!element && isFullyOnScreen(element.getBoundingClientRect())
 }
 
 function uncappedSnapshot(): { snapshot: ContextSnapshot; ms: number } {
@@ -169,15 +245,23 @@ class JevRun {
   private retriedForField = false
   private stepsWithoutChange = 0
   private recoveryAttempts = 0
+  private nudges = 0
+  private formContinues = false
+  private formErrorFixes = 0
+  private unsavedForm: Element | null = null
+  private startNoted = false
+  private readonly warnedForms = new Set<Element>()
+  private readonly retried = new Set<string>()
   private visionUses = 0
   private pendingVision: DecideResult | null = null
   private pageMapMs = 0
-  private readonly allowedFinalAction: ReturnType<typeof confirmFinalAction>
+  private readonly offeredFields = new Set<HTMLElement>()
+  private readonly allowedFinals: Set<FinalVerb>
 
   constructor(private readonly params: JevLoopParams) {
     this.lastInteraction = params.lastInteraction
     if (params.lastInteraction) this.history.push({ action: params.lastInteraction.action })
-    this.allowedFinalAction = confirmFinalAction(params.finalAction, params.userWords)
+    this.allowedFinals = allowedFinalVerbs(params.finalAction, params.userWords)
   }
 
   private get signal() {
@@ -190,7 +274,7 @@ class JevRun {
 
   start() {
     jevLive.start(this.params.taskId, this.params.userRequest, this.params.userWords ?? '')
-    this.trace('start', startText(this.params, this.allowedFinalAction))
+    this.trace('start', startText(this.params, this.allowedFinals))
   }
 
   trace(event: string, text: string) {
@@ -265,6 +349,40 @@ class JevRun {
     return !this.signal.aborted
   }
 
+  private fixesFormError(blocker: string | undefined, decision: DecideResult): boolean {
+    if (blocker !== 'validation_error' || this.formErrorFixes >= MAX_FORM_ERROR_FIXES) return false
+    const target = decision.target
+    if (decision.action === 'done' || !target || target === NO_TARGET) return false
+    const failed = this.steps.at(-1)?.action
+    if (failed && 'target' in failed && toRef(failed.target) === toRef(target)) return false
+    this.formErrorFixes += 1
+    this.trace('form error', `Letting Jev fix the form error by acting on ${labelFor(target)}.`)
+    return true
+  }
+
+  private valueSource(): ValueSource {
+    return { ...this.params, progress: progressOf(this.steps) }
+  }
+
+  private refuse(verdict: Extract<GateVerdict, { kind: 'blocked' }>): IterationResult {
+    if (verdict.reason === 'secret-field' && this.nudge(secretNote(verdict.label))) return NEXT
+    return this.end('refused', { label: verdict.label, reason: verdict.reason })
+  }
+
+  private nudge(note: string): boolean {
+    if (this.nudges >= MAX_NUDGES || !this.addNote(note)) return false
+    this.nudges += 1
+    return true
+  }
+
+  private addNote(note: string): boolean {
+    if (!this.lastInteraction) return false
+    this.trace('nudge', note)
+    const changes = this.lastInteraction.contextChanges ?? []
+    this.lastInteraction = { ...this.lastInteraction, contextChanges: [...changes, note] }
+    return true
+  }
+
   private async escalate(
     reason: string,
     visionReason: string,
@@ -309,6 +427,7 @@ class JevRun {
       pendingAction: action,
       resumeAnyHost: action.type === 'search' || action.type === 'back',
       rescued: params.rescued,
+      laterSteps: params.laterSteps,
     })
   }
 
@@ -340,7 +459,7 @@ class JevRun {
     if (stop) return stop
 
     const valueStartedAt = performance.now()
-    const built = await buildJevAction(decision, this.params)
+    const built = await buildJevAction(decision, this.valueSource())
     const valueMs = Math.round(performance.now() - valueStartedAt)
     if (this.signal.aborted) return this.end('aborted')
     if (!built.ok) return this.end('request-failed', { error: built.error })
@@ -351,12 +470,8 @@ class JevRun {
 
     const target = actionTarget(action)
     const fingerprint = target ? fingerprintOfRef(toRef(target)) : undefined
-    if (
-      this.lastInteraction &&
-      this.history.some((prior) => isRepeat(action, fingerprint, prior))
-    ) {
-      return this.handleRepeat(action, decision)
-    }
+    const repeat = this.checkRepeat(action, fingerprint, decision)
+    if (repeat) return repeat
 
     const targetLabel = target ? labelFor(target) : undefined
     const actedElement = target ? resolveByRef(toRef(target)) : null
@@ -399,7 +514,9 @@ class JevRun {
     fromVision: boolean,
   ): Promise<IterationResult | null> {
     const blocked = blockedEnding(decision)
-    if (blocked) return this.end(blocked.ending, blocked.detail)
+    if (blocked && !this.fixesFormError(blocked.detail?.blocker, decision)) {
+      return this.end(blocked.ending, blocked.detail)
+    }
     const thinPage =
       !fromVision &&
       !decision.focused &&
@@ -413,6 +530,11 @@ class JevRun {
 
   private async checkEnding(decision: DecideResult): Promise<IterationResult | null> {
     const done = doneEnding(decision, this.history, this.steps)
+    if (done && (this.unsavedAtEnd() || this.notStartedYet())) return NEXT
+    if (done && this.formContinues) {
+      this.formContinues = false
+      if (this.addNote(FORM_CONTINUES)) return NEXT
+    }
     if (done) {
       const lost = this.ledger.firstLost()
       return lost ? this.end('value-lost', { label: lost }) : this.end(done.ending)
@@ -477,6 +599,64 @@ class JevRun {
     return decision.action === 'fill' && !isTextField(target)
   }
 
+  private afterStep(entry: HistoryEntry, acted: HTMLElement | null, navigated: boolean) {
+    if (navigated) {
+      this.history.length = 0
+      this.unsavedForm = null
+      return
+    }
+    this.history.push(entry)
+    if (acted && changesForm(entry.action, acted)) {
+      this.unsavedForm = formAround(acted) ?? this.unsavedForm
+    }
+  }
+
+  private checkRepeat(
+    action: ExecutableAction,
+    fingerprint: string | undefined,
+    decision: DecideResult,
+  ): Promise<IterationResult> | null {
+    const prior = lastRepeatIndex(this.history, action, fingerprint)
+    if (!this.lastInteraction || prior < 0 || this.allowsRetry(prior, fingerprint)) return null
+    return this.handleRepeat(action, decision)
+  }
+
+  private leavesUnsavedForm(action: ExecutableAction, acted: HTMLElement | null): boolean {
+    const form = this.unsavedForm
+    if (!form?.isConnected || this.warnedForms.has(form) || !leavesForm(action, acted, form)) {
+      return false
+    }
+    this.warnedForms.add(form)
+    return this.addNote(FORM_NOT_SAVED)
+  }
+
+  private notStartedYet(): boolean {
+    const chained = !!this.params.lastInteraction && !this.params.startIteration
+    if (!chained || this.params.rescued || this.steps.length > 0 || this.startNoted) return false
+    this.startNoted = true
+    return this.addNote(STEP_NOT_STARTED)
+  }
+
+  private unsavedAtEnd(): boolean {
+    const form = this.unsavedForm
+    if (!form?.isConnected || this.warnedForms.has(form)) return false
+    if (keepsAsDraft(this.params.userWords)) return false
+    this.warnedForms.add(form)
+    return this.addNote(FORM_NOT_SAVED_AT_END)
+  }
+
+  private allowsRetry(prior: number, fingerprint: string | undefined): boolean {
+    const key = fingerprint ?? String(prior)
+    const straightAfter = prior === this.history.length - 1
+    if (this.retried.has(key) || (straightAfter && !closedByLastStep(this.steps))) return false
+    this.retried.add(key)
+    this.trace(
+      'retry',
+      'Trying a step again after other steps changed the page since the first try.',
+    )
+    return true
+  }
+
   private async handleRepeat(
     action: ExecutableAction,
     decision: DecideResult,
@@ -489,6 +669,7 @@ class JevRun {
     if (succeeded && goalScoreOf(decision) >= REPEAT_DONE_GOAL && lastStepConfirmed(this.steps)) {
       return this.end('repeated-done')
     }
+    if (isScrollToVisible(action) && this.nudge(alreadyDoneNote(action))) return NEXT
     return this.escalate(
       'repeated a step that did not work',
       'repeating after recovery',
@@ -501,11 +682,12 @@ class JevRun {
     actedElement: HTMLElement | null,
     iteration: number,
     about: { fromVision: boolean; target?: string; targetLabel?: string; expected?: string },
-  ): JevLoopOutcome | null {
+  ): IterationResult | null {
     const verdict = checkAction(action, actedElement, about.expected)
     const { mode } = this.params
     const finalAllowed =
-      verdict.kind === 'final' && verdict.verb === this.allowedFinalAction && mode !== 'demo'
+      verdict.kind === 'final' && this.allowedFinals.has(verdict.verb) && mode !== 'demo'
+    this.formContinues = continuesForm(verdict, finalAllowed)
     jevLive.acting({
       index: iteration,
       action: action.type,
@@ -530,17 +712,15 @@ class JevRun {
         finalAllowed,
       ),
     )
-    if (verdict.kind === 'blocked') {
-      return this.end('refused', { label: verdict.label, reason: verdict.reason })
-    }
+    if (verdict.kind === 'blocked') return this.refuse(verdict)
     if (verdict.kind === 'final' && mode === 'demo') {
       return this.end('demo-stopped', { label: verdict.label, verb: verdict.verb })
     }
-    if (verdict.kind === 'final' && this.allowedFinalAction !== verdict.verb) {
+    if (verdict.kind === 'final' && !this.allowedFinals.has(verdict.verb)) {
       const ending = keepsAsDraft(this.params.userWords) ? 'left-for-user' : 'needs-consent'
       return this.end(ending, { label: verdict.label, verb: verdict.verb })
     }
-    return null
+    return this.leavesUnsavedForm(action, actedElement) ? NEXT : null
   }
 
   private async act(
@@ -570,6 +750,7 @@ class JevRun {
     } catch {
       return this.end(this.signal.aborted ? 'aborted' : 'error')
     }
+    const batchLines = await this.fillRestOfForm(action, about.actedElement)
     const actMs = Math.round(performance.now() - actStartedAt)
     if (this.signal.aborted) return this.end('aborted')
 
@@ -588,10 +769,7 @@ class JevRun {
       ...this.checkFieldsKept(before.snapshot, observed.after, action, about, historyEntry),
     ]
 
-    const changeLines = [
-      ...formatChangesForModel(changes),
-      ...formatChangesForModel(lateChanges).map((line) => LATE_CHANGE_PREFIX + line),
-    ]
+    const changeLines = [...batchLines, ...linesForModel(changes, lateChanges)]
     const { verification, events } = result
     this.recordStep(
       {
@@ -616,11 +794,35 @@ class JevRun {
     )
     if (decision.stage === 'controls' && lastStepConfirmed(this.steps)) return this.end('done')
     if (this.noteProgress(changeLines, tripwires)) return this.end('stuck')
-    this.history.push(historyEntry)
+    this.afterStep(historyEntry, about.actedElement, result.verification.urlChanged)
     if (about.target) trackTickedItem(this.tickedItems, toRef(about.target), tripwires)
     this.previousSnapshot = observed.after
     this.scopes.update(changes, observed.after, expandedByAction(tripwires), about.actedElement)
     return NEXT
+  }
+
+  private async fillRestOfForm(
+    action: ExecutableAction,
+    acted: HTMLElement | null,
+  ): Promise<string[]> {
+    const listNote = action.type === 'click' && listLeftOpen(acted) ? [LIST_STILL_OPEN] : []
+    if (this.params.mode !== 'quick' || action.type !== 'fill' || !acted) return listNote
+    return this.applyPlanned(await planRestOfForm(acted, this.valueSource(), this.offeredFields))
+  }
+
+  async fillWholeForm(): Promise<void> {
+    const fills = await planWholeForm(this.valueSource(), this.offeredFields)
+    if (fills.length === 0 || this.signal.aborted) return
+    await this.applyPlanned(fills)
+    await waitForSettle(window.location.href)
+  }
+
+  private async applyPlanned(fills: PlannedFill[]): Promise<string[]> {
+    if (fills.length === 0 || this.signal.aborted) return []
+    await applyFills(fills)
+    const lines = describeBatchResult(fills)
+    this.trace('form', lines.join(' | '))
+    return lines
   }
 
   private recordStep(step: JevStepRecord, decision: DecideResult, timings: StepTimings) {
@@ -674,9 +876,19 @@ class JevRun {
 }
 
 export async function runJevContinuationLoop(params: JevLoopParams): Promise<JevLoopOutcome> {
+  const endPace = beginPace(params.mode === 'quick')
+  try {
+    return await runIterations(params)
+  } finally {
+    endPace()
+  }
+}
+
+async function runIterations(params: JevLoopParams): Promise<JevLoopOutcome> {
   const run = new JevRun(params)
   run.start()
   const first = params.startIteration ?? 0
+  if (params.mode === 'quick' && first === 0) await run.fillWholeForm()
   for (
     let iteration = first;
     iteration < first + MAX_DECISIONS && first + run.actedSteps < MAX_ITERATIONS;

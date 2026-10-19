@@ -8,6 +8,7 @@ import {
 } from '@/browser/dom'
 import type { BuiAction } from '@/ai/buiAction'
 import { enterActivates } from '@/browser/actions/keyPress'
+import { FINAL_VERBS } from '@/ai/turnAction'
 import type { FinalVerb } from '@/ai/turnAction'
 import { truncate } from '@/lib/text'
 
@@ -91,6 +92,26 @@ export function confirmFinalAction(
   if (!finalAction || !userWords) return finalAction
   if (keepsAsDraft(userWords) && !OUTCOME_WORDS[finalAction].test(userWords)) return undefined
   return finalAction
+}
+
+function isRefused(verb: FinalVerb, userWords: string): boolean {
+  return new RegExp(
+    String.raw`\b(don'?t|do not|never|not)\s+` + OUTCOME_WORDS[verb].source,
+    'i',
+  ).test(userWords)
+}
+
+export function allowedFinalVerbs(
+  finalAction: FinalVerb | undefined,
+  userWords: string | undefined,
+): Set<FinalVerb> {
+  const confirmed = confirmFinalAction(finalAction, userWords)
+  const allowed = new Set<FinalVerb>(confirmed ? [confirmed] : [])
+  if (!userWords || keepsAsDraft(userWords)) return allowed
+  for (const verb of FINAL_VERBS) {
+    if (OUTCOME_WORDS[verb].test(userWords) && !isRefused(verb, userWords)) allowed.add(verb)
+  }
+  return allowed
 }
 
 function labelOf(element: HTMLElement): string {

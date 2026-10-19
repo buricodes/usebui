@@ -72,6 +72,13 @@ export function getFieldLabel(element: HTMLElement): string {
   )
 }
 
+export function fieldCaption(element: HTMLElement): string {
+  const label = getFieldLabel(element)
+  const placeholder = element.getAttribute('placeholder')
+  if (!placeholder || label !== placeholder || !element.matches(FILLABLE_SELECTOR)) return label
+  return precedingLabelText(element) || label
+}
+
 export function fieldLabelHints(element: HTMLElement): string[] {
   const hints = new Set([
     getFieldLabel(element),

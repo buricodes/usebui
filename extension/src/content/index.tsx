@@ -4,6 +4,7 @@ import { attachBuiRoot, markAsBuiUi } from '@/browser/dom'
 import { BUI_HOST_ID } from '@/const/dom'
 import { buildBuiFontFaceCss } from '@/lib/buiFonts'
 import { watchAudioContextLifecycle } from '@/services/speech'
+import { listenForPageRequests } from '@/verification/pageRequests'
 import tailwindCss from '@/styles/globals.css?inline'
 
 import { App } from './App'
@@ -41,6 +42,7 @@ void isDiscoveryWorkerTab().then((isWorker) => {
     void runDiscoveryWorker()
     return
   }
+  listenForPageRequests()
   mount()
   watchAudioContextLifecycle()
 })

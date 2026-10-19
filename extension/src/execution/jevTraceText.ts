@@ -20,15 +20,12 @@ function bulletList(lines: string[]): string[] {
   return lines.length > 0 ? lines.map((line) => `  - ${line}`) : ['  (nothing)']
 }
 
-export function startText(
-  params: JevLoopParams,
-  allowedFinalAction: FinalVerb | undefined,
-): string {
+export function startText(params: JevLoopParams, allowed: Set<FinalVerb>): string {
   return [
     `user's words: ${JSON.stringify(params.userWords ?? '')}`,
     `goal: ${params.userRequest}`,
     `values: ${JSON.stringify(params.values ?? {})}`,
-    `finalAction: ${params.finalAction ?? '(none)'}${allowedFinalAction !== params.finalAction ? ' (dropped: user asked to draft)' : ''}`,
+    `finalAction: ${params.finalAction ?? '(none)'}, allowed: ${[...allowed].join(', ') || '(none)'}`,
     `mode: ${params.mode ?? 'do'}`,
     `start at step ${params.startIteration ?? 0}${params.rescued ? ', resumed after a discovery rescue' : ''}`,
     `page: ${document.title} (${window.location.href})`,

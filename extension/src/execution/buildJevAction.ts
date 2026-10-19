@@ -7,15 +7,18 @@ import { wordsOf } from '@/lib/text'
 import { generateFieldContent } from '@/services/decide'
 import type { DecideResult } from '@/services/decide'
 import { clamp } from '@/lib/geometry'
+import { formSoFar } from './formValues'
 import { isTextField, NO_TARGET } from './jevRules'
 
 const MIN_VALUE_KEY_WORD = 3
+const MAX_FIELD_TEXT = 300
 const VALUE_KEY_STEM = 5
 
-type ValueSource = {
+export type ValueSource = {
   userRequest: string
   userWords?: string
   values?: Record<string, string>
+  progress?: string[]
 }
 
 function valueKeyStems(key: string): string[] {
@@ -93,14 +96,17 @@ async function buildFill(target: string, source: ValueSource): Promise<BuiltActi
   const field = describeFieldForValue(toRef(target))
   const known = matchingValue(values, field.hints)
   if (known) return built({ type: 'fill', target, value: known })
+  const formValues = formSoFar(resolveByRef(toRef(target)))
   const value = await generateFieldContent({
     goal: userRequest,
     userWords,
-    fieldLabel: field.label,
-    placeholder: field.placeholder,
+    fieldLabel: field.label.slice(0, MAX_FIELD_TEXT),
+    placeholder: field.placeholder?.slice(0, MAX_FIELD_TEXT),
     fieldKind: field.kind,
     values,
-    options: field.options,
+    options: field.options?.map((option) => option.slice(0, MAX_FIELD_TEXT)),
+    formValues: formValues.length > 0 ? formValues : undefined,
+    progress: source.progress,
   })
   if (!value.ok) return value
   return built(value.data ? { type: 'fill', target, value: value.data } : null)
@@ -112,7 +118,7 @@ async function buildSlide(target: string, source: ValueSource): Promise<BuiltAct
   const answer = await generateFieldContent({
     goal: userRequest,
     userWords,
-    fieldLabel: field.label,
+    fieldLabel: field.label.slice(0, MAX_FIELD_TEXT),
     fieldKind: field.kind,
     values,
     range: field.range,

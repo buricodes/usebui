@@ -27,6 +27,15 @@ describe('parseTurnAction', () => {
     })
   })
 
+  it('reads a quick doing task and drops an unknown mode', () => {
+    expect(parseTurnAction({ type: 'doing', goal: 'Fill the form', mode: 'quick' })).toMatchObject({
+      mode: 'quick',
+    })
+    expect(parseTurnAction({ type: 'doing', goal: 'Fill the form', mode: 'turbo' })).toMatchObject({
+      mode: undefined,
+    })
+  })
+
   it('keeps what to tell the user after a doing task, and drops a blank one', () => {
     expect(
       parseTurnAction({ type: 'doing', goal: 'Open the email', answerAfter: 'read it out loud' }),

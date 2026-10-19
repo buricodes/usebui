@@ -1,6 +1,6 @@
 import { requestFromBackground } from '@/lib/backgroundRequest'
 import type { BackendResult } from '@/lib/backendError'
-import type { SliderRange } from '@/types/api/models.generated'
+import type { FormValue, SliderRange } from '@/types/api/models.generated'
 
 import { BUI_GENERATE_CONTENT_MESSAGE } from './protocol'
 import type { GenerateContentMessageRequest } from './protocol'
@@ -29,6 +29,8 @@ type FieldValueQuestion = {
   values?: Record<string, string>
   options?: string[]
   range?: SliderRange
+  formValues?: FormValue[]
+  progress?: string[]
 }
 
 export async function generateFieldContent(

@@ -156,7 +156,7 @@ exports[`runJevContinuationLoop > types into a real field 1`] = `
 {
   "calls": {
     "act": 1,
-    "decide": 2,
+    "decide": 3,
     "scroll": 0,
     "vision": 0,
   },

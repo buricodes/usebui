@@ -1,5 +1,5 @@
 import type { BuiAction } from '@/ai/buiAction'
-import type { FinalVerb } from '@/ai/turnAction'
+import type { DoingMode, FinalVerb } from '@/ai/turnAction'
 import type { LastInteraction } from '@/session/lastInteraction'
 
 type TaskStatus = 'active' | 'completed' | 'error' | 'stuck' | 'cancelled'
@@ -15,11 +15,12 @@ export type DoingTask = {
   userWords?: string
   values?: Record<string, string>
   finalAction?: FinalVerb
-  mode?: 'demo'
+  mode?: DoingMode
   answerAfter?: string
   pendingAction?: BuiAction
   resumeAnyHost?: boolean
   rescued?: boolean
+  laterSteps?: string[]
 }
 
 type CheckpointFields = Omit<DoingTask, 'updatedAt' | 'status' | 'hostname'> & {

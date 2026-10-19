@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { DecideResult } from '@/services/decide'
+import type { LastInteraction } from '@/session/lastInteraction'
 
 import type { StepResult } from './stepTypes'
 
@@ -8,6 +9,10 @@ const elements: Record<string, HTMLElement> = {}
 const decisions: DecideResult[] = []
 const fieldValues: string[] = []
 const calls = { decide: 0, act: 0, scroll: 0, vision: 0 }
+const lastStep = { succeeded: false }
+const pageLoads = { now: false }
+const tripwireLines: string[] = []
+const valueSources: { progress?: string[] }[] = []
 
 vi.mock('@/browser/context', () => ({ getBrowserContext: () => ({}) }))
 vi.mock('@/browser/context/domTree', () => ({
@@ -30,12 +35,12 @@ vi.mock('@/browser/context/diffContext', () => ({
 }))
 vi.mock('@/execution/outcome/tripwires', () => ({
   readTripwires: () => ({}),
-  diffTripwires: () => [],
+  diffTripwires: () => [...tripwireLines],
   expandedByAction: () => [],
   checkedByAction: () => undefined,
 }))
 vi.mock('@/execution/outcome', () => ({
-  observeOutcome: () => ({ succeeded: false, confidence: 'strong' }),
+  observeOutcome: () => ({ succeeded: lastStep.succeeded, confidence: 'strong' }),
 }))
 vi.mock('@/services/decide', () => ({
   requestNextAction: async () => {
@@ -58,13 +63,16 @@ vi.mock('./jevLive', () => ({
   jevLive: new Proxy({}, { get: () => () => undefined }),
 }))
 vi.mock('./buildJevAction', () => ({
-  buildJevAction: async (decision: DecideResult) => ({
-    ok: true,
-    data:
-      decision.action === 'fill'
-        ? { type: 'fill', target: decision.target, value: 'hello' }
-        : { type: decision.action, target: decision.target },
-  }),
+  buildJevAction: async (decision: DecideResult, source: { progress?: string[] }) => {
+    valueSources.push(source)
+    return {
+      ok: true,
+      data:
+        decision.action === 'fill'
+          ? { type: 'fill', target: decision.target, value: 'hello' }
+          : { type: decision.action, target: decision.target },
+    }
+  },
 }))
 
 const { runJevContinuationLoop } = await import('./jevContinuationLoop')
@@ -95,11 +103,16 @@ function decision(overrides: Partial<DecideResult> = {}): DecideResult {
 const done = () =>
   decision({ action: 'done', target: undefined, goalDone: 0.95, goalProbability: 0.95 })
 
-async function run(script: DecideResult[], userWords = 'open it') {
+async function run(
+  script: DecideResult[],
+  userWords = 'open it',
+  finalAction?: 'save',
+  carriedOver?: LastInteraction,
+) {
   decisions.splice(0, decisions.length, ...script)
   const result: StepResult = {
     verification: {
-      urlChanged: false,
+      urlChanged: pageLoads.now,
       titleChanged: false,
       focusedElementChanged: false,
       dialogsChanged: true,
@@ -112,6 +125,9 @@ async function run(script: DecideResult[], userWords = 'open it') {
     taskId: 'task',
     userRequest: 'open the first email',
     userWords,
+    finalAction,
+    lastInteraction: carriedOver,
+    startIteration: carriedOver ? 0 : undefined,
     executeStep: async () => {
       calls.act += 1
       return result
@@ -133,6 +149,10 @@ async function run(script: DecideResult[], userWords = 'open it') {
 
 beforeEach(() => {
   Object.assign(calls, { decide: 0, act: 0, scroll: 0, vision: 0 })
+  lastStep.succeeded = false
+  pageLoads.now = false
+  tripwireLines.splice(0)
+  valueSources.splice(0)
   fieldValues.splice(0)
   for (const key of Object.keys(elements)) delete elements[key]
   const open = document.createElement('button')
@@ -141,7 +161,16 @@ beforeEach(() => {
   send.textContent = 'Send'
   elements.b1 = open
   elements.b2 = send
-  elements.t1 = document.createElement('input')
+  const saveAndContinue = document.createElement('button')
+  saveAndContinue.textContent = 'Save & Continue'
+  elements.b3 = saveAndContinue
+  document.body.innerHTML =
+    '<form><input id="name"></form><a id="away" href="/elsewhere">Products</a>'
+  elements.t1 = document.getElementById('name')!
+  elements.a1 = document.getElementById('away')!
+  const password = document.createElement('input')
+  password.type = 'password'
+  elements.p1 = password
   window.scrollBy = (() => {
     calls.scroll += 1
   }) as typeof window.scrollBy
@@ -171,7 +200,9 @@ describe('runJevContinuationLoop', () => {
   })
 
   it('types into a real field', async () => {
-    expect(await run([decision({ action: 'fill', target: 't1' }), done()])).toMatchSnapshot()
+    expect(
+      await run([decision({ action: 'fill', target: 't1' }), done(), done()]),
+    ).toMatchSnapshot()
   })
 
   it('asks for consent before a final action the user did not approve', async () => {
@@ -199,6 +230,120 @@ describe('runJevContinuationLoop', () => {
     ).toMatchSnapshot()
   })
 
+  it('finishes after one quiet re-decide when Jev repeats a step that worked', async () => {
+    lastStep.succeeded = true
+    expect(await run([decision(), decision(), done()])).toMatchObject({
+      ending: 'done',
+      steps: ['click b1'],
+      calls: { decide: 3, scroll: 0, vision: 0 },
+    })
+  })
+
+  it('carries on after Save & Continue instead of stopping at the first part', async () => {
+    const save = decision({
+      target: 'b3',
+      targetRanking: [{ id: 'b3', label: 'button Save & Continue', probability: 0.95 }],
+    })
+    expect(
+      await run([save, done(), decision(), done()], 'fill it all and save', 'save'),
+    ).toMatchObject({
+      ending: 'done',
+      steps: ['click b3', 'click b1'],
+    })
+  })
+
+  it('lets Jev fix a form error instead of stopping', async () => {
+    const fixIt = decision({
+      blocker: 'validation_error',
+      blockerConfidence: 0.9,
+      action: 'fill',
+      target: 't1',
+    })
+    expect(await run([decision(), fixIt, done(), done()])).toMatchObject({
+      ending: 'done',
+      steps: ['click b1', 'fill t1'],
+    })
+  })
+
+  it('stops on a form error when Jev would only press the same button again', async () => {
+    const again = decision({ blocker: 'validation_error', blockerConfidence: 0.9 })
+    expect(await run([decision(), again])).toMatchObject({
+      ending: 'blocked',
+      detail: { blocker: 'validation_error' },
+    })
+  })
+
+  it('does not call a step on a new page a repeat of one on the old page', async () => {
+    lastStep.succeeded = true
+    pageLoads.now = true
+    expect(await run([decision(), decision(), done()])).toMatchObject({
+      ending: 'done',
+      steps: ['click b1', 'click b1'],
+    })
+  })
+
+  it('tells the value writer what the task has already done', async () => {
+    await run([decision(), decision({ action: 'fill', target: 't1' }), done()])
+    expect(valueSources[0]?.progress).toEqual([])
+    expect(valueSources[1]?.progress).toEqual([expect.stringContaining('clicked')])
+  })
+
+  it('opens a menu again when the last click closed it', async () => {
+    tripwireLines.push('acted element expanded: true → false')
+    expect(await run([decision(), decision(), done()])).toMatchObject({
+      ending: 'done',
+      steps: ['click b1', 'click b1'],
+    })
+  })
+
+  it('does not let a follow on job finish before doing anything', async () => {
+    const earlier = { userRequest: 'create Pro', action: { type: 'click', target: 'b2' } }
+    expect(
+      await run([done(), decision(), done()], 'open it', undefined, earlier as LastInteraction),
+    ).toMatchObject({ ending: 'done', steps: ['click b1'] })
+  })
+
+  it('tries a button again once something else was fixed in between', async () => {
+    const fill = decision({ action: 'fill', target: 't1' })
+    expect(await run([decision(), fill, decision(), done(), done()])).toMatchObject({
+      ending: 'done',
+      steps: ['click b1', 'fill t1', 'click b1'],
+    })
+  })
+
+  it('does not walk away from a form it filled without saving it', async () => {
+    const fill = decision({ action: 'fill', target: 't1' })
+    const leave = decision({ target: 'a1' })
+    expect(await run([fill, leave, decision(), done()])).toMatchObject({
+      ending: 'done',
+      steps: ['fill t1', 'click b1'],
+    })
+  })
+
+  it('does not call it done with a filled form left unsaved when saving was allowed', async () => {
+    const fill = decision({ action: 'fill', target: 't1' })
+    expect(await run([fill, done(), decision(), done()], 'create it', 'save')).toMatchObject({
+      ending: 'done',
+      steps: ['fill t1', 'click b1'],
+    })
+  })
+
+  it('skips a password field and carries on with the rest', async () => {
+    const password = decision({ action: 'fill', target: 'p1' })
+    expect(await run([decision(), password, done()])).toMatchObject({
+      ending: 'done',
+      steps: ['click b1'],
+    })
+  })
+
+  it('still refuses when Jev insists on the password', async () => {
+    const password = () => decision({ action: 'fill', target: 'p1' })
+    expect(await run([decision(), password(), password(), password(), password()])).toMatchObject({
+      ending: 'refused',
+      detail: { reason: 'secret-field' },
+    })
+  })
+
   it('tries vision on a thin page before acting', async () => {
     expect(await run([decision({ candidateCount: 2 }), done()])).toMatchSnapshot()
   })
@@ -206,7 +351,7 @@ describe('runJevContinuationLoop', () => {
   it('does not call it done when a field Bui set went back to its old value', async () => {
     fieldValues.push('Sun 04 Oct', 'Thu 01 Oct', 'Thu 01 Oct', 'Sun 04 Oct')
     expect(
-      await run([decision({ action: 'fill', target: 't1' }), decision(), done()]),
+      await run([decision({ action: 'fill', target: 't1' }), decision(), done(), done()]),
     ).toMatchObject({
       ending: 'value-lost',
       detail: { label: 'Date' },

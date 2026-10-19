@@ -4,6 +4,7 @@ import {
   getAccessibleText,
   getElementState,
   fieldLabelHints,
+  fieldCaption,
   getFieldLabel,
   isSecretField,
   isVisible,
@@ -366,7 +367,7 @@ export function describeFieldForValue(ref: string): FieldDescription {
   const range = readSlider(element) ?? undefined
   return {
     hints: fieldLabelHints(element),
-    label: getFieldLabel(element) || getAccessibleText(element) || ref,
+    label: fieldCaption(element) || getAccessibleText(element) || ref,
     placeholder: element.getAttribute('placeholder') ?? undefined,
     kind: range ? 'slider' : select ? 'select' : fieldKind(element),
     options: select ? optionTexts(element) : undefined,

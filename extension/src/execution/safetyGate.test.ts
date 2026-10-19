@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 
-import { checkAction, confirmFinalAction, keepsAsDraft } from './safetyGate'
+import { allowedFinalVerbs, checkAction, confirmFinalAction, keepsAsDraft } from './safetyGate'
 
 function mount(html: string): HTMLElement {
   document.body.innerHTML = html
@@ -192,5 +192,19 @@ describe('keepsAsDraft', () => {
   it('does not hear it in a plain request', () => {
     expect(keepsAsDraft('invite Sam as an owner')).toBe(false)
     expect(keepsAsDraft(undefined)).toBe(false)
+  })
+})
+
+describe('allowedFinalVerbs', () => {
+  it('allows every final action the user named in their own words', () => {
+    const allowed = allowedFinalVerbs('save', 'just delete the old ones and create Pro and Plus')
+    expect([...allowed].sort()).toEqual(['delete', 'save'])
+  })
+
+  it('never allows an action the user said not to do, or anything beyond a draft', () => {
+    expect([...allowedFinalVerbs(undefined, "fill it in but don't send it")]).toEqual([])
+    expect([...allowedFinalVerbs(undefined, 'do not delete anything, just create Pro')]).toEqual([
+      'save',
+    ])
   })
 })

@@ -25,6 +25,8 @@ import { buildCheckpoint } from '@/session/doingTask'
 import { describeRecordRoute } from '@/hooks/useDiscovery'
 import type { DiscoveryStart } from '@/hooks/useDiscovery'
 import { lookupFollowUp } from '@/hooks/conversation/lookup'
+import { runEveryStep } from '@/hooks/conversation/taskSteps'
+import type { StepExecutor } from '@/execution/stepTypes'
 import type { DiscoveryUpdate } from '@/types/discovery'
 import { waitForSettle } from '@/verification/waitForSettle'
 
@@ -38,6 +40,7 @@ export type DoingRun = Pick<
   | 'lastInteraction'
   | 'startIteration'
   | 'rescued'
+  | 'laterSteps'
 > & {
   goal: string
   userWords: string
@@ -99,6 +102,7 @@ function rescueCheckpoint(
     mode: run.mode,
     answerAfter: run.answerAfter,
     rescued: true,
+    laterSteps: run.laterSteps,
   })
 }
 
@@ -120,6 +124,23 @@ function answerFromLookup(run: DoingRun, update: DiscoveryUpdate, reply: RescueR
   })
 }
 
+type JevDeps = Pick<DoingLoopDeps, 'applyNarration' | 'readRelatedStatus'> & {
+  executeStep: StepExecutor
+}
+
+function runJev(run: DoingRun, signal: AbortSignal, deps: JevDeps): Promise<JevLoopOutcome> {
+  const { goal, ...loopFields } = run
+  return runJevContinuationLoop({
+    ...loopFields,
+    userRequest: goal,
+    executeStep: deps.executeStep,
+    onStep: (step) => deps.applyNarration(narrateJevStep(step)),
+    onCheckpoint: (task) => void saveDoingTask(task),
+    readRelatedStatus: deps.readRelatedStatus,
+    signal,
+  })
+}
+
 export function useDoingLoop({
   actions,
   readRelatedStatus,
@@ -130,6 +151,7 @@ export function useDoingLoop({
 }: DoingLoopDeps) {
   const controllerRef = useRef<AbortController | null>(null)
   const executeStep = createStepExecutor(actions)
+  const jevDeps = { executeStep, applyNarration, readRelatedStatus }
 
   function start(run: DoingRun) {
     controllerRef.current?.abort()
@@ -151,17 +173,9 @@ export function useDoingLoop({
     }
   }
 
-  async function runLoop(run: DoingRun, signal: AbortSignal) {
-    const { goal, ...loopFields } = run
-    const outcome = await runJevContinuationLoop({
-      ...loopFields,
-      userRequest: goal,
-      executeStep,
-      onStep: (step) => applyNarration(narrateJevStep(step)),
-      onCheckpoint: (task) => void saveDoingTask(task),
-      readRelatedStatus,
-      signal,
-    })
+  async function runLoop(start: DoingRun, signal: AbortSignal) {
+    const runOne = (step: DoingRun) => runJev(step, signal, jevDeps)
+    const { run, outcome } = await runEveryStep(start, runOne, signal)
     void clearDoingTask()
     if (outcome.detail?.error) showErrorNotice(outcome.detail.error)
 
@@ -254,6 +268,7 @@ export function useDoingLoop({
         lastInteraction,
         startIteration: task.iterationCount + (task.pendingAction ? 1 : 0),
         rescued: task.rescued,
+        laterSteps: task.laterSteps,
       })
     })
 

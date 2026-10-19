@@ -185,6 +185,10 @@ export interface DecideResult {
   costUsd: number
   inputTokens: number
 }
+export interface FormValue {
+  label: string
+  value: string
+}
 export interface FieldValueRequest {
   goal: string
   userWords?: string
@@ -194,6 +198,8 @@ export interface FieldValueRequest {
   values?: { [key: string]: string }
   options?: string[]
   range?: SliderRange
+  formValues?: FormValue[]
+  progress?: string[]
 }
 export interface SliderRange {
   min: number
@@ -203,6 +209,41 @@ export interface SliderRange {
 }
 export interface FieldValueResponse {
   value: string
+}
+export interface FillPlanField {
+  ref: string
+  label: string
+  placeholder?: string
+  kind?: string
+  options?: string[]
+  required?: boolean
+}
+export interface FillPlanRequest {
+  goal: string
+  userWords?: string
+  values?: { [key: string]: string }
+  fields: FillPlanField[]
+  formValues?: FormValue[]
+  progress?: string[]
+}
+export interface FillPlanEntry {
+  ref: string
+  value: string
+}
+export interface FillPlanResponse {
+  fills: FillPlanEntry[]
+}
+export interface TaskStepsRequest {
+  goal: string
+  userWords?: string
+  values?: { [key: string]: string }
+}
+export interface TaskStepsResponse {
+  steps: string[]
+}
+export interface PlannedTaskSteps {
+  results: number
+  steps: string[]
 }
 export interface LocateRequest {
   goal: string
@@ -292,8 +333,9 @@ export type FinalAction =
   | typeof FinalActionSave
   | typeof FinalActionDelete
   | typeof FinalActionInvite
-export type TurnMode = string
-export const TurnModeDemo: TurnMode = 'demo'
+export const TurnModeDemo = 'demo'
+export const TurnModeQuick = 'quick'
+export type TurnMode = typeof TurnModeDemo | typeof TurnModeQuick
 export const AgentNameWren = 'Wren'
 export const AgentNameFig = 'Fig'
 export const AgentNameMoss = 'Moss'

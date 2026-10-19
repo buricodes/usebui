@@ -115,8 +115,8 @@ type Reporter = {
 function reportUpdate(job: DiscoveryStart, update: DiscoveryUpdate, report: Reporter) {
   if (update.error) showErrorNotice(update.error)
   if (job.quiet) report.setIsLookingUp(update.status === 'exploring')
-  else if (!job.answerIfMissing || update.status !== 'not-found')
-    showUpdate(update, report.setDiscovery, report.announce)
+  else if (job.answerIfMissing && update.status === 'not-found') report.setDiscovery(update)
+  else showUpdate(update, report.setDiscovery, report.announce)
 }
 
 export function useDiscovery({ announce }: UseDiscoveryOptions) {

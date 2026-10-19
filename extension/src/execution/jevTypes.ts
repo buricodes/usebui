@@ -1,5 +1,5 @@
 import type { BuiAction, ExecutableAction } from '@/ai/buiAction'
-import type { FinalVerb } from '@/ai/turnAction'
+import type { DoingMode, FinalVerb } from '@/ai/turnAction'
 import type { BackendError } from '@/lib/backendError'
 import type { ObservationEvent } from '@/execution/outcome'
 import type { DecideResult } from '@/services/decide'
@@ -70,7 +70,7 @@ export type JevLoopParams = {
   userWords?: string
   values?: Record<string, string>
   finalAction?: FinalVerb
-  mode?: 'demo'
+  mode?: DoingMode
   answerAfter?: string
   lastInteraction?: LastInteraction
   executeStep: StepExecutor
@@ -79,6 +79,7 @@ export type JevLoopParams = {
   signal: AbortSignal
   startIteration?: number
   rescued?: boolean
+  laterSteps?: string[]
   onCheckpoint?: (task: DoingTask) => void
 }
 

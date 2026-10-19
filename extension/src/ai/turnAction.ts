@@ -1,8 +1,11 @@
 import type { CommonBuiAction } from '@/ai/buiAction'
 import { valuesOf } from '@/lib/valuesOf'
-import type { FinalAction } from '@/types/api/models.generated'
+import type { FinalAction, TurnMode } from '@/types/api/models.generated'
 
 export type FinalVerb = FinalAction
+export type DoingMode = TurnMode
+
+export const DOING_MODES = valuesOf<DoingMode>({ demo: true, quick: true })
 
 export const FINAL_VERBS = valuesOf<FinalVerb>({
   send: true,
@@ -20,7 +23,7 @@ export type TurnAction =
       goal: string
       values: Record<string, string>
       finalAction?: FinalVerb
-      mode?: 'demo'
+      mode?: DoingMode
       answerAfter?: string
     }
   | { type: 'annotate'; text: string; goal: string }

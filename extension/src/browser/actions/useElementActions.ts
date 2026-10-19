@@ -3,15 +3,12 @@ import { useRef, useState } from 'react'
 import { centreOf, isFullyOnScreen } from '@/lib/geometry'
 import type { Point } from '@/lib/geometry'
 import { CURSOR_ANTICIPATE_DURATION_MS, wait } from '@/lib/timing'
-import {
-  dispatchHover,
-  dispatchPointerClick,
-  fillElementValue,
-  holdsValue,
-} from '@/browser/actions/elementFiller'
+import { dispatchHover, fillElementValue, holdsValue } from '@/browser/actions/elementFiller'
 import { pressKey } from '@/browser/actions/keyPress'
 import { editorShows, isRichEditor, replaceEditorText } from '@/browser/actions/richEditor'
+import { isQuickPace } from '@/lib/pace'
 import { revealOnHover, visibleStandIn } from '@/browser/actions/reveal'
+import { clickUntilToggled } from '@/browser/actions/toggle'
 import { moveSlider, sliderHolds } from '@/browser/actions/slider'
 import { resolveByRef } from '@/browser/context'
 import { toRef } from '@/browser/context/domTree'
@@ -62,17 +59,31 @@ async function waitForScrollToStop(element: HTMLElement) {
   }
 }
 
+async function bringOnScreen(element: HTMLElement) {
+  if (isFullyOnScreen(element.getBoundingClientRect())) return
+  const quick = isQuickPace()
+  element.scrollIntoView({ behavior: quick ? 'instant' : 'smooth', block: 'center' })
+  if (!quick) await waitForScrollToStop(element)
+}
+
+async function holdFor(set: (on: boolean) => void, ms: number) {
+  set(true)
+  await wait(ms)
+  set(false)
+}
+
+function fillConfirmDelay(replacedEditor: boolean): number {
+  if (replacedEditor) return EDITOR_CONFIRM_DELAY_MS
+  return isQuickPace() ? 0 : FILL_CONFIRM_DELAY_MS
+}
+
 export function useElementActions(moveTo: (x: number, y: number) => number) {
   const [ripple, setRipple] = useState<Point | null>(null)
   const [cursorPressed, setCursorPressed] = useState(false)
   const [isAnticipating, setIsAnticipating] = useState(false)
   const latestRequest = useRef(0)
 
-  async function anticipate() {
-    setIsAnticipating(true)
-    await wait(CURSOR_ANTICIPATE_DURATION_MS)
-    setIsAnticipating(false)
-  }
+  const anticipate = () => holdFor(setIsAnticipating, CURSOR_ANTICIPATE_DURATION_MS)
 
   async function readRelatedStatus(target: string): Promise<string | undefined> {
     const element = resolveTarget(target)
@@ -88,10 +99,7 @@ export function useElementActions(moveTo: (x: number, y: number) => number) {
     element: HTMLElement,
     requestId: number,
   ): Promise<{ status: 'settled'; rect: DOMRect } | { status: 'stale' } | { status: 'not-found' }> {
-    if (!isFullyOnScreen(element.getBoundingClientRect())) {
-      element.scrollIntoView({ behavior: 'smooth', block: 'center' })
-      await waitForScrollToStop(element)
-    }
+    await bringOnScreen(element)
 
     if (latestRequest.current !== requestId) return { status: 'stale' }
     if (!(await revealOnHover(element))) return { status: 'not-found' }
@@ -115,10 +123,11 @@ export function useElementActions(moveTo: (x: number, y: number) => number) {
   }
 
   async function moveCursorTo(located: FoundElement): Promise<number> {
-    await anticipate()
+    if (!isQuickPace()) await anticipate()
     if (latestRequest.current !== located.requestId) return 0
     const point = centreOf(located.rect)
-    return moveTo(point.x, point.y)
+    const glideMs = moveTo(point.x, point.y)
+    return isQuickPace() ? 0 : glideMs
   }
 
   async function pointToElement(target: string): Promise<boolean> {
@@ -139,9 +148,7 @@ export function useElementActions(moveTo: (x: number, y: number) => number) {
   async function pressOn(located: FoundElement): Promise<boolean> {
     await wait(await moveCursorTo(located))
     if (latestRequest.current !== located.requestId) return false
-    setCursorPressed(true)
-    await wait(CLICK_PRESS_DURATION)
-    setCursorPressed(false)
+    if (!isQuickPace()) await holdFor(setCursorPressed, CLICK_PRESS_DURATION)
     return latestRequest.current === located.requestId
   }
 
@@ -149,9 +156,8 @@ export function useElementActions(moveTo: (x: number, y: number) => number) {
     const located = await locateAndSettle(target)
     if (located.status !== 'found') return located.status === 'stale'
     if (!(await pressOn(located))) return true
-    const point = centreOf(located.element.getBoundingClientRect())
-    dispatchPointerClick(located.element, point.x, point.y)
     triggerRipple(centreOf(located.rect))
+    await clickUntilToggled(located.element)
     return true
   }
 
@@ -172,7 +178,7 @@ export function useElementActions(moveTo: (x: number, y: number) => number) {
     const replaced = trustedInput === 'done'
     if (!replaced) fillElementValue(element, value)
     triggerRipple(centreOf(ready.rect))
-    await wait(replaced ? EDITOR_CONFIRM_DELAY_MS : FILL_CONFIRM_DELAY_MS)
+    await wait(fillConfirmDelay(replaced))
     const valueConfirmed = replaced ? editorShows(element, value) : holdsValue(element, value)
     return { found: true, valueConfirmed, trustedInput }
   }
