@@ -71,7 +71,9 @@ export default defineManifest(({ mode }) => {
       'offscreen',
       ...(IS_DEVELOPMENT ? ['pageCapture', 'downloads', 'debugger'] : []),
     ],
-    host_permissions: ['<all_urls>', `${CLERK_SYNC_HOST}/*`, `${CLERK_FRONTEND_API}/*`],
+    host_permissions: [
+      ...new Set(['<all_urls>', `${CLERK_SYNC_HOST}/*`, `${CLERK_FRONTEND_API}/*`]),
+    ],
     web_accessible_resources: [
       {
         resources: ['content.css', 'fonts/*', 'icons/icon-128.png'],
