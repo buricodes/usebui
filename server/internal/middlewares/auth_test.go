@@ -51,6 +51,20 @@ func TestUserForTellsAnOutageFromAStranger(t *testing.T) {
 	}
 }
 
+func TestAuthorizedPartyMatchesClerk(t *testing.T) {
+	accepts := acceptsParty(map[string]bool{"chrome-extension://bui": true})
+	cases := map[string]bool{
+		"chrome-extension://bui": true,
+		"":                       true,
+		"https://evil.example":   false,
+	}
+	for azp, want := range cases {
+		if accepts(azp) != want {
+			t.Fatalf("azp %q accepted %v, want %v", azp, !want, want)
+		}
+	}
+}
+
 func TestLimiterRefillsOverTime(t *testing.T) {
 	l := &limiter{buckets: map[string]bucket{}}
 	rule := allowance{perMinute: 6, burst: 2}

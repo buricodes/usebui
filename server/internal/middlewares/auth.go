@@ -87,9 +87,13 @@ func verifySession(ctx context.Context, keys *jwkCache, token string, authorized
 	}
 	params := &jwt.VerifyParams{Token: token, JWK: jwk}
 	if len(authorizedParties) > 0 {
-		params.AuthorizedPartyHandler = func(azp string) bool { return authorizedParties[azp] }
+		params.AuthorizedPartyHandler = acceptsParty(authorizedParties)
 	}
 	return jwt.Verify(ctx, params)
+}
+
+func acceptsParty(authorizedParties map[string]bool) jwt.AuthorizedPartyHandler {
+	return func(azp string) bool { return azp == "" || authorizedParties[azp] }
 }
 
 func logRejectedToken(path, token string, err error) {
