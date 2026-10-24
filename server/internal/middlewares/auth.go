@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/clerk/clerk-sdk-go/v2"
 	"github.com/clerk/clerk-sdk-go/v2/jwt"
@@ -26,6 +27,7 @@ func ClerkAuth(lookup, syncFromClerk userLookup, keys *jwkCache, authorizedParti
 	return func(c *gin.Context) {
 		token := bearerToken(c.GetHeader("Authorization"))
 		if token == "" {
+			global.Logger.Warn("rejected request: no session token", "path", c.FullPath())
 			response.Fail(c, http.StatusUnauthorized, "missing session token")
 			c.Abort()
 			return
@@ -33,6 +35,7 @@ func ClerkAuth(lookup, syncFromClerk userLookup, keys *jwkCache, authorizedParti
 
 		claims, err := verifySession(c.Request.Context(), keys, token, authorizedParties)
 		if err != nil {
+			logRejectedToken(c.FullPath(), token, err)
 			response.Fail(c, http.StatusUnauthorized, "invalid session token")
 			c.Abort()
 			return
@@ -87,6 +90,22 @@ func verifySession(ctx context.Context, keys *jwkCache, token string, authorized
 		params.AuthorizedPartyHandler = func(azp string) bool { return authorizedParties[azp] }
 	}
 	return jwt.Verify(ctx, params)
+}
+
+func logRejectedToken(path, token string, err error) {
+	attrs := []any{"path", path, "error", err.Error()}
+	if parsed, parseErr := josejwt.ParseSigned(token); parseErr == nil {
+		var unverified struct {
+			Azp string `json:"azp"`
+			Exp int64  `json:"exp"`
+			Iat int64  `json:"iat"`
+		}
+		if parsed.UnsafeClaimsWithoutVerification(&unverified) == nil {
+			now := time.Now().Unix()
+			attrs = append(attrs, "azp", unverified.Azp, "expiresInS", unverified.Exp-now, "issuedAgoS", now-unverified.Iat)
+		}
+	}
+	global.Logger.Warn("rejected request: session token not accepted", attrs...)
 }
 
 func tokenKeyID(token string) (string, error) {
