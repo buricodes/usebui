@@ -6,6 +6,7 @@ import (
 	"server-bui/global"
 	"server-bui/internal/models"
 	"server-bui/internal/prompt"
+	"server-bui/internal/service/ai"
 )
 
 type stream struct {
@@ -19,6 +20,7 @@ type stream struct {
 	droppedSentences   int
 	realSentences      int
 	earlyActionEmitted bool
+	heldAck            *ackResult
 }
 
 type deltaReader struct {
@@ -66,13 +68,15 @@ func (r *run) streamAndSpeak(message string, prefixLen int, acks <-chan ackResul
 
 	go func() {
 		defer close(sentenceCh)
-		s.content, s.completionErr = r.ai.Turn.Complete(r.ctx, prompt.TurnActionSystemInstruction, message, prefixLen, prompt.TurnActionResponseSchema, reader.onDelta)
+		content := append(ai.MessageContent(message, prefixLen), gesturePictures(r.req.Gestures)...)
+		s.content, s.completionErr = r.ai.Turn.CompleteContent(r.ctx, prompt.TurnActionSystemInstruction, content, prompt.TurnActionResponseSchema, reader.onDelta)
 		reader.tracker.flush()
 	}()
 
 	fillerDelay := time.Duration(global.Config.Turn.FillerDelaySeconds) * time.Second
 	firstToken := reader.firstToken
 	var fillerTimer <-chan time.Time
+	var ackTimer <-chan time.Time
 
 	for {
 		select {
@@ -86,7 +90,10 @@ func (r *run) streamAndSpeak(message string, prefixLen int, acks <-chan ackResul
 		case early := <-reader.earlyCh:
 			s.onEarlyAnnotate(early)
 		case ack := <-acks:
-			s.onAcknowledgment(ack)
+			ackTimer = s.holdAcknowledgment(ack)
+		case <-ackTimer:
+			ackTimer = nil
+			s.onAcknowledgment(*s.heldAck)
 		case <-firstToken:
 			firstToken = nil
 			fillerTimer = time.After(fillerDelay)
@@ -122,8 +129,15 @@ func (s *stream) onEarlyAnnotate(early turnCompletion) {
 	s.r.out.Emit(models.TurnEventNameAction, models.ActionEvent{TurnAction: models.TurnAction{Type: early.Type, Text: early.Text, Goal: early.Goal}})
 }
 
+func (s *stream) holdAcknowledgment(ack ackResult) <-chan time.Time {
+	s.heldAck = &ack
+	hold := time.Duration(global.Config.Acknowledgment.HoldMs) * time.Millisecond
+	return time.After(hold - time.Since(s.r.heardAt))
+}
+
 func (s *stream) onAcknowledgment(ack ackResult) {
 	if s.r.spoken != 0 || ack.text == "" || s.earlyActionEmitted {
+		global.Logger.Info("acknowledgment not needed", "elapsedMs", s.r.elapsedMs(), "replyStarted", s.r.spoken != 0)
 		return
 	}
 	s.ackSpoken = true

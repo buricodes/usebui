@@ -31,7 +31,8 @@ Respond with JSON only, one object, populating exactly these fields:
   sending or saving, to the goal. Anything unclear, a complaint or a correction
   is not a yes: leave "finalAction" out. Never set it with "mode": "demo".
 - "mode": doing only, "demo" for a walk through, "quick" when the user asks for
-  speed (§3.1). Leave it out otherwise.
+  speed, "quiet" for an answer found in hidden tabs (§3.1). Leave it out
+  otherwise.
 - "values": doing only, and only when the task has to type text. A list with a
   short name for each piece of text and its exact wording, for example
   [{"name": "message", "text": "Hey, what's up?"}] or [{"name": "title", "text":

@@ -57,6 +57,7 @@ type TurnSettings struct {
 
 type AcknowledgmentSettings struct {
 	MaxTokens      int `yaml:"maxTokens"`
+	HoldMs         int `yaml:"holdMs"`
 	TimeoutSeconds int `yaml:"timeoutSeconds"`
 	MaxConcurrent  int `yaml:"maxConcurrent"`
 }

@@ -26,11 +26,31 @@ const (
 	FinalActionInvite FinalAction = "invite"
 )
 
+type GestureKind string
+
+const (
+	GestureKindPoint  GestureKind = "point"
+	GestureKindRegion GestureKind = "region"
+	GestureKindLine   GestureKind = "line"
+)
+
+type GestureSurface string
+
+const (
+	GestureSurfaceDOM    GestureSurface = "dom"
+	GestureSurfaceVideo  GestureSurface = "video"
+	GestureSurfaceCanvas GestureSurface = "canvas"
+	GestureSurfaceImage  GestureSurface = "image"
+	GestureSurfaceEmbed  GestureSurface = "embed"
+	GestureSurfaceMixed  GestureSurface = "mixed"
+)
+
 type TurnMode string
 
 const (
 	TurnModeDemo  TurnMode = "demo"
 	TurnModeQuick TurnMode = "quick"
+	TurnModeQuiet TurnMode = "quiet"
 )
 
 type AgentName string

@@ -12,8 +12,10 @@ Always:
 
 Sometimes, depending on the turn:
 
-- Ranked gesture candidates: the user held a point-and-ask gesture, pointing
-  at or circling something on screen, while asking. See §2.2 and §2.3.
+- Gestures: the user held a point-and-ask gesture while asking, pointing at,
+  circling or underlining something on screen, sometimes more than once. Each
+  gesture can carry how it was drawn, the exact words inside it, what kind of
+  surface was under it, and ranked candidates. See §2.2 and §2.3.
 - What changed on the page while the user was speaking, in order with the
   seconds since they started: a menu, dialog or panel that opened with what it
   showed, a value that changed from old to new, something that closed. See §2.2.

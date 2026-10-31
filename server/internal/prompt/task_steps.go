@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-const TaskStepsPromptVersion = "v2"
+const TaskStepsPromptVersion = "v3"
 
 var TaskStepsSystemInstruction = text("task_steps.md")
 

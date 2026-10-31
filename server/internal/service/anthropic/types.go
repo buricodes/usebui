@@ -49,6 +49,10 @@ func Text(text string) ContentBlock {
 	return ContentBlock{Type: "text", Text: text}
 }
 
+func Base64Image(mediaType, data string) ContentBlock {
+	return ContentBlock{Type: "image", Source: &ImageSource{Type: "base64", MediaType: mediaType, Data: data}}
+}
+
 func CachedText(text string) ContentBlock {
 	return ContentBlock{Type: "text", Text: text, CacheControl: Ephemeral}
 }

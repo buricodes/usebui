@@ -32,6 +32,7 @@ turn:
 
 acknowledgment:
   maxTokens: 60
+  holdMs: 1200
   timeoutSeconds: 8
   maxConcurrent: 4
 

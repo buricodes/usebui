@@ -25,3 +25,24 @@ type GestureCandidate struct {
 	Rect  GestureRect  `json:"rect"`
 	Style GestureStyle `json:"style"`
 }
+
+type Gesture struct {
+	Kind        GestureKind        `json:"kind"`
+	Surface     GestureSurface     `json:"surface"`
+	CircledText string             `json:"circledText,omitempty"`
+	VideoTime   *float64           `json:"videoTime,omitempty"`
+	Candidates  []GestureCandidate `json:"candidates"`
+	CloseUp     string             `json:"closeUp,omitempty"`
+	Overview    string             `json:"overview,omitempty"`
+}
+
+func (g Gesture) HasPictures() bool {
+	return g.CloseUp != "" && g.Overview != ""
+}
+
+func GesturesOf(payload TurnPayload) []Gesture {
+	if len(payload.Gestures) > 0 || len(payload.GestureCandidates) == 0 {
+		return payload.Gestures
+	}
+	return []Gesture{{Candidates: payload.GestureCandidates}}
+}

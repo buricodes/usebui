@@ -91,6 +91,7 @@ type TurnPayload struct {
 	RecentTurns       []ConversationTurn `json:"recentTurns,omitempty"`
 	LastInteraction   *LastInteraction   `json:"lastInteraction,omitempty"`
 	GestureCandidates []GestureCandidate `json:"gestureCandidates,omitempty"`
+	Gestures          []Gesture          `json:"gestures,omitempty"`
 	PendingReply      *PendingReply      `json:"pendingReply,omitempty"`
 	PageChanges       []PageChange       `json:"pageChanges,omitempty"`
 	Journey           []JourneyPage      `json:"journey,omitempty"`

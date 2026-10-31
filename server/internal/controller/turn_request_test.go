@@ -99,17 +99,17 @@ func TestTurnPayloadParse(t *testing.T) {
 	}
 
 	want := turn.Request{
-		Transcript:        p.Transcript,
-		ClientSttMs:       "340",
-		ContextRaw:        mustJSON(t, p.Context),
-		BrowserContext:    p.Context,
-		HistorySummary:    p.HistorySummary,
-		RecentTurns:       p.RecentTurns,
-		LastInteraction:   p.LastInteraction,
-		GestureCandidates: p.GestureCandidates,
-		PendingReply:      p.PendingReply,
-		Activity:          models.SpokenActivity{Journey: p.Journey, PageChanges: p.PageChanges},
-		PendingJobID:      p.PendingJobID,
+		Transcript:      p.Transcript,
+		ClientSttMs:     "340",
+		ContextRaw:      mustJSON(t, p.Context),
+		BrowserContext:  p.Context,
+		HistorySummary:  p.HistorySummary,
+		RecentTurns:     p.RecentTurns,
+		LastInteraction: p.LastInteraction,
+		Gestures:        []models.Gesture{{Candidates: p.GestureCandidates}},
+		PendingReply:    p.PendingReply,
+		Activity:        models.SpokenActivity{Journey: p.Journey, PageChanges: p.PageChanges},
+		PendingJobID:    p.PendingJobID,
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("parsed turn differs:\ngot  %+v\nwant %+v", got, want)

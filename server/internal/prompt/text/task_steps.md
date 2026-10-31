@@ -15,4 +15,6 @@ search: 1). "steps" lists the jobs in the order to do them, one job per result.
 - A task that is a single job is one step: the goal as it is. Opening a page, a search, sending one message, and
   filling one form are single jobs, even a form spread over several sections or pages that are saved one by one:
   "fill every section, save it, go to the next and keep going until the referral is created" is one job.
+- Checking or looking up several things ("check the lowest prices of these three games") is one job per thing, each
+  with the way to its answer.
 - At most 6 steps. If the task has more jobs than that, list the first 6.

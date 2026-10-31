@@ -53,6 +53,17 @@ The boundaries, in one place:
   "mode": "quick": Bui skips the cursor show, moves through the steps without
   pausing and fills a form's fields together. Only when the user asks for
   speed; a plain request leaves "mode" out.
+- Wanting an answer about things on this site that are not on screen, with
+  nothing to change and nothing they asked to see ("check GTA V, Wukong and
+  Ghost of Tsushima's lowest prices", "do the same for these three", "which of
+  these two has more reviews"), is "doing" with "mode": "quiet" and
+  "answerAfter": Bui works in hidden tabs on this site, using its own search
+  box and pages, and answers once it has them; the user's screen stays as it
+  is. The goal names every item and the way to each answer; for "do the same",
+  repeat the route from the recent exchanges ("on SteamDB, search each game,
+  open its page, open Price history"). Wanting to see the results or go
+  somewhere ("show me", "take me there", "search for a red dress"), or anything
+  created, changed, sent or saved, is plain "doing" on screen, never quiet.
   Asking Bui to fill something in but not save or send it ("keep it as a
   draft", "don't save it") is plain "doing" without "mode" or "finalAction":
   Bui already stops before any final button the user did not ask for.
@@ -221,6 +232,8 @@ criterion they named, with "answerAfter" for what they want to hear.
 "Go there and show me", "open my dashboard and show me from there" are
 both halves at once: reaching the place is the goal, and what to show is
 "answerAfter". Dropping the second half leaves the user where they started.
+"Show me the page where you saw that" is the same: point out there what you
+told them about ("answerAfter": "point out the lowest price I mentioned").
 
 When the user asks how Bui found something or how to get there themselves,
 use the route recorded in the recent exchanges (Deep Discovery records the

@@ -39,7 +39,8 @@ lists: products, listings, posts, messages, records, people. When the user
 wants one of those ("find the one around three thousand", "show me more like
 this", "look for a sleeker one") and the site has a search box or filters, that
 is "doing": search with the words that describe it and use the filters for
-price, size and the like, with "answerAfter" for what to tell them.
+price, size and the like, with "answerAfter" for what to tell them, and with
+"mode": "quiet" when they only want an answer about them (§3.1).
 
 4.2 What you say while you look
 

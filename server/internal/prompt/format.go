@@ -445,8 +445,61 @@ func FormatConversationMemory(summary string, recentTurns []models.ConversationT
 	return strings.Join(lines, "\n")
 }
 
-func FormatGestureCandidates(candidates []models.GestureCandidate) string {
-	lines := []string{"The user pointed at or circled something on the page while asking their question. Ranked candidates for what they're referring to, best match first:"}
+var gestureKindLines = map[models.GestureKind]string{
+	models.GestureKindPoint:  "How: pointed at one spot.",
+	models.GestureKindRegion: "How: circled an area.",
+	models.GestureKindLine:   "How: drew a line, an underline, strike through or arrow; where it ends may be what it points at.",
+}
+
+var gestureSurfaceNames = map[models.GestureSurface]string{
+	models.GestureSurfaceVideo:  "a video",
+	models.GestureSurfaceCanvas: "a canvas drawing",
+	models.GestureSurfaceImage:  "an image or graphic",
+	models.GestureSurfaceEmbed:  "an embedded frame",
+	models.GestureSurfaceMixed:  "partly page content and partly a video, canvas, image or embedded frame",
+}
+
+func FormatGestures(gestures []models.Gesture) string {
+	if len(gestures) == 1 {
+		return "The user pointed at or circled something on the page while asking their question.\n" + formatGesture(gestures[0])
+	}
+	blocks := []string{fmt.Sprintf("The user made %d gestures on the page while asking their question, in the order they made them.", len(gestures))}
+	for i, gesture := range gestures {
+		blocks = append(blocks, fmt.Sprintf("Gesture %d:\n%s", i+1, formatGesture(gesture)))
+	}
+	return strings.Join(blocks, "\n")
+}
+
+func formatGesture(gesture models.Gesture) string {
+	var lines []string
+	if line, ok := gestureKindLines[gesture.Kind]; ok {
+		lines = append(lines, line)
+	}
+	if gesture.CircledText != "" {
+		lines = append(lines, fmt.Sprintf(`Exact words inside it: "%s"`, gesture.CircledText))
+	}
+	if name, ok := gestureSurfaceNames[gesture.Surface]; ok {
+		lines = append(lines, "Under it: mostly "+name+videoTimeNote(gesture.VideoTime)+". The page code cannot show what is drawn or playing there, so the candidates may say little about it.")
+	}
+	if gesture.HasPictures() {
+		lines = append(lines, "Pictures of it are attached after this message: a close up and the whole screen with their stroke outlined.")
+	}
+	return strings.Join(append(lines, formatGestureCandidates(gesture.Candidates)...), "\n")
+}
+
+func videoTimeNote(seconds *float64) string {
+	if seconds == nil {
+		return ""
+	}
+	total := int(*seconds)
+	return fmt.Sprintf(", at %d:%02d in the video", total/60, total%60)
+}
+
+func formatGestureCandidates(candidates []models.GestureCandidate) []string {
+	if len(candidates) == 0 {
+		return []string{"No page elements found under it."}
+	}
+	lines := []string{"Ranked candidates for what they're referring to, best match first:"}
 	for i, cand := range candidates {
 		role := cand.Role
 		if role == "" {
@@ -458,7 +511,7 @@ func FormatGestureCandidates(candidates []models.GestureCandidate) string {
 			cand.Style.Color, cand.Style.BackgroundColor, cand.Style.FontSize, cand.Score,
 		))
 	}
-	return strings.Join(lines, "\n")
+	return lines
 }
 
 func FormatPendingReply(pr models.PendingReply) string {

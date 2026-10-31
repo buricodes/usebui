@@ -54,7 +54,7 @@ func parseTurnPayload(c *gin.Context) (req turn.Request, ok bool) {
 	req.HistorySummary = payload.HistorySummary
 	req.RecentTurns = payload.RecentTurns
 	req.LastInteraction = payload.LastInteraction
-	req.GestureCandidates = payload.GestureCandidates
+	req.Gestures = models.GesturesOf(payload)
 	req.PendingReply = payload.PendingReply
 	req.Activity = models.SpokenActivity{Journey: payload.Journey, PageChanges: payload.PageChanges}
 	req.PendingJobID = payload.PendingJobID

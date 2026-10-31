@@ -40,7 +40,7 @@ func (p *TextModel) Model() string {
 	return p.model
 }
 
-func buildMessageContent(message string, cacheablePrefixLen int) []anthropic.ContentBlock {
+func MessageContent(message string, cacheablePrefixLen int) []anthropic.ContentBlock {
 	if cacheablePrefixLen <= 0 || cacheablePrefixLen >= len(message) {
 		return []anthropic.ContentBlock{anthropic.Text(message)}
 	}
@@ -57,6 +57,16 @@ func (p *TextModel) Complete(
 	format json.RawMessage,
 	onDelta func(string),
 ) (string, error) {
+	return p.CompleteContent(ctx, systemInstruction, MessageContent(message, cacheablePrefixLen), format, onDelta)
+}
+
+func (p *TextModel) CompleteContent(
+	ctx context.Context,
+	systemInstruction string,
+	content []anthropic.ContentBlock,
+	format json.RawMessage,
+	onDelta func(string),
+) (string, error) {
 	release, err := slots.Acquire(ctx, p.sem)
 	if err != nil {
 		return "", err
@@ -66,7 +76,7 @@ func (p *TextModel) Complete(
 	timeoutCtx, cancel := context.WithTimeout(ctx, p.timeout)
 	defer cancel()
 
-	req := p.request(systemInstruction, buildMessageContent(message, cacheablePrefixLen), format)
+	req := p.request(systemInstruction, content, format)
 	result, err := p.client.Stream(timeoutCtx, p.label, req, onDelta)
 	if err != nil {
 		return "", err
@@ -95,7 +105,7 @@ func (p *TextModel) CompleteWithTools(ctx context.Context, call ToolCall) (anthr
 	timeoutCtx, cancel := context.WithTimeout(ctx, p.timeout)
 	defer cancel()
 
-	req := p.request(call.System, buildMessageContent(call.Message, call.CachePrefix), nil)
+	req := p.request(call.System, MessageContent(call.Message, call.CachePrefix), nil)
 	req.Tools, req.ToolChoice, req.Betas = call.Tools, call.Choice, call.Betas
 	return p.client.StreamBlocks(timeoutCtx, p.label, req, call.OnText, call.OnBlock)
 }

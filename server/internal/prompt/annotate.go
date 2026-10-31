@@ -5,7 +5,7 @@ import (
 	"strings"
 )
 
-const AnnotatePromptVersion = "v38"
+const AnnotatePromptVersion = "v39"
 
 var annotateVoice = text("annotate/voice.md")
 

@@ -2,7 +2,7 @@ package prompt
 
 import "encoding/json"
 
-const TurnActionPromptVersion = "v54"
+const TurnActionPromptVersion = "v59"
 
 var TurnActionSystemInstruction = turnSection0Identity +
 	"\n\n" + turnSection1Inputs +
@@ -62,7 +62,7 @@ var TurnActionResponseSchema = json.RawMessage(`{
     "url": { "type": "string" },
     "refs": { "type": "string" },
     "finalAction": { "type": "string", "enum": ["send", "post", "save", "delete", "invite"] },
-    "mode": { "type": "string", "enum": ["demo", "quick"] },
+    "mode": { "type": "string", "enum": ["demo", "quick", "quiet"] },
     "values": {
       "type": "array",
       "items": {

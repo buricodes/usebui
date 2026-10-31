@@ -19,26 +19,26 @@ type Emitter interface {
 }
 
 type Request struct {
-	Start             time.Time
-	UserID            int64
-	Audio             []byte
-	AudioContentType  string
-	Transcript        string
-	ClientSttMs       string
-	ContextRaw        string
-	BrowserContext    models.BrowserContext
-	HistorySummary    string
-	RecentTurns       []models.ConversationTurn
-	LastInteraction   *models.LastInteraction
-	GestureCandidates []models.GestureCandidate
-	PendingReply      *models.PendingReply
-	Activity          models.SpokenActivity
-	PendingJobID      int64
-	Proactive         bool
-	FollowUp          *models.TaskFollowUp
-	Panels            []models.KeptPanel
-	Plan              models.PlanStatus
-	Device            models.Device
+	Start            time.Time
+	UserID           int64
+	Audio            []byte
+	AudioContentType string
+	Transcript       string
+	ClientSttMs      string
+	ContextRaw       string
+	BrowserContext   models.BrowserContext
+	HistorySummary   string
+	RecentTurns      []models.ConversationTurn
+	LastInteraction  *models.LastInteraction
+	Gestures         []models.Gesture
+	PendingReply     *models.PendingReply
+	Activity         models.SpokenActivity
+	PendingJobID     int64
+	Proactive        bool
+	FollowUp         *models.TaskFollowUp
+	Panels           []models.KeptPanel
+	Plan             models.PlanStatus
+	Device           models.Device
 }
 
 type Service struct {
@@ -62,6 +62,7 @@ type run struct {
 	pendingJob *models.PendingJobStatus
 	recalled   []models.Memory
 	web        string
+	heardAt    time.Time
 }
 
 func (s *Service) Run(ctx context.Context, req Request, out Emitter) {
@@ -71,6 +72,7 @@ func (s *Service) Run(ctx context.Context, req Request, out Emitter) {
 	if !ok {
 		return
 	}
+	r.heardAt = time.Now()
 	if !req.Proactive && strings.TrimSpace(transcript) == "" {
 		r.nothingHeard()
 		return

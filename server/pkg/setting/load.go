@@ -59,6 +59,7 @@ func (c *Config) Validate() error {
 	positive("turn.largeContextWarnBytes", c.Turn.LargeContextWarnBytes)
 	positive("turn.journeyBudgetChars", c.Turn.JourneyBudgetChars)
 	positive("acknowledgment.maxTokens", c.Acknowledgment.MaxTokens)
+	positive("acknowledgment.holdMs", c.Acknowledgment.HoldMs)
 	positive("acknowledgment.timeoutSeconds", c.Acknowledgment.TimeoutSeconds)
 	positive("acknowledgment.maxConcurrent", c.Acknowledgment.MaxConcurrent)
 	required("jev.model", c.Jev.Model)

@@ -33,12 +33,11 @@ func (r *run) recallMemories(transcript string) []models.Memory {
 
 func (r *run) pointedTexts() []string {
 	var pointed []string
-	for _, candidate := range r.req.GestureCandidates {
-		if len(pointed) == maxPointedShown {
-			break
-		}
-		text := strings.TrimSpace(strings.Join([]string{candidate.Text, candidate.Value, candidate.URL}, " "))
-		if text != "" {
+	for _, gesture := range r.req.Gestures {
+		for _, text := range pointedTextsOf(gesture) {
+			if len(pointed) == maxPointedShown {
+				return pointed
+			}
 			pointed = append(pointed, "- "+text)
 		}
 	}
@@ -98,4 +97,18 @@ func (r *run) forget(parsed turnCompletion) {
 	}
 	r.out.Emit(models.TurnEventNameAction, models.ActionEvent{TurnAction: parsed.TurnAction})
 	r.done(parsed.Summary)
+}
+
+func pointedTextsOf(gesture models.Gesture) []string {
+	if gesture.CircledText != "" {
+		return []string{gesture.CircledText}
+	}
+	var texts []string
+	for _, candidate := range gesture.Candidates {
+		text := strings.TrimSpace(strings.Join([]string{candidate.Text, candidate.Value, candidate.URL}, " "))
+		if text != "" {
+			texts = append(texts, text)
+		}
+	}
+	return texts
 }
