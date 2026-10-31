@@ -11,7 +11,6 @@ import {
   BUI_MIC_STOP_MESSAGE,
 } from './protocol'
 import type { MicRecordedMessage } from './protocol'
-import { createPushToTalkVoiceService } from './PushToTalkVoiceService'
 import type { VoiceErrorReason, VoiceService } from './VoiceService'
 import { createVoiceEvents } from './voiceEvents'
 
@@ -31,15 +30,7 @@ function chimeIfVisible() {
 
 export function createOffscreenVoiceService(): VoiceService {
   const events = createVoiceEvents()
-  const fallback = createPushToTalkVoiceService()
-  let usingFallback = false
   let lastActivityAt = 0
-
-  fallback.onRecording(events.emitRecording)
-  fallback.onError(events.emitError)
-  fallback.onStateChange((state) => {
-    if (usingFallback) events.setState(state)
-  })
 
   function noteActivity(event?: Event) {
     if (event?.type === 'pointermove' && !(event as PointerEvent).shiftKey) return
@@ -81,7 +72,7 @@ export function createOffscreenVoiceService(): VoiceService {
   }
 
   listen(BUI_MIC_STATE_MESSAGE, (message) => {
-    if (!usingFallback) setListening(message.listening)
+    setListening(message.listening)
     return undefined
   })
   listen(BUI_MIC_RECORDED_MESSAGE, (message) => {
@@ -99,24 +90,14 @@ export function createOffscreenVoiceService(): VoiceService {
     void playChime('wake')
     const reply = await trySend({ type: BUI_MIC_START_MESSAGE })
     if (reply?.ok) {
-      usingFallback = false
       setListening(true)
       return
     }
-    if (!reply || reply.reason === 'no-offscreen') {
-      usingFallback = true
-      await fallback.startListening()
-      return
-    }
-    events.emitError(reply.reason)
+    events.emitError(reply?.reason ?? 'unknown')
     events.setState('error')
   }
 
   function stopListening() {
-    if (usingFallback) {
-      fallback.stopListening()
-      return
-    }
     notify({ type: BUI_MIC_STOP_MESSAGE })
   }
 

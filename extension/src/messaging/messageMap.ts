@@ -78,6 +78,7 @@ import {
   type DiscoveryStartRequest,
   type DiscoveryWorkerCheckRequest,
   type DiscoveryWorkerSnapshotMessage,
+  type WorkerKind,
 } from '@/services/discovery/protocol'
 import {
   BUI_JOURNEY_PAGE_MESSAGE,
@@ -85,6 +86,11 @@ import {
   type JourneyPageMessage,
   type RecordedJourney,
 } from '@/services/journey/protocol'
+import {
+  BUI_GESTURE_PICTURE_MESSAGE,
+  type GesturePictureRequest,
+  type GesturePictures,
+} from '@/services/gesture/protocol'
 import {
   BUI_LOCATE_MESSAGE,
   type LocateMessageRequest,
@@ -112,9 +118,16 @@ import {
   type SaveTaskRequest,
 } from '@/services/tasks/protocol'
 import {
+  BUI_QUIET_CANCEL_MESSAGE,
+  BUI_QUIET_RESEARCH_MESSAGE,
   BUI_RESEARCH_MESSAGE,
+  BUI_TASK_WORKER_DONE_MESSAGE,
+  type QuietCancelRequest,
+  type QuietFinding,
+  type QuietResearchRequest,
   type ResearchedPage,
   type ResearchRequest,
+  type TaskWorkerDoneMessage,
 } from '@/services/research/protocol'
 import { BUI_TRACE_MESSAGE, type TraceMessageRequest } from '@/services/trace/protocol'
 import {
@@ -205,12 +218,16 @@ interface MessageMap {
   [BUI_FILL_PLAN_MESSAGE]: Entry<FillPlanMessageRequest, BackendResult<FillPlanResponse>>
   [BUI_TASK_STEPS_MESSAGE]: Entry<TaskStepsMessageRequest, BackendResult<TaskStepsResponse>>
   [BUI_LOCATE_MESSAGE]: Entry<LocateMessageRequest, BackendResult<LocateResult | null>>
+  [BUI_GESTURE_PICTURE_MESSAGE]: Entry<GesturePictureRequest, GesturePictures | null>
   [BUI_TRACE_MESSAGE]: Entry<TraceMessageRequest>
   [BUI_LIST_MEMORIES_MESSAGE]: Entry<ListMemoriesRequest, ListMemoriesResponse>
   [BUI_DELETE_MEMORY_MESSAGE]: Entry<DeleteMemoryRequest, DeleteMemoryResponse>
   [BUI_SPEAK_MESSAGE]: Entry<SpeakMessageRequest, BackendResult<SpeechPayload>>
   [BUI_TRUSTED_INPUT_MESSAGE]: Entry<TrustedInputRequest, TrustedInputResult>
   [BUI_RESEARCH_MESSAGE]: Entry<ResearchRequest, ResearchedPage[]>
+  [BUI_QUIET_RESEARCH_MESSAGE]: Entry<QuietResearchRequest, QuietFinding[]>
+  [BUI_QUIET_CANCEL_MESSAGE]: Entry<QuietCancelRequest>
+  [BUI_TASK_WORKER_DONE_MESSAGE]: Entry<TaskWorkerDoneMessage>
   [BUI_SIGNED_OUT_NOTICE_MESSAGE]: Entry<SignedOutNoticeRequest, BackendResult<SpeechPayload>>
   [BUI_OPEN_WELCOME_MESSAGE]: Entry<OpenWelcomeRequest>
 
@@ -232,7 +249,7 @@ interface MessageMap {
   [BUI_DISCOVERY_CANCEL_MESSAGE]: Entry<DiscoveryCancelRequest>
   [BUI_DISCOVERY_EVENT_MESSAGE]: Entry<DiscoveryEventMessage>
   [BUI_DISCOVERY_PARSE_MESSAGE]: Entry<DiscoveryParseRequest, PageSnapshot | null>
-  [BUI_DISCOVERY_WORKER_CHECK_MESSAGE]: Entry<DiscoveryWorkerCheckRequest, boolean>
+  [BUI_DISCOVERY_WORKER_CHECK_MESSAGE]: Entry<DiscoveryWorkerCheckRequest, WorkerKind>
   [BUI_DISCOVERY_WORKER_SNAPSHOT_MESSAGE]: Entry<DiscoveryWorkerSnapshotMessage>
 
   [BUI_JOURNEY_PAGE_MESSAGE]: Entry<JourneyPageMessage>

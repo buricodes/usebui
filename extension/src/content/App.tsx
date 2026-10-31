@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { AnimatePresence } from 'motion/react'
 
 import {
@@ -11,7 +11,6 @@ import {
 } from '@/cursor'
 import { useBuiConversation } from '@/hooks/useBuiConversation'
 import { useGestureCapture } from '@/hooks/useGestureCapture'
-import type { GestureCandidate } from '@/types/api/models.generated'
 import {
   useDevPanelBridge,
   useGestureShortcut,
@@ -39,7 +38,6 @@ export function App() {
   const [isAwaitingSpeech, setIsAwaitingSpeech] = useState(false)
   const [isSpeaking, setIsSpeaking] = useState(false)
   const [hasAudioError, setHasAudioError] = useState(false)
-  const gestureCandidatesRef = useRef<GestureCandidate[]>([])
   const { x, y, isVisible: isMouseVisible } = useMousePosition()
   const { targetX, targetY, isGliding, isDrawing, moveTo, trace } = useCursorTarget(x, y)
   const errorNotice = useErrorNotice()
@@ -62,9 +60,7 @@ export function App() {
   const isGestureActive = isGestureHeld && voiceState === 'listening'
   const isBuiQuiet = voiceState === 'idle' && !isThinking && !isAwaitingSpeech && !isSpeaking
   useGestureSketch(x, y, isMouseVisible && isGestureActive, isBuiQuiet)
-  useGestureCapture(x, y, isGestureActive, (candidates) => {
-    gestureCandidatesRef.current = candidates
-  })
+  const gesturesRef = useGestureCapture(x, y, isGestureActive, voiceState === 'listening')
 
   const conversation = useBuiConversation({
     actions: {
@@ -82,7 +78,7 @@ export function App() {
     onAwaitingSpeechChange: setIsAwaitingSpeech,
     onSpeakingChange: setIsSpeaking,
     onAudioErrorChange: setHasAudioError,
-    gestureCandidatesRef,
+    gesturesRef,
   })
   const { discovery } = conversation
   const isSpaceHeld = useSpaceKey({ hold: IS_DEVELOPMENT, onDoubleTap: conversation.panel.toggle })

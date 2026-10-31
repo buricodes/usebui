@@ -2,10 +2,24 @@ import { getAccessibleText, isVisible } from '@/browser/dom'
 import { readElementValue } from '@/browser/actions/elementFiller'
 import { boxArea } from '@/lib/geometry'
 
-import type { GestureClassification, GesturePoint } from './classifyGesture'
+import type { GestureSurface } from '@/types/api/models.generated'
+
+import type { GestureClassification, GesturePoint, GestureRect } from './classifyGesture'
+import { alongLine, circledText, insidePolygon, underPoint } from './circledText'
+import type { WordTest } from './circledText'
+import { deepElementsFromPoint, textRoots } from './deepPoint'
+import { isPointInPolygon } from './polygon'
 import { getBackgroundImageUrl, hasIconGlyph } from './signals'
+import { surfaceOf, videoTimeIn } from './surface'
 
 export type GestureHit = { element: HTMLElement; score: number }
+
+export type GestureReading = {
+  hits: GestureHit[]
+  surface: GestureSurface
+  circledText: string
+  videoTime?: number
+}
 
 const MAX_RANKED_CANDIDATES = 5
 const MAX_PATH_SAMPLES = 12
@@ -15,6 +29,8 @@ const CONTAINMENT_GRID_SIZE = 4
 const MIN_CONTAINMENT_SCORE = 0.3
 const MAX_AREA_RATIO_TO_GESTURE = 6
 const REPRESENTATIVE_SCORE_TOLERANCE = 0.15
+const MIN_LINE_SCORE = 0.15
+const UNDERLINE_LIFT_PX = 10
 const IGNORED_TAGS = new Set(['HTML', 'BODY'])
 const MEANINGFUL_TAGS = new Set([
   'IMG',
@@ -46,24 +62,11 @@ function hasIdentifyingSignal(element: HTMLElement, cache: WeakMap<HTMLElement, 
   return result
 }
 
-function resolvePoint(x: number, y: number): GestureHit[] {
-  const element = document.elementFromPoint(x, y) as HTMLElement | null
-  if (!element || IGNORED_TAGS.has(element.tagName) || !isVisible(element)) return []
+function resolvePoint(stack: Element[]): GestureHit[] {
+  const element = stack.find((candidate) => !IGNORED_TAGS.has(candidate.tagName)) as
+    HTMLElement | undefined
+  if (!element || !isVisible(element)) return []
   return [{ element, score: 1 }]
-}
-
-function isPointInPolygon(px: number, py: number, polygon: GesturePoint[]): boolean {
-  let inside = false
-  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
-    const a = polygon[i]
-    const b = polygon[j]
-    if (!a || !b) continue
-    const crosses = a.y > py !== b.y > py
-    if (!crosses) continue
-    const intersectX = ((b.x - a.x) * (py - a.y)) / (b.y - a.y) + a.x
-    if (px < intersectX) inside = !inside
-  }
-  return inside
 }
 
 function containmentScore(rect: DOMRect, polygon: GesturePoint[]): number {
@@ -203,27 +206,36 @@ function groupCandidates(candidates: GestureHit[]): GestureHit[] {
   })
 }
 
-function resolveRegion(
-  polygon: GesturePoint[],
-  rect: { left: number; top: number; width: number; height: number },
-): GestureHit[] {
+function regionSamples(polygon: GesturePoint[], rect: GestureRect): Array<[number, number]> {
   const center = centroid(polygon)
-  const samplePoints: Array<[number, number]> = [
+  return [
     ...sampleAlongPath(polygon).map((point): [number, number] => [point.x, point.y]),
     ...interiorGridPoints(rect, polygon),
     [center.x, center.y],
   ]
+}
 
+function isOnScreen([x, y]: [number, number]): boolean {
+  return x >= 0 && y >= 0 && x <= window.innerWidth && y <= window.innerHeight
+}
+
+function stacksAt(samples: Array<[number, number]>): Element[][] {
+  return samples.filter(isOnScreen).map(([x, y]) => deepElementsFromPoint(x, y))
+}
+
+function resolveRegion(
+  stacks: Element[][],
+  polygon: GesturePoint[],
+  rect: GestureRect,
+): GestureHit[] {
   const seen = new Set<HTMLElement>()
-  for (const [x, y] of samplePoints) {
-    if (x < 0 || y < 0 || x > window.innerWidth || y > window.innerHeight) continue
-    for (const element of document.elementsFromPoint(x, y) as HTMLElement[]) {
+  for (const stack of stacks) {
+    for (const element of stack as HTMLElement[]) {
       if (!IGNORED_TAGS.has(element.tagName)) seen.add(element)
     }
   }
 
-  const gestureArea = rect.width * rect.height
-  const maxCandidateArea = gestureArea * MAX_AREA_RATIO_TO_GESTURE
+  const maxCandidateArea = rect.width * rect.height * MAX_AREA_RATIO_TO_GESTURE
   const signalCache = new WeakMap<HTMLElement, boolean>()
   const scored = Array.from(seen)
     .filter(
@@ -237,15 +249,69 @@ function resolveRegion(
       score: containmentScore(element.getBoundingClientRect(), polygon),
     }))
 
-  return groupCandidates(scored)
-    .filter((candidate) => candidate.score >= MIN_CONTAINMENT_SCORE)
+  return rank(groupCandidates(scored), MIN_CONTAINMENT_SCORE)
+}
+
+function rank(hits: GestureHit[], minScore: number): GestureHit[] {
+  return hits
+    .filter((candidate) => candidate.score >= minScore)
     .sort((a, b) => b.score - a.score)
     .slice(0, MAX_RANKED_CANDIDATES)
 }
 
-export function resolveGestureTarget(classification: GestureClassification): GestureHit[] {
-  if (classification.kind === 'point') return resolvePoint(classification.x, classification.y)
-  if (classification.kind === 'region')
-    return resolveRegion(classification.polygon, classification.rect)
-  return []
+function lineSamples(path: GesturePoint[]): Array<[number, number]> {
+  return sampleAlongPath(path).flatMap((point): Array<[number, number]> => [
+    [point.x, point.y],
+    [point.x, point.y - UNDERLINE_LIFT_PX],
+  ])
+}
+
+function resolveLine(stacks: Element[][]): GestureHit[] {
+  const signalCache = new WeakMap<HTMLElement, boolean>()
+  const hits = new Map<HTMLElement, number>()
+  for (const stack of stacks as HTMLElement[][]) {
+    const element = stack.find(
+      (candidate) =>
+        !IGNORED_TAGS.has(candidate.tagName) &&
+        isVisible(candidate) &&
+        hasIdentifyingSignal(candidate, signalCache),
+    )
+    if (element) hits.set(element, (hits.get(element) ?? 0) + 1)
+  }
+  const total = Math.max(1, stacks.length)
+  const scored = Array.from(hits, ([element, count]) => ({ element, score: count / total }))
+  return rank(groupCandidates(scored), MIN_LINE_SCORE)
+}
+
+function readStacks(stacks: Element[][], hits: GestureHit[], rect: GestureRect, test: WordTest) {
+  const roots = textRoots(stacks, IGNORED_TAGS)
+  return {
+    hits,
+    surface: surfaceOf(stacks),
+    circledText: circledText(roots, rect, test),
+    videoTime: videoTimeIn(stacks),
+  }
+}
+
+export function readGesture(classification: GestureClassification): GestureReading | null {
+  switch (classification.kind) {
+    case 'point': {
+      const { x, y } = classification
+      const stacks = [deepElementsFromPoint(x, y)]
+      const rect = { left: x, top: y, width: 0, height: 0 }
+      return readStacks(stacks, resolvePoint(stacks[0]!), rect, underPoint({ x, y }))
+    }
+    case 'region': {
+      const { polygon, rect } = classification
+      const stacks = stacksAt(regionSamples(polygon, rect))
+      return readStacks(stacks, resolveRegion(stacks, polygon, rect), rect, insidePolygon(polygon))
+    }
+    case 'line': {
+      const { path, rect } = classification
+      const stacks = stacksAt(lineSamples(path))
+      return readStacks(stacks, resolveLine(stacks), rect, alongLine(path, rect))
+    }
+    default:
+      return null
+  }
 }

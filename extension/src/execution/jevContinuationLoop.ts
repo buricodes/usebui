@@ -141,6 +141,9 @@ function closedByLastStep(steps: JevStepRecord[]): boolean {
   return !!steps.at(-1)?.tripwires.some((line) => line.includes('expanded: true → false'))
 }
 
+const SITE_SEARCH_NOTE =
+  "Bui is working in a hidden tab on this site: use this site's own search box, links and pages, never a web search."
+
 function secretNote(label: string): string {
   return `Bui never types into "${label}" (a password or other secret): leave it for the user and carry on with the rest of the task.`
 }
@@ -683,10 +686,16 @@ class JevRun {
     iteration: number,
     about: { fromVision: boolean; target?: string; targetLabel?: string; expected?: string },
   ): IterationResult | null {
-    const verdict = checkAction(action, actedElement, about.expected)
     const { mode } = this.params
+    if (mode === 'quiet' && action.type === 'search') {
+      return this.nudge(SITE_SEARCH_NOTE) ? NEXT : this.end('stuck')
+    }
+    const verdict = checkAction(action, actedElement, about.expected)
     const finalAllowed =
-      verdict.kind === 'final' && this.allowedFinals.has(verdict.verb) && mode !== 'demo'
+      verdict.kind === 'final' &&
+      this.allowedFinals.has(verdict.verb) &&
+      mode !== 'demo' &&
+      mode !== 'quiet'
     this.formContinues = continuesForm(verdict, finalAllowed)
     jevLive.acting({
       index: iteration,
@@ -716,8 +725,9 @@ class JevRun {
     if (verdict.kind === 'final' && mode === 'demo') {
       return this.end('demo-stopped', { label: verdict.label, verb: verdict.verb })
     }
-    if (verdict.kind === 'final' && !this.allowedFinals.has(verdict.verb)) {
-      const ending = keepsAsDraft(this.params.userWords) ? 'left-for-user' : 'needs-consent'
+    if (verdict.kind === 'final' && !finalAllowed) {
+      const leaves = mode === 'quiet' || keepsAsDraft(this.params.userWords)
+      const ending = leaves ? 'left-for-user' : 'needs-consent'
       return this.end(ending, { label: verdict.label, verb: verdict.verb })
     }
     return this.leavesUnsavedForm(action, actedElement) ? NEXT : null
@@ -876,7 +886,7 @@ class JevRun {
 }
 
 export async function runJevContinuationLoop(params: JevLoopParams): Promise<JevLoopOutcome> {
-  const endPace = beginPace(params.mode === 'quick')
+  const endPace = beginPace(params.mode === 'quick' || params.mode === 'quiet')
   try {
     return await runIterations(params)
   } finally {

@@ -333,9 +333,28 @@ export type FinalAction =
   | typeof FinalActionSave
   | typeof FinalActionDelete
   | typeof FinalActionInvite
+export const GestureKindPoint = 'point'
+export const GestureKindRegion = 'region'
+export const GestureKindLine = 'line'
+export type GestureKind =
+  typeof GestureKindPoint | typeof GestureKindRegion | typeof GestureKindLine
+export const GestureSurfaceDOM = 'dom'
+export const GestureSurfaceVideo = 'video'
+export const GestureSurfaceCanvas = 'canvas'
+export const GestureSurfaceImage = 'image'
+export const GestureSurfaceEmbed = 'embed'
+export const GestureSurfaceMixed = 'mixed'
+export type GestureSurface =
+  | typeof GestureSurfaceDOM
+  | typeof GestureSurfaceVideo
+  | typeof GestureSurfaceCanvas
+  | typeof GestureSurfaceImage
+  | typeof GestureSurfaceEmbed
+  | typeof GestureSurfaceMixed
 export const TurnModeDemo = 'demo'
 export const TurnModeQuick = 'quick'
-export type TurnMode = typeof TurnModeDemo | typeof TurnModeQuick
+export const TurnModeQuiet = 'quiet'
+export type TurnMode = typeof TurnModeDemo | typeof TurnModeQuick | typeof TurnModeQuiet
 export const AgentNameWren = 'Wren'
 export const AgentNameFig = 'Fig'
 export const AgentNameMoss = 'Moss'
@@ -632,6 +651,15 @@ export interface GestureCandidate {
   url?: string
   rect: GestureRect
   style: GestureStyle
+}
+export interface Gesture {
+  kind: GestureKind
+  surface: GestureSurface
+  circledText?: string
+  videoTime?: number
+  candidates: GestureCandidate[]
+  closeUp?: string
+  overview?: string
 }
 
 export interface JobStatusResponse {
@@ -951,6 +979,7 @@ export interface TurnPayload {
   recentTurns?: ConversationTurn[]
   lastInteraction?: LastInteraction
   gestureCandidates?: GestureCandidate[]
+  gestures?: Gesture[]
   pendingReply?: PendingReply
   pageChanges?: PageChange[]
   journey?: JourneyPage[]

@@ -13,6 +13,7 @@ import { bringRefIntoView, refsNamedIn } from '@/browser/actions/bringIntoView'
 
 import { canReuseCapture, captureSignature, rememberCapture } from './captureReuse'
 import { loadHandFont } from './handFont'
+import { prepareScreenForCapture } from '@/browser/dom'
 import { hideKeptForCapture, prepareAnnotations, releaseUnkept } from './renderAnnotations'
 import type { AnnotationSet, PenTrace } from './renderAnnotations'
 
@@ -30,7 +31,15 @@ type RunAnnotationOptions = {
 async function prepareCapture(question: string) {
   await bringRefIntoView(refsNamedIn(question))
   const signature = captureSignature(getBrowserContext())
-  return { signature, restoreKept: await hideKeptForCapture() }
+  const restoreKept = await hideKeptForCapture()
+  const restoreScreen = await prepareScreenForCapture()
+  return {
+    signature,
+    restoreKept: () => {
+      restoreScreen()
+      restoreKept()
+    },
+  }
 }
 
 export function runAnnotation({

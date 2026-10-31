@@ -23,7 +23,7 @@ describe('buildTurnRequest', () => {
       source: { kind: 'transcript', transcript: 'hello', sttMs: 300 },
       context,
       memory: null,
-      gestureCandidates: [],
+      gestures: [],
       pendingReply: null,
       recorded: empty,
     })
@@ -51,12 +51,18 @@ describe('buildTurnRequest', () => {
       source: { kind: 'proactive' },
       context,
       memory,
-      gestureCandidates: [
+      gestures: [
         {
-          score: 0.9,
-          tag: 'A',
-          rect: { left: 0, top: 0, width: 1, height: 1 },
-          style: { color: '', backgroundColor: '', fontSize: '', display: '', visibility: '' },
+          kind: 'region',
+          surface: 'dom',
+          candidates: [
+            {
+              score: 0.9,
+              tag: 'A',
+              rect: { left: 0, top: 0, width: 1, height: 1 },
+              style: { color: '', backgroundColor: '', fontSize: '', display: '', visibility: '' },
+            },
+          ],
         },
       ],
       pendingReply: { unspokenText: 'and then', pageTitle: 'Inbox' },
@@ -73,7 +79,7 @@ describe('buildTurnRequest', () => {
       pendingJobId: 7,
     })
     expect(request.payload.journey).toBeUndefined()
-    expect(request.payload.gestureCandidates).toHaveLength(1)
+    expect(request.payload.gestures).toHaveLength(1)
   })
 
   it('carries what to answer after a finished task', () => {
@@ -82,7 +88,7 @@ describe('buildTurnRequest', () => {
       source: { kind: 'proactive' },
       context,
       memory: null,
-      gestureCandidates: [],
+      gestures: [],
       pendingReply: null,
       recorded: empty,
       followUp: { question: 'read the email out loud' },
@@ -101,7 +107,7 @@ describe('buildTurnRequest', () => {
       source: { kind: 'audio', audio: 'QUJD', contentType: 'audio/webm' },
       context,
       memory: null,
-      gestureCandidates: [],
+      gestures: [],
       pendingReply: null,
       recorded: empty,
     })

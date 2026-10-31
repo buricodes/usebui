@@ -23,7 +23,8 @@ import { pointAtRefs } from '@/hooks/conversation/pointing'
 import { usePanelShelf } from '@/hooks/conversation/usePanelShelf'
 import { useMemories } from '@/hooks/conversation/useMemories'
 import { announceSignedOut } from '@/hooks/conversation/signedOutNotice'
-import type { GestureCandidate } from '@/types/api/models.generated'
+import { takeGestures } from '@/browser/gesture/pictureForGesture'
+import type { Gesture } from '@/types/api/models.generated'
 import { useVoiceInput } from '@/hooks/useVoiceInput'
 import { useVoiceShortcut } from '@/hooks/shortcuts'
 import { arrayBufferToBase64 } from '@/lib/audioEncoding'
@@ -59,7 +60,7 @@ type BuiConversationHandlers = {
   onAwaitingSpeechChange?: (waiting: boolean) => void
   onSpeakingChange?: (speaking: boolean) => void
   onAudioErrorChange?: (hasError: boolean) => void
-  gestureCandidatesRef: RefObject<GestureCandidate[]>
+  gesturesRef: RefObject<Gesture[]>
 }
 
 type TurnOrigin =
@@ -105,7 +106,7 @@ export function useBuiConversation({
   onAwaitingSpeechChange,
   onSpeakingChange,
   onAudioErrorChange,
-  gestureCandidatesRef,
+  gesturesRef,
 }: BuiConversationHandlers) {
   const [isUnauthenticated, setIsUnauthenticated] = useState(false)
   const [isResearching, setIsResearching] = useState(false)
@@ -142,6 +143,7 @@ export function useBuiConversation({
     startDiscovery,
     answerAfterTask: askFollowUpTurn,
     onThinkingChange,
+    onResearchingChange: setIsResearching,
   })
 
   function askFollowUpTurn(followUp: TaskFollowUp, userWords: string) {
@@ -266,14 +268,13 @@ export function useBuiConversation({
     const recorded = await recordTurnActivity(origin)
     session.recordPage(context.title, describeRecordedTurn(recorded))
 
-    const gestureCandidates = gestureCandidatesRef.current
-    gestureCandidatesRef.current = []
+    const gestures = await takeGestures(gesturesRef)
     const request = buildTurnRequest({
       turnId,
       source: await turnSource(origin),
       context,
       memory,
-      gestureCandidates,
+      gestures,
       pendingReply: pendingReplyFor(origin, resumeOfferRef),
       recorded,
       pendingJobId,

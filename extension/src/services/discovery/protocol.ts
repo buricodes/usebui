@@ -33,6 +33,8 @@ export type DiscoveryParseRequest = {
 export const BUI_DISCOVERY_WORKER_CHECK_MESSAGE = 'bui/discovery-worker-check'
 export const BUI_DISCOVERY_WORKER_SNAPSHOT_MESSAGE = 'bui/discovery-worker-snapshot'
 
+export type WorkerKind = 'page' | 'task' | null
+
 export type DiscoveryWorkerCheckRequest = {
   type: typeof BUI_DISCOVERY_WORKER_CHECK_MESSAGE
 }

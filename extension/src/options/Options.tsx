@@ -13,10 +13,10 @@ const GRANT_HASH = '#microphone'
 const GRANTED_BEFORE_KEY = LOCAL_STORAGE_KEYS.micGrantedBefore
 const IS_BRAVE = 'brave' in navigator
 const KEEP_IT = IS_BRAVE
-  ? 'set "Remember my decision" to "forever", then press Allow'
+  ? 'set "Remember my decision" to "Forever", then press Allow'
   : 'choose "Allow while visiting the site"'
-const FIRST_ASK = `When your browser asks, ${KEEP_IT}, so Bui never has to ask again.`
-const ASK_AGAIN = `Your browser forgot the microphone permission, because it was only allowed for a while. This time ${KEEP_IT}.`
+const FIRST_ASK = `Press the button below. When your browser asks, ${KEEP_IT}. Otherwise Bui has to ask again every time.`
+const ASK_AGAIN = `Your browser forgot the microphone permission, because it was only allowed for a while. Press the button below, and this time ${KEEP_IT}.`
 
 async function grantedBefore(): Promise<boolean> {
   const stored = await chrome.storage.local.get(GRANTED_BEFORE_KEY).catch(() => ({}))
@@ -92,17 +92,22 @@ function MicrophoneGrant() {
   useEffect(() => {
     void (async () => {
       setHint((await grantedBefore()) ? ASK_AGAIN : FIRST_ASK)
-      const found = await currentStep()
-      setStep(found)
-      if (found === 'ask' && window.location.hash === GRANT_HASH) await ask()
+      setStep(await currentStep())
     })()
   }, [])
 
+  const asked = window.location.hash === GRANT_HASH
+  const place = asked
+    ? 'top-6 rounded-xl border border-black/10 bg-white p-5 text-base shadow-lg'
+    : 'bottom-6 text-sm'
+
   return (
-    <div className="fixed bottom-6 left-1/2 flex w-[min(560px,90vw)] -translate-x-1/2 flex-col items-center gap-2 text-center text-sm">
+    <div
+      className={`fixed left-1/2 flex w-[min(560px,90vw)] -translate-x-1/2 flex-col items-center gap-3 text-center ${place}`}
+    >
       {step === 'ask' && (
         <>
-          <p>{hint}</p>
+          <p className={asked ? 'font-medium' : ''}>{hint}</p>
           <button className="rounded-md bg-black px-3 py-1.5 text-white" onClick={() => void ask()}>
             Allow microphone
           </button>

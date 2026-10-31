@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { DecideResult } from '@/services/decide'
+import type { DoingMode } from '@/ai/turnAction'
 import type { LastInteraction } from '@/session/lastInteraction'
 
 import type { StepResult } from './stepTypes'
@@ -43,6 +44,7 @@ vi.mock('@/execution/outcome', () => ({
   observeOutcome: () => ({ succeeded: lastStep.succeeded, confidence: 'strong' }),
 }))
 vi.mock('@/services/decide', () => ({
+  generateFieldContent: async () => ({ ok: true, data: 'Black Myth Wukong' }),
   requestNextAction: async () => {
     calls.decide += 1
     const next = decisions.shift()
@@ -108,6 +110,7 @@ async function run(
   userWords = 'open it',
   finalAction?: 'save',
   carriedOver?: LastInteraction,
+  mode?: DoingMode,
 ) {
   decisions.splice(0, decisions.length, ...script)
   const result: StepResult = {
@@ -126,6 +129,7 @@ async function run(
     userRequest: 'open the first email',
     userWords,
     finalAction,
+    mode,
     lastInteraction: carriedOver,
     startIteration: carriedOver ? 0 : undefined,
     executeStep: async () => {
@@ -164,6 +168,9 @@ beforeEach(() => {
   const saveAndContinue = document.createElement('button')
   saveAndContinue.textContent = 'Save & Continue'
   elements.b3 = saveAndContinue
+  const save = document.createElement('button')
+  save.textContent = 'Save'
+  elements.b4 = save
   document.body.innerHTML =
     '<form><input id="name"></form><a id="away" href="/elsewhere">Products</a>'
   elements.t1 = document.getElementById('name')!
@@ -222,6 +229,42 @@ describe('runJevContinuationLoop', () => {
       ending: 'left-for-user',
       detail: { verb: 'send' },
     })
+  })
+
+  it('never presses a final button in a hidden tab, even one the user allowed', async () => {
+    const save = decision({
+      target: 'b4',
+      targetRanking: [{ id: 'b4', label: 'button Save', probability: 0.95 }],
+    })
+    expect(await run([save], 'save it', 'save', undefined, 'quiet')).toMatchObject({
+      ending: 'left-for-user',
+      detail: { verb: 'save' },
+      steps: [],
+    })
+  })
+
+  it('keeps a hidden tab on the site instead of running a web search', async () => {
+    const outcome = await run(
+      [decision(), decision({ action: 'search', target: undefined }), done()],
+      'check Wukong',
+      undefined,
+      undefined,
+      'quiet',
+    )
+    expect(outcome).toMatchObject({
+      ending: 'done',
+      steps: ['click b1'],
+      calls: { decide: 3, act: 1 },
+    })
+  })
+
+  it('presses a final button the user allowed on screen', async () => {
+    const save = decision({
+      target: 'b4',
+      targetRanking: [{ id: 'b4', label: 'button Save', probability: 0.95 }],
+    })
+    const outcome = await run([save, done()], 'save it', 'save')
+    expect(outcome.steps).toHaveLength(1)
   })
 
   it('recovers from repeating a step, then gives up', async () => {

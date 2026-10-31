@@ -11,7 +11,9 @@ import { registerStoreHandlers } from './handlers/stores'
 import { registerTrustedInputHandlers } from './handlers/trustedInput'
 import { registerWelcomeHandlers } from './handlers/welcome'
 import { registerResearchHandlers } from './handlers/research'
+import { registerQuietResearchHandlers } from './handlers/quietResearch'
 import { registerTurnHandler } from './handlers/turn'
+import { registerGesturePictureHandler } from './gesturePicture'
 import { registerLocateHandler } from './locate'
 import { registerOffscreenHandler } from './offscreen'
 import { registerPanelHandler } from './panelStream'
@@ -30,6 +32,7 @@ registerAnnotateHandler()
 registerPanelHandler()
 registerDiscoveryHandlers()
 registerLocateHandler()
+registerGesturePictureHandler()
 registerBackendHandlers()
 registerDevtoolsHandlers()
 registerStoreHandlers()
@@ -39,4 +42,5 @@ registerJourneyHandlers()
 if (IS_DEVELOPMENT) registerTrustedInputHandlers()
 registerWelcomeHandlers()
 registerResearchHandlers()
+registerQuietResearchHandlers()
 registerOffscreenHandler()

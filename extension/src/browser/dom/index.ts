@@ -1,4 +1,5 @@
 export { attachBuiRoot, buiRoot, isBuiElement, markAsBuiUi } from './buiUi'
+export { prepareScreenForCapture } from './captureScreen'
 export { getElementState, isDisabled, isNativeCheckable, isSwitchedOn } from './elementState'
 export {
   FILLABLE_SELECTOR,

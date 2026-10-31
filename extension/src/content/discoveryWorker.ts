@@ -4,16 +4,17 @@ import {
   BUI_DISCOVERY_WORKER_CHECK_MESSAGE,
   BUI_DISCOVERY_WORKER_SNAPSHOT_MESSAGE,
 } from '@/services/discovery/protocol'
+import type { WorkerKind } from '@/services/discovery/protocol'
 
 const QUIET_MS = 400
 const MAX_WAIT_MS = 6_000
 const MIN_LINKS = 3
 
-export async function isDiscoveryWorkerTab(): Promise<boolean> {
+export async function workerKind(): Promise<WorkerKind> {
   try {
-    return (await sendMessage({ type: BUI_DISCOVERY_WORKER_CHECK_MESSAGE })) === true
+    return (await sendMessage({ type: BUI_DISCOVERY_WORKER_CHECK_MESSAGE })) ?? null
   } catch {
-    return false
+    return null
   }
 }
 

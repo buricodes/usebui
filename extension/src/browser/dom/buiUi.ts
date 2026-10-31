@@ -1,6 +1,6 @@
 import { BUI_UI_ATTRIBUTE, BUI_HOST_ID, PAGE_MAP_OVERLAY_ID } from '@/const/dom'
 
-const BUI_UI_SELECTOR = `[${BUI_UI_ATTRIBUTE}], #${BUI_HOST_ID}, #${PAGE_MAP_OVERLAY_ID}`
+export const BUI_UI_SELECTOR = `[${BUI_UI_ATTRIBUTE}], #${BUI_HOST_ID}, #${PAGE_MAP_OVERLAY_ID}`
 
 export function markAsBuiUi(host: HTMLElement): void {
   host.setAttribute(BUI_UI_ATTRIBUTE, '')

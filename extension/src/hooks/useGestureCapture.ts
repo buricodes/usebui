@@ -1,18 +1,21 @@
 import { useEffect, useRef } from 'react'
+import type { RefObject } from 'react'
 import type { MotionValue } from 'motion/react'
 
 import { classifyGesture } from '@/browser/gesture/classifyGesture'
 import type { GesturePoint } from '@/browser/gesture/classifyGesture'
+import { keepGesture } from '@/browser/gesture/keepGesture'
+import { attachPictures, needsPicture } from '@/browser/gesture/pictureForGesture'
 import { describeElementSnapshot } from '@/browser/gesture/describeElementSnapshot'
-import { resolveGestureTarget } from '@/browser/gesture/resolveGestureTarget'
-import type { GestureHit } from '@/browser/gesture/resolveGestureTarget'
+import { readGesture } from '@/browser/gesture/resolveGestureTarget'
+import type { GestureHit, GestureReading } from '@/browser/gesture/resolveGestureTarget'
 import { playChime } from '@/services/speech'
 import { distance } from '@/lib/geometry'
-import type { GestureCandidate } from '@/types/api/models.generated'
+import type { Gesture, GestureCandidate, GestureKind } from '@/types/api/models.generated'
 
 const MIN_POINT_SPACING = 2
 
-function toPayload(hits: GestureHit[]): GestureCandidate[] {
+function toCandidates(hits: GestureHit[]): GestureCandidate[] {
   return hits.map((hit) => {
     const { role, value, url, ...snapshot } = describeElementSnapshot(hit.element)
     return {
@@ -25,18 +28,28 @@ function toPayload(hits: GestureHit[]): GestureCandidate[] {
   })
 }
 
+function toGesture(kind: GestureKind, reading: GestureReading): Gesture {
+  return {
+    kind,
+    surface: reading.surface,
+    circledText: reading.circledText || undefined,
+    videoTime: reading.videoTime,
+    candidates: toCandidates(reading.hits),
+  }
+}
+
 export function useGestureCapture(
   x: MotionValue<number>,
   y: MotionValue<number>,
   isHeld: boolean,
-  onResolved: (candidates: GestureCandidate[]) => void,
-) {
+  isListening: boolean,
+): RefObject<Gesture[]> {
   const pointsRef = useRef<GesturePoint[]>([])
-  const onResolvedRef = useRef(onResolved)
+  const gesturesRef = useRef<Gesture[]>([])
 
   useEffect(() => {
-    onResolvedRef.current = onResolved
-  }, [onResolved])
+    if (isListening) gesturesRef.current = []
+  }, [isListening])
 
   useEffect(() => {
     if (!isHeld) return
@@ -57,8 +70,14 @@ export function useGestureCapture(
       cancelAnimationFrame(rafId)
 
       const classification = classifyGesture(pointsRef.current)
-      const candidates = resolveGestureTarget(classification)
-      onResolvedRef.current(toPayload(candidates))
+      if (classification.kind === 'none') return
+      const reading = readGesture(classification)
+      if (!reading) return
+      const gesture = toGesture(classification.kind, reading)
+      gesturesRef.current = keepGesture(gesturesRef.current, gesture)
+      if (needsPicture(gesture)) attachPictures(gesture, classification, pointsRef.current)
     }
   }, [isHeld, x, y])
+
+  return gesturesRef
 }

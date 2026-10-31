@@ -26,6 +26,7 @@ import { describeRecordRoute } from '@/hooks/useDiscovery'
 import type { DiscoveryStart } from '@/hooks/useDiscovery'
 import { lookupFollowUp } from '@/hooks/conversation/lookup'
 import { runEveryStep } from '@/hooks/conversation/taskSteps'
+import { researchQuietly } from '@/hooks/conversation/quietResearch'
 import type { StepExecutor } from '@/execution/stepTypes'
 import type { DiscoveryUpdate } from '@/types/discovery'
 import { waitForSettle } from '@/verification/waitForSettle'
@@ -59,6 +60,7 @@ type DoingLoopDeps = {
   startDiscovery: (goal: string, synonyms: string[], start?: DiscoveryStart) => void
   answerAfterTask: (followUp: TaskFollowUp, userWords: string) => void
   onThinkingChange?: (thinking: boolean) => void
+  onResearchingChange?: (researching: boolean) => void
 }
 
 function shouldRescue(run: DoingRun, outcome: JevLoopOutcome, aborted: boolean): boolean {
@@ -148,6 +150,7 @@ export function useDoingLoop({
   startDiscovery,
   answerAfterTask,
   onThinkingChange,
+  onResearchingChange,
 }: DoingLoopDeps) {
   const controllerRef = useRef<AbortController | null>(null)
   const executeStep = createStepExecutor(actions)
@@ -173,7 +176,14 @@ export function useDoingLoop({
     }
   }
 
+  async function runQuiet(run: DoingRun, signal: AbortSignal) {
+    onResearchingChange?.(true)
+    const followUp = await researchQuietly(run, signal).finally(() => onResearchingChange?.(false))
+    if (followUp && !signal.aborted) answerAfterTask(followUp, run.userWords)
+  }
+
   async function runLoop(start: DoingRun, signal: AbortSignal) {
+    if (start.mode === 'quiet') return runQuiet(start, signal)
     const runOne = (step: DoingRun) => runJev(step, signal, jevDeps)
     const { run, outcome } = await runEveryStep(start, runOne, signal)
     void clearDoingTask()

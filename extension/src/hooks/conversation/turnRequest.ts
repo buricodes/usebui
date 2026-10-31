@@ -5,7 +5,7 @@ import type { TurnMessageRequest } from '@/services/turn/protocol'
 import type { ConversationMemory } from '@/session/conversationMemory'
 import type {
   BrowserContext,
-  GestureCandidate,
+  Gesture,
   KeptPanel,
   PendingReply,
   TaskFollowUp,
@@ -22,7 +22,7 @@ type TurnRequestInput = {
   source: TurnSource
   context: BrowserContext
   memory: ConversationMemory | null
-  gestureCandidates: GestureCandidate[]
+  gestures: Gesture[]
   pendingReply: PendingReply | null
   recorded: RecordedTurn
   pendingJobId?: number
@@ -39,7 +39,7 @@ export function buildTurnRequest(input: TurnRequestInput): TurnMessageRequest {
   const payload: TurnPayload = {
     context: input.context,
     lastInteraction: memory?.lastTask,
-    gestureCandidates: nonEmpty(input.gestureCandidates),
+    gestures: nonEmpty(input.gestures),
     historySummary: memory?.summary || undefined,
     recentTurns: nonEmpty(memory?.recentTurns),
     pendingReply: input.pendingReply ?? undefined,

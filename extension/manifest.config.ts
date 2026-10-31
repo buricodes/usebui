@@ -61,6 +61,13 @@ export default defineManifest(({ mode }) => {
         run_at: 'document_start',
         world: 'MAIN',
       },
+      {
+        matches: ['<all_urls>'],
+        js: ['src/content/frameRelay.ts'],
+        run_at: 'document_start',
+        all_frames: true,
+        match_about_blank: true,
+      },
     ],
     permissions: [
       'storage',

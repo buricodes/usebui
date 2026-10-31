@@ -3,21 +3,25 @@ import {
   BUI_DISCOVERY_WORKER_CHECK_MESSAGE,
   BUI_DISCOVERY_WORKER_SNAPSHOT_MESSAGE,
 } from '@/services/discovery/protocol'
+import type { WorkerKind } from '@/services/discovery/protocol'
 import type { PageSnapshot } from '@/types/discovery'
 import { SESSION_STORAGE_KEYS } from '@/const/storage'
 
 const MAX_OPEN_TABS = 10
 const PAGE_TIMEOUT_MS = 12_000
 const WINDOW_STORAGE_KEY = SESSION_STORAGE_KEYS.discoveryWorkerWindow
-const BLOCKED_RESOURCE_TYPES: chrome.declarativeNetRequest.ResourceType[] = [
-  chrome.declarativeNetRequest.ResourceType.IMAGE,
+const LIGHT_RESOURCE_TYPES: chrome.declarativeNetRequest.ResourceType[] = [
   chrome.declarativeNetRequest.ResourceType.MEDIA,
   chrome.declarativeNetRequest.ResourceType.FONT,
+]
+const READING_RESOURCE_TYPES = [
+  chrome.declarativeNetRequest.ResourceType.IMAGE,
+  ...LIGHT_RESOURCE_TYPES,
 ]
 
 let workerWindowId: number | null = null
 let creatingWindow: Promise<number> | null = null
-const workerTabs = new Set<number>()
+const workerTabs = new Map<number, Exclude<WorkerKind, null>>()
 const pendingSnapshots = new Map<number, (snapshot: PageSnapshot | null) => void>()
 const slotWaiters: (() => void)[] = []
 let usedSlots = 0
@@ -67,7 +71,10 @@ async function ensureWorkerWindow(): Promise<number> {
   return creatingWindow
 }
 
-async function blockHeavyResources(tabId: number) {
+async function blockHeavyResources(
+  tabId: number,
+  resourceTypes: chrome.declarativeNetRequest.ResourceType[],
+) {
   await chrome.declarativeNetRequest.updateSessionRules({
     removeRuleIds: [tabId],
     addRules: [
@@ -75,7 +82,7 @@ async function blockHeavyResources(tabId: number) {
         id: tabId,
         priority: 1,
         action: { type: chrome.declarativeNetRequest.RuleActionType.BLOCK },
-        condition: { tabIds: [tabId], resourceTypes: BLOCKED_RESOURCE_TYPES },
+        condition: { tabIds: [tabId], resourceTypes },
       },
     ],
   })
@@ -91,42 +98,59 @@ async function closeWorkerTab(tabId: number) {
   await chrome.tabs.remove(tabId).catch(() => undefined)
 }
 
-export async function loadInWorkerTab(
-  url: string,
-  origin: string,
+export async function withWorkerTab<T>(
+  kind: Exclude<WorkerKind, null>,
   signal: AbortSignal,
-): Promise<PageSnapshot | null> {
+  work: (tabId: number) => Promise<T>,
+): Promise<T | null> {
   if (!(await acquireSlot(signal))) return null
-
   let tabId: number | undefined
   try {
     const windowId = await ensureWorkerWindow()
     const tab = await chrome.tabs.create({ windowId, url: 'about:blank', active: false })
     tabId = tab.id
     if (tabId === undefined) return null
-    const id = tabId
-    workerTabs.add(id)
-    await blockHeavyResources(id)
-    await chrome.tabs.update(id, { url, muted: true })
-
-    const snapshot = await new Promise<PageSnapshot | null>((resolve) => {
-      const timer = setTimeout(() => resolve(null), PAGE_TIMEOUT_MS)
-      const finish = (value: PageSnapshot | null) => {
-        clearTimeout(timer)
-        resolve(value)
-      }
-      pendingSnapshots.set(id, finish)
-      signal.addEventListener('abort', () => finish(null), { once: true })
-    })
-
-    if (!snapshot || new URL(snapshot.url).origin !== origin) return null
-    return snapshot
+    workerTabs.set(tabId, kind)
+    await blockHeavyResources(
+      tabId,
+      kind === 'page' ? READING_RESOURCE_TYPES : LIGHT_RESOURCE_TYPES,
+    )
+    return await work(tabId)
   } catch {
     return null
   } finally {
     if (tabId !== undefined && workerTabs.has(tabId)) await closeWorkerTab(tabId)
     releaseSlot()
   }
+}
+
+export function isWorkerTab(tabId: number): boolean {
+  return workerTabs.has(tabId)
+}
+
+function snapshotOf(tabId: number, signal: AbortSignal): Promise<PageSnapshot | null> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(null), PAGE_TIMEOUT_MS)
+    const finish = (value: PageSnapshot | null) => {
+      clearTimeout(timer)
+      resolve(value)
+    }
+    pendingSnapshots.set(tabId, finish)
+    signal.addEventListener('abort', () => finish(null), { once: true })
+  })
+}
+
+export async function loadInWorkerTab(
+  url: string,
+  origin: string,
+  signal: AbortSignal,
+): Promise<PageSnapshot | null> {
+  return withWorkerTab('page', signal, async (tabId) => {
+    await chrome.tabs.update(tabId, { url, muted: true })
+    const snapshot = await snapshotOf(tabId, signal)
+    if (!snapshot || new URL(snapshot.url).origin !== origin) return null
+    return snapshot
+  })
 }
 
 export async function closeWorkerWindow() {
@@ -149,7 +173,7 @@ export function registerWorkerTabHandlers() {
 
   listen(BUI_DISCOVERY_WORKER_CHECK_MESSAGE, (_message, sender) => {
     const tabId = sender.tab?.id
-    return tabId !== undefined && workerTabs.has(tabId)
+    return tabId === undefined ? null : (workerTabs.get(tabId) ?? null)
   })
 
   listenFromTab(BUI_DISCOVERY_WORKER_SNAPSHOT_MESSAGE, (message, tabId) => {

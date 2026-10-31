@@ -4,7 +4,6 @@ import type { VoiceErrorReason } from '@/services/voice'
 export function describeVoiceError(reason: VoiceErrorReason): string | null {
   switch (reason) {
     case 'permission-denied':
-      return `Mic permission isn't granted on this site, so I can't hear you. If it keeps happening, allow the mic in the address bar and press ${VOICE_SHORTCUT_WORDS} to try again.`
     case 'needs-grant':
       return "I need your okay to use the microphone. I've opened a page for it, allow the mic there and try again."
     case 'mic-blocked':
@@ -16,7 +15,7 @@ export function describeVoiceError(reason: VoiceErrorReason): string | null {
     case 'aborted':
       return null
     default:
-      return 'Something went wrong trying to listen.'
+      return `Something went wrong trying to listen. Press ${VOICE_SHORTCUT_WORDS} to try again.`
   }
 }
 

@@ -19,6 +19,11 @@ export async function ensureOffscreen() {
   await creating
 }
 
+export async function reopenOffscreen() {
+  await chrome.offscreen.closeDocument().catch(() => undefined)
+  await ensureOffscreen()
+}
+
 export function registerOffscreenHandler() {
   listen(BUI_OFFSCREEN_ENSURE_MESSAGE, () =>
     ensureOffscreen().then(

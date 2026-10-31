@@ -3,44 +3,25 @@ import { useRef, useState } from 'react'
 import { centreOf, isFullyOnScreen } from '@/lib/geometry'
 import type { Point } from '@/lib/geometry'
 import { CURSOR_ANTICIPATE_DURATION_MS, wait } from '@/lib/timing'
-import { dispatchHover, fillElementValue, holdsValue } from '@/browser/actions/elementFiller'
+import { dispatchHover } from '@/browser/actions/elementFiller'
+import { fillInto } from '@/browser/actions/fieldFill'
+import type { FillResult } from '@/browser/actions/fieldFill'
 import { pressKey } from '@/browser/actions/keyPress'
-import { editorShows, isRichEditor, replaceEditorText } from '@/browser/actions/richEditor'
 import { isQuickPace } from '@/lib/pace'
-import { revealOnHover, visibleStandIn } from '@/browser/actions/reveal'
+import { revealOnHover } from '@/browser/actions/reveal'
+import { resolveActionTarget, resolveTarget } from '@/browser/actions/actionTarget'
 import { clickUntilToggled } from '@/browser/actions/toggle'
 import { moveSlider, sliderHolds } from '@/browser/actions/slider'
-import { resolveByRef } from '@/browser/context'
-import { toRef } from '@/browser/context/domTree'
 import type { PressKey } from '@/types/api/models.generated'
-import type { TrustedInputResult } from '@/services/trustedInput/protocol'
 import { readRelatedStatusText } from '@/verification/readRelatedStatusText'
-import { isPanelUiTarget, panelUiElement } from '@/workspace/panelPartElement'
 
 const MAX_SCROLL_SETTLE_MS = 450
 const SCROLL_POLL_MS = 50
 const CLICK_PRESS_DURATION = 80
 const RIPPLE_DURATION = 500
 const FILL_CONFIRM_DELAY_MS = 100
-const EDITOR_CONFIRM_DELAY_MS = 400
-const REF_TARGET_PATTERN = /^#?\d+$/
 
-function resolveTarget(target: string): HTMLElement | null {
-  const trimmed = target.trim()
-  if (isPanelUiTarget(trimmed)) return panelUiElement(trimmed)
-  return REF_TARGET_PATTERN.test(trimmed) ? resolveByRef(toRef(trimmed)) : null
-}
-
-function resolveActionTarget(target: string): HTMLElement | null {
-  const element = resolveTarget(target)
-  return element ? visibleStandIn(element) : null
-}
-
-export type FillResult = {
-  found: boolean
-  valueConfirmed: boolean
-  trustedInput?: TrustedInputResult
-}
+export type { FillResult } from '@/browser/actions/fieldFill'
 
 type LocateResult =
   | { status: 'found'; requestId: number; element: HTMLElement; rect: DOMRect }
@@ -70,11 +51,6 @@ async function holdFor(set: (on: boolean) => void, ms: number) {
   set(true)
   await wait(ms)
   set(false)
-}
-
-function fillConfirmDelay(replacedEditor: boolean): number {
-  if (replacedEditor) return EDITOR_CONFIRM_DELAY_MS
-  return isQuickPace() ? 0 : FILL_CONFIRM_DELAY_MS
 }
 
 export function useElementActions(moveTo: (x: number, y: number) => number) {
@@ -172,15 +148,8 @@ export function useElementActions(moveTo: (x: number, y: number) => number) {
   async function fillElement(target: string, value: string): Promise<FillResult> {
     const ready = await approachField(target)
     if (!('element' in ready)) return ready
-    const { element } = ready
-    element.focus()
-    const trustedInput = isRichEditor(element) ? await replaceEditorText(element, value) : undefined
-    const replaced = trustedInput === 'done'
-    if (!replaced) fillElementValue(element, value)
     triggerRipple(centreOf(ready.rect))
-    await wait(fillConfirmDelay(replaced))
-    const valueConfirmed = replaced ? editorShows(element, value) : holdsValue(element, value)
-    return { found: true, valueConfirmed, trustedInput }
+    return fillInto(ready.element, value)
   }
 
   async function slideElement(target: string, value: number): Promise<FillResult> {

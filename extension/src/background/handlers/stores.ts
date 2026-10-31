@@ -19,6 +19,7 @@ import {
   BUI_SAVE_TASK_MESSAGE,
 } from '@/services/tasks/protocol'
 import { listen, listenFromTab } from '@/messaging'
+import type { DoingTask } from '@/session/doingTask'
 
 import { addAgentJob, loadAgentJobs, removeAgentJob } from '../stores/agentJobStore'
 import { loadMemory, saveMemory } from '../stores/conversationMemoryStore'
@@ -29,6 +30,12 @@ import {
   savePendingReplyForTab,
 } from '../stores/pendingReplyStore'
 import { clearTask, loadTask, saveTask } from '../stores/taskStore'
+import { isWorkerTab } from '../discovery/workerTabs'
+
+async function openInSameTab(tabId: number, url: string, task?: DoingTask) {
+  if (task) await saveTask(tabId, task)
+  await chrome.tabs.update(tabId, { url })
+}
 
 export function registerStoreHandlers() {
   listenFromTab(BUI_SAVE_TASK_MESSAGE, (message, tabId) => saveTask(tabId, message.task))
@@ -60,6 +67,10 @@ export function registerStoreHandlers() {
 
   listen(BUI_OPEN_URL_MESSAGE, (message, sender) => {
     const previousTabId = sender.tab?.id
+    if (previousTabId !== undefined && isWorkerTab(previousTabId)) {
+      void openInSameTab(previousTabId, message.url, message.task)
+      return
+    }
     chrome.tabs.create({ url: message.url }, (newTab) => {
       if (!message.task || newTab.id === undefined) return
       void saveTask(newTab.id, message.task)

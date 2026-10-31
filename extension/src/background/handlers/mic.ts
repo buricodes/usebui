@@ -18,12 +18,13 @@ import {
 import type { MicRecordedMessage, MicStartReply, MicStateMessage } from '@/services/voice/protocol'
 import type { OffscreenFinishedMessage, OffscreenStartMessage } from '@/offscreen/protocol'
 import { listen, listenFromTab, notifyTab, sendToTab, trySend } from '@/messaging'
+import { TIMED_OUT, withTimeout } from '@/lib/timing'
 import { MIC_GRANT_PAGE } from '@/services/voice/micPermission'
 import type { AnyRequest, ResponseOf } from '@/messaging'
 
 import { backendJson } from '../backendFetch'
 import { resetJourney } from './journey'
-import { ensureOffscreen } from '../offscreen'
+import { ensureOffscreen, reopenOffscreen } from '../offscreen'
 import { createTokenStash } from '../sttTokenStash'
 
 async function toOffscreen<M extends AnyRequest>(
@@ -43,14 +44,28 @@ async function broadcastState(listening: boolean, exceptTabId?: number) {
   }
 }
 
-async function start(tabId: number): Promise<MicStartReply> {
-  try {
-    await ensureOffscreen()
-  } catch {
-    return { ok: false, reason: 'no-offscreen' }
-  }
+const OFFSCREEN_REPLY_MS = 8000
+
+async function askToStart(tabId: number): Promise<MicStartReply | null> {
+  await ensureOffscreen()
   const message: OffscreenStartMessage = { type: BUI_OFFSCREEN_START_MESSAGE, tabId }
-  const reply = await toOffscreen(message, { ok: false, reason: 'no-offscreen' })
+  const reply = await withTimeout(trySend(message), OFFSCREEN_REPLY_MS)
+  return reply === TIMED_OUT || reply === undefined ? null : reply
+}
+
+async function startInOffscreen(tabId: number): Promise<MicStartReply> {
+  try {
+    const reply = await askToStart(tabId)
+    if (reply) return reply
+    await reopenOffscreen()
+    return (await askToStart(tabId)) ?? { ok: false, reason: 'unknown' }
+  } catch {
+    return { ok: false, reason: 'unknown' }
+  }
+}
+
+async function start(tabId: number): Promise<MicStartReply> {
+  const reply = await startInOffscreen(tabId)
   if (reply.ok) {
     resetJourney()
     void broadcastState(true)
