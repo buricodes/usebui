@@ -107,7 +107,7 @@ export function allowedFinalVerbs(
 ): Set<FinalVerb> {
   const confirmed = confirmFinalAction(finalAction, userWords)
   const allowed = new Set<FinalVerb>(confirmed ? [confirmed] : [])
-  if (!userWords || keepsAsDraft(userWords)) return allowed
+  if (!confirmed || !userWords || keepsAsDraft(userWords)) return allowed
   for (const verb of FINAL_VERBS) {
     if (OUTCOME_WORDS[verb].test(userWords) && !isRefused(verb, userWords)) allowed.add(verb)
   }

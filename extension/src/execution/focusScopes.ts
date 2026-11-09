@@ -97,6 +97,11 @@ export class FocusScopes {
     this.scopes = []
   }
 
+  top(): Scope | null {
+    const scope = this.scopes.at(-1)
+    return scope && isOpen(scope.layer) ? scope : null
+  }
+
   release(): HTMLElement | null {
     const left = this.scopes.pop()
     if (!left || !isOpen(left.layer) || !left.opener?.isConnected) return null

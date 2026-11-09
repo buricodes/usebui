@@ -73,7 +73,6 @@ const ENDING_DESCRIPTIONS: Record<JevLoopEnding, string> = {
   aborted: 'interrupted by the user speaking again',
   blocked: 'stopped, something on the page blocked it (login, permission, captcha or a form error)',
   'no-target': 'stopped, nothing on the page matched the next step',
-  ambiguous: 'stopped to ask the user which of two similar elements they meant',
   refused:
     'stopped, the next click was a payment or account step or a secret field, which Bui never does',
   'demo-stopped': 'demo finished: stopped before the final button, nothing was saved or sent',
@@ -102,13 +101,11 @@ export function workedOnThisPage(outcome: JevLoopOutcome): boolean {
 
 export function describeEndingContext(outcome: JevLoopOutcome): string {
   const last = outcome.steps.at(-1)
-  const options = outcome.detail?.options
   const wanted = outcome.finalDecision
   const target = wanted?.targetRanking?.[0]?.label
   return [
     last ? `Last step: ${describeJevStep(last)}.` : '',
     wanted && target ? `It was trying to ${wanted.action} ${target}.` : '',
-    options?.length ? `The look-alike choices: ${options.join(' or ')}.` : '',
   ]
     .filter(Boolean)
     .join(' ')
@@ -122,7 +119,8 @@ export function describeEnding(outcome: JevLoopOutcome): string {
   const label = outcome.detail?.label
   const verb = outcome.detail?.verb
   const detail = label ? ` (button "${label}"${verb ? `, a final ${verb} step` : ''})` : ''
-  return ENDING_DESCRIPTIONS[outcome.ending] + detail
+  const note = outcome.detail?.note ? `. Why: ${outcome.detail.note}` : ''
+  return ENDING_DESCRIPTIONS[outcome.ending] + detail + note
 }
 
 export function toTaskOutcome(outcome: JevLoopOutcome, spokenEnding: string): TaskOutcome {

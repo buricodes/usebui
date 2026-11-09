@@ -149,6 +149,16 @@ export interface DecideRequest {
   focusRefs?: string[]
   selectedRefs?: string[]
   taskId?: string
+  history?: string[]
+  plan?: string[]
+  memory?: string
+  needsLook?: string
+  recipes?: SiteRecipe[]
+  laterSteps?: string[]
+}
+export interface SiteRecipe {
+  task: string
+  steps: string[]
 }
 export interface TraceRequest {
   taskId: string
@@ -184,6 +194,13 @@ export interface DecideResult {
   latencyMs: number
   costUsd: number
   inputTokens: number
+  source?: DecideSource
+  plan?: string[]
+  memory?: string
+  note?: string
+  elsewhere?: boolean
+  recipe?: SiteRecipe
+  recipeUsed?: string
 }
 export interface FormValue {
   label: string
@@ -245,21 +262,6 @@ export interface PlannedTaskSteps {
   results: number
   steps: string[]
 }
-export interface LocateRequest {
-  goal: string
-  userWords?: string
-  steps?: string[]
-  image: string
-  width: number
-  height: number
-}
-export interface LocateResult {
-  found: boolean
-  x: number
-  y: number
-  action?: LocateAction
-  label?: string
-}
 
 export interface DiscoverHeading {
   id: string
@@ -310,6 +312,7 @@ export const TurnTypePanel = 'panel'
 export const TurnTypeShowPanel = 'show_panel'
 export const TurnTypeRemember = 'remember'
 export const TurnTypeForget = 'forget'
+export const TurnTypeWeb = 'web'
 export type TurnType =
   | typeof TurnTypeReply
   | typeof TurnTypeDoing
@@ -322,6 +325,7 @@ export type TurnType =
   | typeof TurnTypeShowPanel
   | typeof TurnTypeRemember
   | typeof TurnTypeForget
+  | typeof TurnTypeWeb
 export const FinalActionSend = 'send'
 export const FinalActionPost = 'post'
 export const FinalActionSave = 'save'
@@ -518,6 +522,9 @@ export type DecideAction =
   | typeof DecideActionBack
   | typeof DecideActionSlide
   | typeof DecideActionDone
+export const DecideSourceJev = 'jev'
+export const DecideSourceNavigator = 'navigator'
+export type DecideSource = typeof DecideSourceJev | typeof DecideSourceNavigator
 export const PressKeyEnter = 'Enter'
 export const PressKeyEscape = 'Escape'
 export const PressKeyTab = 'Tab'
@@ -533,9 +540,6 @@ export type PressKey =
   | typeof PressKeyArrowUp
   | typeof PressKeyArrowLeft
   | typeof PressKeyArrowRight
-export const LocateActionClick = 'click'
-export const LocateActionType = 'type'
-export type LocateAction = typeof LocateActionClick | typeof LocateActionType
 export const TrustedInputResultDone = 'done'
 export const TrustedInputResultCancelled = 'cancelled'
 export const TrustedInputResultUnavailable = 'unavailable'

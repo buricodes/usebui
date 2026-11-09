@@ -124,10 +124,6 @@ export async function withWorkerTab<T>(
   }
 }
 
-export function isWorkerTab(tabId: number): boolean {
-  return workerTabs.has(tabId)
-}
-
 function snapshotOf(tabId: number, signal: AbortSignal): Promise<PageSnapshot | null> {
   return new Promise((resolve) => {
     const timer = setTimeout(() => resolve(null), PAGE_TIMEOUT_MS)

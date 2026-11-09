@@ -1,14 +1,12 @@
 import { buiRoot } from '@/browser/dom'
 
 const PANEL_PART_REF = /^P\d+\.(\d+)$/
-const UI_TARGET = /^(panel|conversation|section):[\w-]+$/
+const UI_TARGET = /^(panel|section):[\w-]+$/
 
 export const panelRowTarget = (panelId: string) => `panel:${panelId}`
-export const conversationRowTarget = (conversationId: string) => `conversation:${conversationId}`
 export const sectionTarget = (label: string) =>
   `section:${label.toLowerCase().replace(/\s+/g, '-')}`
-export const CONVERSATIONS_SECTION = 'Conversations'
-export const PANELS_SECTION = 'Panels here'
+export const PANELS_SECTION = 'Made for you'
 
 export function panelUiElement(target: string): HTMLElement | null {
   const trimmed = target.trim()

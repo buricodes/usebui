@@ -1,10 +1,9 @@
 import { LOCAL_STORAGE_KEYS, SESSION_STORAGE_KEYS } from '@/const/storage'
 import { hostOf } from '@/lib/hostOf'
 import type { ConversationList } from '@/services/conversations/protocol'
-import type { ConversationMemory } from '@/session/conversationMemory'
 import {
   addPanel,
-  foldMemory,
+  keptConversations,
   startConversation,
   upsertConversation,
 } from '@/session/savedConversation'
@@ -18,7 +17,7 @@ let queue: Promise<unknown> = Promise.resolve()
 
 async function readAll(): Promise<SavedConversation[]> {
   const stored = await chrome.storage.local.get(KEY)
-  return (stored[KEY] as SavedConversation[] | undefined) ?? []
+  return keptConversations((stored[KEY] as SavedConversation[] | undefined) ?? [])
 }
 
 async function pageOf(tabId: number) {
@@ -47,8 +46,11 @@ function update(tabId: number, change: (conversation: SavedConversation) => Save
   return next
 }
 
-export function recordMemory(tabId: number, memory: ConversationMemory): Promise<void> {
-  return update(tabId, (conversation) => foldMemory(conversation, memory, Date.now()))
+export async function dropSavedSpeech(): Promise<void> {
+  const run = async () => chrome.storage.local.set({ [KEY]: await readAll() })
+  const next = queue.then(run, run)
+  queue = next.catch(() => undefined)
+  return next
 }
 
 export function recordPanel(tabId: number, panel: SavedPanel): Promise<void> {

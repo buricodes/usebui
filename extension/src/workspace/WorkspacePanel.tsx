@@ -2,28 +2,22 @@ import { useState } from 'react'
 
 import type { AgentJob } from '@/session/agentJob'
 import type { Memory } from '@/types/api/models.generated'
-import type { ConversationList } from '@/services/conversations/protocol'
 
 import { Text } from './kit'
 import { PanelActions } from './PanelActions'
 import type { PanelView } from './panelRun'
 import { PanelFlow } from './parts/PanelFlow'
 import { PanelSkeleton, TrailingSkeleton } from './parts/PanelSkeleton'
-import { ConversationColumn } from './shell/ConversationColumn'
 import { memoryGroups } from './shell/memoryGroups'
 import { MemoryPage } from './shell/MemoryPage'
 import { PanelSidebar } from './shell/PanelSidebar'
 import { PanelWindowControls } from './shell/PanelWindowControls'
-import { useSignedInProfile } from './shell/useSignedInProfile'
 import { WorkspaceWindow } from './shell/WorkspaceWindow'
 
 type WorkspacePanelProps = {
   active: PanelView
   kept: PanelView[]
   agents: AgentJob[]
-  saved: ConversationList
-  shownConversationId: string | null
-  onOpenConversation: (id: string) => void
   onPick: (id: string) => void
   onAsk: (text: string) => void
   onSpeak: (text: string) => void
@@ -79,8 +73,6 @@ function PanelBody({
 
 export function WorkspacePanel(props: WorkspacePanelProps) {
   const { active, kept, onPick, onDismiss } = props
-  const [conversationOpen, setConversationOpen] = useState(false)
-  const profile = useSignedInProfile()
   const [memoryView, setMemoryView] = useState<{ group: string; over: string } | null>(null)
   const shownGroup = memoryGroups(props.memories ?? []).find(
     (group) => memoryView?.over === active.id && group.id === memoryView.group,
@@ -91,7 +83,6 @@ export function WorkspacePanel(props: WorkspacePanelProps) {
       setMemoryView(null)
       go(...args)
     }
-  const hasConversation = active.conversation.length > 0
 
   return (
     <WorkspaceWindow
@@ -100,23 +91,13 @@ export function WorkspacePanel(props: WorkspacePanelProps) {
     >
       {(minimize) => (
         <>
-          <PanelWindowControls
-            onClose={onDismiss}
-            onMinimize={minimize}
-            conversationOpen={conversationOpen && hasConversation}
-            canShowConversation={hasConversation}
-            onToggleConversation={() => setConversationOpen((open) => !open)}
-          />
+          <PanelWindowControls onClose={onDismiss} onMinimize={minimize} />
           <div className="flex min-h-0 flex-1">
             <PanelSidebar
-              profile={profile}
               active={active}
               kept={kept}
               agents={props.agents}
-              saved={props.saved}
-              shownConversationId={props.shownConversationId}
               onPick={leaveMemories(onPick)}
-              onOpenConversation={leaveMemories(props.onOpenConversation)}
               memories={props.memories}
               memoryProblem={props.memoryProblem ?? null}
               shownGroup={shownGroup?.id ?? null}
@@ -133,13 +114,6 @@ export function WorkspacePanel(props: WorkspacePanelProps) {
                 <PanelBody {...props} />
               )}
             </div>
-            {conversationOpen && hasConversation && (
-              <ConversationColumn
-                turns={active.conversation}
-                userName={profile?.name ?? 'You'}
-                userImage={profile?.imageUrl}
-              />
-            )}
           </div>
         </>
       )}

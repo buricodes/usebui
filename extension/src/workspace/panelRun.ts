@@ -42,7 +42,6 @@ export type PanelView = {
   read: PanelCitation[]
   status: PanelStatus
   source: PanelSource
-  conversation: ConversationTurn[]
 }
 
 export type PanelRequest = {
@@ -100,7 +99,6 @@ export function newPanelView(id: string, request: PanelRequest): PanelView {
     read: [],
     status: 'building',
     source: sourceOf(request.page),
-    conversation: request.recentTurns,
   }
 }
 

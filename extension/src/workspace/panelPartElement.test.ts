@@ -18,7 +18,7 @@ describe('isPanelUiTarget', () => {
   it('knows panel parts and sidebar rows, not page refs', () => {
     expect(isPanelUiTarget('P2.3')).toBe(true)
     expect(isPanelUiTarget('panel:4f2a-91')).toBe(true)
-    expect(isPanelUiTarget('conversation:c1')).toBe(true)
+    expect(isPanelUiTarget('section:made-for-you')).toBe(true)
     expect(isPanelUiTarget('#12')).toBe(false)
     expect(isPanelUiTarget('panel:"x"]')).toBe(false)
   })

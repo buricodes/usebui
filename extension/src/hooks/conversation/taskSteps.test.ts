@@ -11,7 +11,7 @@ vi.mock('@/services/decide', () => ({
 }))
 vi.mock('@/services/trace/traceClient', () => ({ traceJev: () => undefined }))
 
-const { runEveryStep, withSteps } = await import('./taskSteps')
+const { nextStep, runEveryStep, withSteps } = await import('./taskSteps')
 
 const base: DoingRun = {
   taskId: 't',
@@ -20,7 +20,11 @@ const base: DoingRun = {
 }
 
 function outcome(ending: JevLoopEnding, label: string): JevLoopOutcome {
-  return { ending, steps: [{ targetLabel: label }] } as unknown as JevLoopOutcome
+  return {
+    ending,
+    steps: [{ targetLabel: label }],
+    notes: { memory: `${label} worked`, plan: ['old plan'], path: [`clicked ${label}`] },
+  } as unknown as JevLoopOutcome
 }
 
 beforeEach(() => {
@@ -88,5 +92,12 @@ describe('runEveryStep', () => {
     expect(goals).toEqual(['Delete Pro', 'Create Pro'])
     expect(last.ending).toBe('blocked')
     expect(run.laterSteps).toEqual(['Create Plus'])
+  })
+})
+
+describe('nextStep', () => {
+  it('carries what Bui learned into the next step, but not the old plan', () => {
+    const next = nextStep({ ...base, laterSteps: ['Create Plus'] }, outcome('done', 'Create'))
+    expect(next?.notes).toEqual({ memory: 'Create worked', path: ['clicked Create'] })
   })
 })

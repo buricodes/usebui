@@ -34,3 +34,4 @@ export type TurnAction =
   | { type: 'discover'; text: string; goal: string; synonyms: string[]; answerAfter?: string }
   | { type: 'open'; text: string; url: string }
   | { type: 'research'; text: string; goal: string; refs: string[] }
+  | { type: 'web'; text: string; goal: string }

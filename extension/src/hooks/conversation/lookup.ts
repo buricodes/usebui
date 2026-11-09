@@ -53,6 +53,16 @@ function answerFromLookup(
   })
 }
 
+export function startWebLookup(
+  question: string,
+  turn: TurnActionContext,
+  isFollowUp: boolean,
+  deps: Pick<LookupDeps, 'ask' | 'isCurrent'>,
+): void {
+  if (isFollowUp || !deps.isCurrent()) return
+  deps.ask({ question, kind: 'lookup', pages: [], notOnSite: true }, turn.transcript)
+}
+
 export function startDiscoverAction(
   action: DiscoverAction,
   turn: TurnActionContext,

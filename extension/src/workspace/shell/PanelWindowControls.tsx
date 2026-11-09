@@ -3,9 +3,6 @@ import { Button } from '../kit'
 type PanelWindowControlsProps = {
   onClose: () => void
   onMinimize: () => void
-  conversationOpen: boolean
-  canShowConversation: boolean
-  onToggleConversation: () => void
 }
 
 export function PanelWindowControls(props: PanelWindowControlsProps) {
@@ -26,16 +23,6 @@ export function PanelWindowControls(props: PanelWindowControlsProps) {
         className="bg-[#FEBC2E]"
       />
       <span className="h-3 w-3 rounded-full bg-[#28C840]" />
-      {props.canShowConversation && (
-        <Button
-          variant="ghost"
-          className="ml-auto"
-          aria-expanded={props.conversationOpen}
-          onClick={props.onToggleConversation}
-        >
-          {props.conversationOpen ? 'Hide conversation' : 'Show conversation'}
-        </Button>
-      )}
     </div>
   )
 }

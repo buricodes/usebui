@@ -47,14 +47,9 @@ describe('followUpFor', () => {
     expect(followUpFor({}, outcome({ ending: 'partly-done' }))?.kind).toBeUndefined()
   })
 
-  it('tells the ending line the last step and the look-alike choices', () => {
-    const tied = outcome({
-      ending: 'ambiguous',
-      detail: { options: ['checkbox "Sun 15"', 'checkbox "Mon 16"'] },
-    })
-    const question = followUpFor({}, tied)?.question ?? ''
+  it('tells the ending line the last step', () => {
+    const question = followUpFor({}, outcome({ ending: 'stuck' }))?.question ?? ''
     expect(question).toContain('Last step: clicked')
-    expect(question).toContain('checkbox "Sun 15" or checkbox "Mon 16"')
   })
 
   it('answers the question the user asked instead', () => {

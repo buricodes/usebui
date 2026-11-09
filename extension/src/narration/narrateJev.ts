@@ -60,14 +60,6 @@ const BLOCKER_LINES: Record<string, string> = {
     "The form's grumbling about something, so I stopped. Have a look at the error it's showing.",
 }
 
-function shortOption(label: string): string {
-  const match = label.match(/^\w+ "(.*)"$/)
-  const text = (match?.[1] ?? label).replace(/…$/, '')
-  return text.length > MAX_SPOKEN_LABEL_CHARS
-    ? `${text.slice(0, MAX_SPOKEN_LABEL_CHARS).trim()}…`
-    : text
-}
-
 function describeObservedStuck(step: JevStepRecord | undefined, fallback: string): string {
   if (!step) return fallback
   const label = spokenLabel(step)
@@ -173,17 +165,6 @@ function noActionLine(outcome: JevLoopOutcome): string {
       )
 }
 
-function ambiguousLine(outcome: JevLoopOutcome): string {
-  const [first, second] = outcome.detail?.options ?? []
-  if (!first || !second) return "I'm not sure which one you mean. Point me at it?"
-  const a = shortOption(first)
-  const b = shortOption(second)
-  return oneOf(
-    `Which one do you mean, ${a} or ${b}?`,
-    `Two of these look right: ${a}, or ${b}. Which one?`,
-  )
-}
-
 function refusedLine(outcome: JevLoopOutcome): string {
   const label = labelOf(outcome, 'that')
   if (outcome.detail?.reason === 'secret-field') {
@@ -233,7 +214,6 @@ const ENDING_LINES: Record<JevLoopEnding, EndingLine> = {
           "I've lost the trail, I can't find the next bit here.",
         )
       : oneOf("I can't spot that on this page.", "That one's hiding from me, I can't see it here."),
-  ambiguous: ambiguousLine,
   refused: refusedLine,
   'demo-stopped': (outcome) =>
     `That's the whole process, right up to "${labelOf(outcome, 'the last button')}". I stopped before pressing it, so nothing's saved.`,

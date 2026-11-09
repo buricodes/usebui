@@ -2,6 +2,8 @@ import type { BuiAction } from '@/ai/buiAction'
 import type { DoingMode, FinalVerb } from '@/ai/turnAction'
 import type { LastInteraction } from '@/session/lastInteraction'
 
+export type NavigatorNotes = { memory?: string; plan?: string[]; path?: string[] }
+
 type TaskStatus = 'active' | 'completed' | 'error' | 'stuck' | 'cancelled'
 
 export type DoingTask = {
@@ -21,6 +23,7 @@ export type DoingTask = {
   resumeAnyHost?: boolean
   rescued?: boolean
   laterSteps?: string[]
+  notes?: NavigatorNotes
 }
 
 type CheckpointFields = Omit<DoingTask, 'updatedAt' | 'status' | 'hostname'> & {

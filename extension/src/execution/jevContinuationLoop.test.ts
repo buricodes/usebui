@@ -9,7 +9,7 @@ import type { StepResult } from './stepTypes'
 const elements: Record<string, HTMLElement> = {}
 const decisions: DecideResult[] = []
 const fieldValues: string[] = []
-const calls = { decide: 0, act: 0, scroll: 0, vision: 0 }
+const calls = { decide: 0, act: 0, scroll: 0 }
 const lastStep = { succeeded: false }
 const pageLoads = { now: false }
 const tripwireLines: string[] = []
@@ -23,7 +23,6 @@ vi.mock('@/browser/context/domTree', () => ({
     return { tree: { role: 'root', children }, elements: new Map() }
   },
   describeRefTarget: (ref: string) => `button ${elements[ref]?.textContent ?? ref}`,
-  elementAtPoint: () => null,
   fingerprintOfRef: (ref: string) => `fp-${ref}`,
   refForElement: () => 'r9',
   resolveByRef: (ref: string) => elements[ref] ?? null,
@@ -51,12 +50,6 @@ vi.mock('@/services/decide', () => ({
     return next
       ? { ok: true, data: next }
       : { ok: false, error: { reason: 'internal', message: 'out', retryable: false } }
-  },
-}))
-vi.mock('@/services/locate/locateClient', () => ({
-  requestLocate: async () => {
-    calls.vision += 1
-    return null
   },
 }))
 vi.mock('@/services/trace/traceClient', () => ({ traceJev: () => undefined }))
@@ -152,7 +145,7 @@ async function run(
 }
 
 beforeEach(() => {
-  Object.assign(calls, { decide: 0, act: 0, scroll: 0, vision: 0 })
+  Object.assign(calls, { decide: 0, act: 0, scroll: 0 })
   lastStep.succeeded = false
   pageLoads.now = false
   tripwireLines.splice(0)
@@ -196,12 +189,12 @@ describe('runJevContinuationLoop', () => {
     expect(await run([decision({ isActionable: 0.2 })])).toMatchSnapshot()
   })
 
-  it('recovers twice, tries vision, then gives up when stuck', async () => {
+  it('looks again twice without scrolling, then gives up when stuck', async () => {
     const stuck = () => decision({ stuckProbability: 0.9 })
     expect(await run([stuck(), stuck(), stuck(), stuck()])).toMatchSnapshot()
   })
 
-  it('retries once, then tries vision, when asked to type into something that is not a field', async () => {
+  it('retries once, then stops, when asked to type into something that is not a field', async () => {
     const fill = () => decision({ action: 'fill', target: 'b1' })
     expect(await run([fill(), fill(), fill()])).toMatchSnapshot()
   })
@@ -278,7 +271,7 @@ describe('runJevContinuationLoop', () => {
     expect(await run([decision(), decision(), done()])).toMatchObject({
       ending: 'done',
       steps: ['click b1'],
-      calls: { decide: 3, scroll: 0, vision: 0 },
+      calls: { decide: 3, scroll: 0 },
     })
   })
 
@@ -387,8 +380,12 @@ describe('runJevContinuationLoop', () => {
     })
   })
 
-  it('tries vision on a thin page before acting', async () => {
-    expect(await run([decision({ candidateCount: 2 }), done()])).toMatchSnapshot()
+  it('acts on a thin page without a detour', async () => {
+    expect(await run([decision({ candidateCount: 2 }), done()])).toMatchObject({
+      ending: 'done',
+      steps: ['click b1'],
+      calls: { decide: 2 },
+    })
   })
 
   it('does not call it done when a field Bui set went back to its old value', async () => {

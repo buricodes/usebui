@@ -6,7 +6,6 @@ exports[`runJevContinuationLoop > acts, then ends when Jev says done 1`] = `
     "act": 1,
     "decide": 2,
     "scroll": 0,
-    "vision": 0,
   },
   "detail": undefined,
   "ending": "done",
@@ -23,7 +22,6 @@ exports[`runJevContinuationLoop > asks for consent before a final action the use
     "act": 0,
     "decide": 1,
     "scroll": 0,
-    "vision": 0,
   },
   "detail": {
     "label": "Send",
@@ -41,7 +39,6 @@ exports[`runJevContinuationLoop > ends when the decide request fails 1`] = `
     "act": 0,
     "decide": 1,
     "scroll": 0,
-    "vision": 0,
   },
   "detail": {
     "error": {
@@ -56,13 +53,26 @@ exports[`runJevContinuationLoop > ends when the decide request fails 1`] = `
 }
 `;
 
+exports[`runJevContinuationLoop > looks again twice without scrolling, then gives up when stuck 1`] = `
+{
+  "calls": {
+    "act": 0,
+    "decide": 3,
+    "scroll": 0,
+  },
+  "detail": undefined,
+  "ending": "stuck",
+  "leftOver": 1,
+  "steps": [],
+}
+`;
+
 exports[`runJevContinuationLoop > recovers from repeating a step, then gives up 1`] = `
 {
   "calls": {
     "act": 1,
     "decide": 4,
-    "scroll": 1,
-    "vision": 1,
+    "scroll": 0,
   },
   "detail": undefined,
   "ending": "repeated-stuck",
@@ -73,28 +83,12 @@ exports[`runJevContinuationLoop > recovers from repeating a step, then gives up 
 }
 `;
 
-exports[`runJevContinuationLoop > recovers twice, tries vision, then gives up when stuck 1`] = `
-{
-  "calls": {
-    "act": 0,
-    "decide": 3,
-    "scroll": 1,
-    "vision": 1,
-  },
-  "detail": undefined,
-  "ending": "stuck",
-  "leftOver": 1,
-  "steps": [],
-}
-`;
-
-exports[`runJevContinuationLoop > retries once, then tries vision, when asked to type into something that is not a field 1`] = `
+exports[`runJevContinuationLoop > retries once, then stops, when asked to type into something that is not a field 1`] = `
 {
   "calls": {
     "act": 0,
     "decide": 2,
     "scroll": 0,
-    "vision": 1,
   },
   "detail": undefined,
   "ending": "no-field",
@@ -109,7 +103,6 @@ exports[`runJevContinuationLoop > stops on a blocker 1`] = `
     "act": 0,
     "decide": 1,
     "scroll": 0,
-    "vision": 0,
   },
   "detail": {
     "blocker": "login",
@@ -126,29 +119,11 @@ exports[`runJevContinuationLoop > stops when the page is not actionable 1`] = `
     "act": 0,
     "decide": 1,
     "scroll": 0,
-    "vision": 0,
   },
   "detail": undefined,
   "ending": "not-actionable",
   "leftOver": 0,
   "steps": [],
-}
-`;
-
-exports[`runJevContinuationLoop > tries vision on a thin page before acting 1`] = `
-{
-  "calls": {
-    "act": 1,
-    "decide": 2,
-    "scroll": 0,
-    "vision": 1,
-  },
-  "detail": undefined,
-  "ending": "done",
-  "leftOver": 0,
-  "steps": [
-    "click b1",
-  ],
 }
 `;
 
@@ -158,7 +133,6 @@ exports[`runJevContinuationLoop > types into a real field 1`] = `
     "act": 1,
     "decide": 3,
     "scroll": 0,
-    "vision": 0,
   },
   "detail": undefined,
   "ending": "done",

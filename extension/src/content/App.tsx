@@ -21,7 +21,10 @@ import { useElementActions } from '@/browser/actions/useElementActions'
 import { IS_DEVELOPMENT } from '@/lib/env'
 import { useErrorNotice } from '@/lib/errorNotice'
 import { useShortcutNote } from '@/lib/shortcutNote'
-import { useJevLive } from '@/execution/jevLive'
+import { isJevThinking, useJevLive } from '@/execution/jevLive'
+import type { JevLiveState } from '@/execution/jevLive'
+import type { ActionHandlers } from '@/execution/stepExecutor'
+import type { DiscoveryUpdate } from '@/types/discovery'
 import type { VoiceState } from '@/services/voice'
 
 import { DiscoveryPanel } from './panels/DiscoveryPanel'
@@ -31,6 +34,27 @@ import { PanelHost } from './panels/PanelHost'
 import { ShortcutNote } from './panels/ShortcutNote'
 
 const CURSOR_COLOR = 'var(--bui-primary)'
+
+type ElementActions = ReturnType<typeof useElementActions>
+
+function handlersFor(element: ElementActions): ActionHandlers {
+  return {
+    onPointToElement: element.pointToElement,
+    onScrollToElement: element.scrollToElement,
+    onClickElement: element.clickElement,
+    onFillElement: element.fillElement,
+    onPressKey: element.pressKeyOn,
+    onSlide: element.slideElement,
+  }
+}
+
+function isWorkingQuietly(
+  isResearching: boolean,
+  discovery: DiscoveryUpdate | null,
+  jev: JevLiveState | null,
+): boolean {
+  return isResearching || discovery?.status === 'exploring' || isJevThinking(jev)
+}
 
 export function App() {
   const [isThinking, setIsThinking] = useState(true)
@@ -44,18 +68,8 @@ export function App() {
   const shortcutNote = useShortcutNote()
   const jevState = useJevLive()
   usePageMapShortcut()
-  const {
-    ripple,
-    cursorPressed,
-    isAnticipating,
-    pointToElement,
-    scrollToElement,
-    clickElement,
-    fillElement,
-    pressKeyOn,
-    slideElement,
-    readRelatedStatus,
-  } = useElementActions(moveTo)
+  const elementActions = useElementActions(moveTo)
+  const { ripple, cursorPressed, isAnticipating } = elementActions
   const isGestureHeld = useGestureShortcut()
   const isGestureActive = isGestureHeld && voiceState === 'listening'
   const isBuiQuiet = voiceState === 'idle' && !isThinking && !isAwaitingSpeech && !isSpeaking
@@ -63,15 +77,8 @@ export function App() {
   const gesturesRef = useGestureCapture(x, y, isGestureActive, voiceState === 'listening')
 
   const conversation = useBuiConversation({
-    actions: {
-      onPointToElement: pointToElement,
-      onScrollToElement: scrollToElement,
-      onClickElement: clickElement,
-      onFillElement: fillElement,
-      onPressKey: pressKeyOn,
-      onSlide: slideElement,
-    },
-    onReadRelatedStatus: readRelatedStatus,
+    actions: handlersFor(elementActions),
+    onReadRelatedStatus: elementActions.readRelatedStatus,
     onTraceCursor: trace,
     onThinkingChange: setIsThinking,
     onVoiceStateChange: setVoiceState,
@@ -89,7 +96,7 @@ export function App() {
     drawing: isDrawing,
     speaking: isSpeaking,
     waiting: isAwaitingSpeech,
-    thinking: conversation.isResearching || discovery?.status === 'exploring',
+    thinking: isWorkingQuietly(conversation.isResearching, discovery, jevState),
     signedOut: conversation.isUnauthenticated,
   })
 

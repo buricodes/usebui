@@ -34,7 +34,6 @@ export function startText(params: JevLoopParams, allowed: Set<FinalVerb>): strin
 
 export function actionText(
   action: ExecutableAction,
-  fromVision: boolean,
   target: string | undefined,
   targetLabel: string | undefined,
   found: boolean,
@@ -50,7 +49,7 @@ export function actionText(
         ? ` (${verdict.reason})`
         : ''
   return [
-    `${fromVision ? 'from vision: ' : ''}${JSON.stringify(action)}`,
+    JSON.stringify(action),
     `target: ${target ?? '(none)'} ${label}${missing}`,
     `safety gate: ${verdict.kind}${final}`,
   ].join('\n')

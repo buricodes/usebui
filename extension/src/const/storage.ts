@@ -12,6 +12,7 @@ export const LOCAL_STORAGE_KEYS = {
   micGrantedBefore: 'bui-mic-granted-before',
   dataConsent: 'bui-data-consent',
   savedConversations: 'bui-saved-conversations',
+  siteRecipes: 'bui-site-recipes',
 } as const
 
 export const PAGE_STORAGE_KEYS = {

@@ -19,9 +19,6 @@ export function PanelHost({ conversation }: PanelHostProps) {
         active={panel.active}
         kept={panel.views}
         agents={conversation.activeAgents}
-        saved={panel.saved}
-        shownConversationId={panel.shownConversationId}
-        onOpenConversation={panel.openConversation}
         onPick={panel.show}
         onAsk={conversation.askFromPanel}
         onSpeak={conversation.speakText}

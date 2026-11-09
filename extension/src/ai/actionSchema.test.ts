@@ -7,6 +7,13 @@ describe('parseTurnAction', () => {
     expect(parseTurnAction({ type: 'reply', text: 'Hi' })).toEqual({ type: 'reply', text: 'Hi' })
   })
 
+  it('reads a web lookup and drops one with no question', () => {
+    expect(
+      parseTurnAction({ type: 'web', goal: 'best budget keyboards', text: 'Checking.' }),
+    ).toEqual({ type: 'web', goal: 'best budget keyboards', text: 'Checking.' })
+    expect(parseTurnAction({ type: 'web', goal: ' ', text: 'Checking.' })).toBeNull()
+  })
+
   it('reads a doing action, keeping only usable values and known final verbs', () => {
     expect(
       parseTurnAction({

@@ -33,16 +33,15 @@ function buiWindow() {
 afterEach(() => document.getElementById(BUI_HOST_ID)?.remove())
 
 describe('showPanelPart', () => {
-  it('clicks the conversation, then the panel, then points at the part', async () => {
+  it('clicks the panel row, then points at the part', async () => {
     const ui = buiWindow()
-    ui.row('conversation:c1')
+    ui.row('panel:p1')
     const steps: string[] = []
     const deps = {
       ensureOpen: async () => void steps.push('open'),
       showTarget: async () => false,
       clickAt: async (target: string) => {
         steps.push(`click ${target}`)
-        if (target === 'conversation:c1') ui.row('panel:p1')
         if (target === 'panel:p1') ui.part(2)
         return true
       },
@@ -53,26 +52,25 @@ describe('showPanelPart', () => {
       { 'P1.3': { conversationId: 'c1', panelId: 'p1', partIndex: 2 } },
       deps,
     )
-    expect(steps).toEqual(['open', 'click conversation:c1', 'click panel:p1', 'point P1.3'])
+    expect(steps).toEqual(['open', 'click panel:p1', 'point P1.3'])
   })
 
-  it('unfolds a folded conversations section before clicking a row in it', async () => {
+  it('unfolds a folded panel list before clicking a row in it', async () => {
     const ui = buiWindow()
-    ui.row('section:conversations').setAttribute('aria-expanded', 'false')
+    ui.row('section:made-for-you').setAttribute('aria-expanded', 'false')
     const steps: string[] = []
     const deps = {
       ensureOpen: async () => undefined,
       showTarget: async () => false,
       clickAt: async (target: string) => {
         steps.push(target)
-        if (target === 'section:conversations') ui.row('conversation:c1')
-        if (target === 'conversation:c1') ui.row('panel:p1')
+        if (target === 'section:made-for-you') ui.row('panel:p1')
         return true
       },
       pointAt: vi.fn(),
     }
     await showPanelPart('P1', { P1: { conversationId: 'c1', panelId: 'p1' } }, deps)
-    expect(steps).toEqual(['section:conversations', 'conversation:c1', 'panel:p1'])
+    expect(steps).toEqual(['section:made-for-you', 'panel:p1'])
   })
 
   it('opens the panel directly when the sidebar rows never appear', async () => {

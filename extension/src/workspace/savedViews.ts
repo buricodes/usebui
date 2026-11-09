@@ -5,6 +5,8 @@ import type { PanelView } from './panelRun'
 import type { PanelTarget } from './panelShelf'
 import { panelMarkdown } from './panelText'
 
+const MAX_LISTED_PANELS = 40
+
 export function savedPanelOf(view: PanelView, at: number): SavedPanel {
   return {
     id: view.id,
@@ -18,34 +20,27 @@ export function savedPanelOf(view: PanelView, at: number): SavedPanel {
   }
 }
 
-export function viewsOfConversation(conversation: SavedConversation): PanelView[] {
-  const base = { status: 'ready' as const, conversation: conversation.turns }
-  if (conversation.panels.length === 0) {
-    return [
-      {
-        ...base,
-        id: `${conversation.id}-talk`,
-        goal: conversation.title || 'Conversation',
-        parts: [
-          {
-            kind: 'paragraph',
-            text: 'No panels in this conversation yet. Press "Show conversation" to read what was said.',
-          },
-        ],
-        citations: {},
-        web: [],
-        read: [],
-        source: { title: conversation.title, host: conversation.host },
-      },
-    ]
-  }
-  return conversation.panels.map((panel) => ({
-    ...base,
-    ...panel,
+function viewOf(panel: SavedPanel): PanelView {
+  return {
+    id: panel.id,
+    goal: panel.goal,
+    parts: panel.parts,
+    source: panel.source,
+    status: 'ready',
     citations: panel.citations ?? {},
     web: panel.web ?? [],
     read: panel.read ?? [],
-  }))
+  }
+}
+
+export function allPanelViews(saved: SavedConversation[], live: PanelView[]): PanelView[] {
+  const liveIds = new Set(live.map((view) => view.id))
+  const kept = saved
+    .flatMap((conversation) => conversation.panels)
+    .filter((panel) => !liveIds.has(panel.id))
+    .sort((a, b) => a.at - b.at)
+    .map(viewOf)
+  return [...kept, ...live].slice(-MAX_LISTED_PANELS)
 }
 
 export type PanelChange = { id?: string; previous: string }
@@ -65,24 +60,15 @@ export function panelChangeFor(
   return target.conversationId === list.currentId ? { id: panel.id, previous } : { previous }
 }
 
-type ReopenTarget =
-  { kind: 'live' } | { kind: 'saved'; conversation: SavedConversation } | { kind: 'empty' }
-
-export function reopenTarget(liveCount: number, saved: SavedConversation[]): ReopenTarget {
-  if (liveCount > 0) return { kind: 'live' }
-  const latest = saved.find((conversation) => conversation.panels.length > 0)
-  return latest ? { kind: 'saved', conversation: latest } : { kind: 'empty' }
-}
-
 export function emptyView(host: string): PanelView {
   return {
     id: 'nothing-yet',
-    goal: 'Nothing kept yet',
+    goal: 'Nothing here yet',
     parts: [
       {
         kind: 'paragraph',
         lead: true,
-        text: 'Nothing here yet. Ask Bui for a summary, a table or a comparison and it lands in this panel, saved for later.',
+        text: 'Ask Bui for a summary, a table, a chart or a file to download and it lands here, one page for each.',
       },
     ],
     citations: {},
@@ -90,6 +76,5 @@ export function emptyView(host: string): PanelView {
     read: [],
     status: 'ready',
     source: { title: '', host },
-    conversation: [],
   }
 }

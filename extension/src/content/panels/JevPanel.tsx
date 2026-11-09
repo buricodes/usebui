@@ -46,7 +46,6 @@ function StepDetail({ step }: { step: JevLiveStep }) {
         <span className="font-semibold">{step.action}</span>
         {step.targetLabel && <span className="text-white/80"> “{step.targetLabel}”</span>}
         {step.value && <span className="text-white/60"> ← “{step.value}”</span>}
-        {step.fromVision && <span className="ml-1 text-amber-300">(vision)</span>}
       </div>
 
       {step.top.length > 0 && (

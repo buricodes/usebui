@@ -17,7 +17,7 @@ import type { PendingSpeech, TurnActionContext } from '@/hooks/conversation/turn
 import { describeVoiceError, isPermissionProblem } from '@/hooks/conversation/voiceErrors'
 import { useDiscovery } from '@/hooks/useDiscovery'
 import { doingRunFor, startTurnAnnotation } from '@/hooks/conversation/turnActions'
-import { startDiscoverAction } from '@/hooks/conversation/lookup'
+import { startDiscoverAction, startWebLookup } from '@/hooks/conversation/lookup'
 import { startResearch } from '@/hooks/conversation/research'
 import { pointAtRefs } from '@/hooks/conversation/pointing'
 import { usePanelShelf } from '@/hooks/conversation/usePanelShelf'
@@ -185,16 +185,8 @@ export function useBuiConversation({
     noteActionLine(pendingSpeechRef.current, action)
     if (!turn.spokenSoFar) speech.applyNarration({ speech: action.text })
 
-    if (action.type === 'open') {
-      openPage(action.url)
-      return
-    }
-
-    if (action.type === 'panel') {
-      void panel.open(action.goal, shelf.target(action.ref))
-      return
-    }
-
+    if (action.type === 'open') return openPage(action.url)
+    if (action.type === 'panel') return void panel.open(action.goal, shelf.target(action.ref))
     if (action.type === 'show_panel') return shelf.show(action.ref)
     if (action.type === 'remember' || action.type === 'forget') return memories.refresh()
 
@@ -203,6 +195,7 @@ export function useBuiConversation({
     const lookups = { ask: askFollowUpTurn, onBusy: setIsResearching, startDiscovery, isCurrent }
     if (action.type === 'research') return startResearch(action, turn, fromFollowUp, lookups)
     if (action.type === 'discover') return startDiscoverAction(action, turn, fromFollowUp, lookups)
+    if (action.type === 'web') return startWebLookup(action.goal, turn, fromFollowUp, lookups)
 
     if (!isCurrent()) return
     doing.start(doingRunFor(action, turn, fromFollowUp))

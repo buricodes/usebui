@@ -76,6 +76,10 @@ const ACTION_READERS: Record<string, ActionReader> = {
     const goal = typeof raw.goal === 'string' ? raw.goal : ''
     return refs.length > 0 ? { type: 'research', text: textOf(raw), goal, refs } : null
   },
+  web: (raw) => {
+    const goal = filledText(raw.goal)
+    return goal ? { type: 'web', text: textOf(raw), goal } : null
+  },
   open: (raw) => {
     const url = typeof raw.url === 'string' ? normalizeUrl(raw.url) : null
     return url ? { type: 'open', text: textOf(raw), url } : null

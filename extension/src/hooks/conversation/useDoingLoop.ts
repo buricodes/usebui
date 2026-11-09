@@ -22,12 +22,15 @@ import { recordTaskOutcome } from '@/session/conversationMemory'
 import { pageLoadedInteraction } from '@/session/lastInteraction'
 import type { LastInteraction } from '@/session/lastInteraction'
 import { buildCheckpoint } from '@/session/doingTask'
+import type { DoingTask } from '@/session/doingTask'
 import { describeRecordRoute } from '@/hooks/useDiscovery'
 import type { DiscoveryStart } from '@/hooks/useDiscovery'
 import { lookupFollowUp } from '@/hooks/conversation/lookup'
 import { runEveryStep } from '@/hooks/conversation/taskSteps'
 import { researchQuietly } from '@/hooks/conversation/quietResearch'
+import { learnFromTask } from '@/execution/siteRecipeLearning'
 import type { StepExecutor } from '@/execution/stepTypes'
+import { loadSiteRecipes, recipesToSend } from '@/session/siteRecipes'
 import type { DiscoveryUpdate } from '@/types/discovery'
 import { waitForSettle } from '@/verification/waitForSettle'
 
@@ -42,6 +45,7 @@ export type DoingRun = Pick<
   | 'startIteration'
   | 'rescued'
   | 'laterSteps'
+  | 'notes'
 > & {
   goal: string
   userWords: string
@@ -64,13 +68,18 @@ type DoingLoopDeps = {
 }
 
 function shouldRescue(run: DoingRun, outcome: JevLoopOutcome, aborted: boolean): boolean {
-  return (
-    !aborted &&
-    !run.rescued &&
-    run.mode !== 'demo' &&
-    RESCUE_ENDINGS.has(outcome.ending) &&
-    !workedOnThisPage(outcome)
-  )
+  if (aborted || run.rescued || run.mode === 'demo') return false
+  const last = outcome.finalDecision
+  if (last?.source === 'navigator') return last.elsewhere === true
+  return RESCUE_ENDINGS.has(outcome.ending) && !workedOnThisPage(outcome)
+}
+
+function samePage(url: string): boolean {
+  const target = new URL(url, location.href)
+  const here = new URL(location.href)
+  target.hash = ''
+  here.hash = ''
+  return target.href === here.href
 }
 
 async function rememberTask(run: DoingRun, outcome: JevLoopOutcome, spoken: string) {
@@ -105,6 +114,7 @@ function rescueCheckpoint(
     answerAfter: run.answerAfter,
     rescued: true,
     laterSteps: run.laterSteps,
+    notes: run.notes,
   })
 }
 
@@ -130,10 +140,13 @@ type JevDeps = Pick<DoingLoopDeps, 'applyNarration' | 'readRelatedStatus'> & {
   executeStep: StepExecutor
 }
 
-function runJev(run: DoingRun, signal: AbortSignal, deps: JevDeps): Promise<JevLoopOutcome> {
+async function runJev(run: DoingRun, signal: AbortSignal, deps: JevDeps): Promise<JevLoopOutcome> {
   const { goal, ...loopFields } = run
-  return runJevContinuationLoop({
+  const host = location.hostname
+  const recipes = recipesToSend(await loadSiteRecipes(host))
+  const outcome = await runJevContinuationLoop({
     ...loopFields,
+    recipes,
     userRequest: goal,
     executeStep: deps.executeStep,
     onStep: (step) => deps.applyNarration(narrateJevStep(step)),
@@ -141,6 +154,25 @@ function runJev(run: DoingRun, signal: AbortSignal, deps: JevDeps): Promise<JevL
     readRelatedStatus: deps.readRelatedStatus,
     signal,
   })
+  void learnFromTask(host, run.taskId, outcome)
+  return outcome
+}
+
+function resumedRun(task: DoingTask, lastInteraction: LastInteraction | undefined): DoingRun {
+  return {
+    taskId: task.taskId,
+    goal: task.userRequest,
+    userWords: task.userWords ?? '',
+    values: task.values,
+    finalAction: task.finalAction,
+    mode: task.mode,
+    answerAfter: task.answerAfter,
+    lastInteraction,
+    startIteration: task.iterationCount + (task.pendingAction ? 1 : 0),
+    rescued: task.rescued,
+    laterSteps: task.laterSteps,
+    notes: task.notes,
+  }
 }
 
 export function useDoingLoop({
@@ -195,7 +227,8 @@ export function useDoingLoop({
     announceEnding(run.taskId, ending, followUp)
     await rememberTask(run, outcome, ending?.speech ?? '')
 
-    if (rescue) rescueWithDiscovery(run, outcome.lastInteraction, signal)
+    if (rescue)
+      rescueWithDiscovery({ ...run, notes: outcome.notes }, outcome.lastInteraction, signal)
     if (followUp) await askFollowUp(followUp, run.userWords, signal)
   }
 
@@ -230,7 +263,7 @@ export function useDoingLoop({
         answerFromLookup(run, update, { isCurrent, ask: answerAfterTask, say: applyNarration })
         return
       }
-      if (new URL(found.url, location.href).href === location.href) {
+      if (samePage(found.url)) {
         void runSafely({ ...run, lastInteraction, startIteration: 0, rescued: true }, signal)
         return
       }
@@ -267,19 +300,7 @@ export function useDoingLoop({
       })
       await waitForSettle(window.location.href)
       if (cancelled) return
-      start({
-        taskId: task.taskId,
-        goal: task.userRequest,
-        userWords: task.userWords ?? '',
-        values: task.values,
-        finalAction: task.finalAction,
-        mode: task.mode,
-        answerAfter: task.answerAfter,
-        lastInteraction,
-        startIteration: task.iterationCount + (task.pendingAction ? 1 : 0),
-        rescued: task.rescued,
-        laterSteps: task.laterSteps,
-      })
+      start(resumedRun(task, lastInteraction))
     })
 
     return () => {

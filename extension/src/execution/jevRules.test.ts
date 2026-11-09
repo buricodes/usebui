@@ -2,14 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { DecideResult } from '@/services/decide'
 
-import {
-  blockedEnding,
-  doneEnding,
-  goalScoreOf,
-  isRepeat,
-  settleUnsureDone,
-  targetEnding,
-} from './jevRules'
+import { blockedEnding, doneEnding, goalScoreOf, isRepeat, targetEnding } from './jevRules'
 import type { JevStepRecord } from './jevTypes'
 
 function decision(fields: Partial<DecideResult>): DecideResult {
@@ -46,6 +39,9 @@ describe('blockedEnding', () => {
 
   it('stops when the request is not actionable on this page', () => {
     expect(blockedEnding(decision({ isActionable: 0.2 }))).toEqual({ ending: 'not-actionable' })
+    expect(
+      blockedEnding(decision({ isActionable: 0, note: 'This needs you to sign in.' })),
+    ).toEqual({ ending: 'not-actionable', detail: { note: 'This needs you to sign in.' } })
   })
 
   it('goes ahead when Jev doubts the page but has a clear first step', () => {
@@ -63,19 +59,6 @@ describe('blockedEnding', () => {
 describe('targetEnding', () => {
   it('ends when Jev says there is no target', () => {
     expect(targetEnding(decision({ target: 'none' }))).toEqual({ ending: 'no-target' })
-  })
-
-  it('asks the user when two similar items are nearly tied', () => {
-    const tied = decision({
-      targetRanking: [
-        { id: '#1', label: 'row "Invoice March"', probability: 0.3 },
-        { id: '#2', label: 'row "Invoice March copy"', probability: 0.28 },
-      ],
-    })
-    expect(targetEnding(tied)).toEqual({
-      ending: 'ambiguous',
-      detail: { options: ['row "Invoice March"', 'row "Invoice March copy"'] },
-    })
   })
 
   it('goes ahead when one target clearly wins', () => {
@@ -114,37 +97,6 @@ describe('doneEnding', () => {
 
   it('does not end while Jev still wants a step', () => {
     expect(doneEnding(decision({ goalDone: 0.1 }), [], [step({})])).toBeNull()
-  })
-})
-
-describe('settleUnsureDone', () => {
-  const scores = (done: number, click: number) => ({ done, click, back: 0.04 })
-
-  it('takes the runner up when done only just wins and the goal looks unfinished', () => {
-    const unsure = decision({
-      action: 'done',
-      goalDone: 0.24,
-      actionProbabilities: scores(0.47, 0.44),
-    })
-    expect(settleUnsureDone(unsure).action).toBe('click')
-  })
-
-  it('keeps a clear done', () => {
-    const clear = decision({
-      action: 'done',
-      goalDone: 0.24,
-      actionProbabilities: scores(0.86, 0.07),
-    })
-    expect(settleUnsureDone(clear).action).toBe('done')
-  })
-
-  it('keeps a close done when the goal already looks finished', () => {
-    const finished = decision({
-      action: 'done',
-      goalDone: 0.7,
-      actionProbabilities: scores(0.48, 0.47),
-    })
-    expect(settleUnsureDone(finished).action).toBe('done')
   })
 })
 

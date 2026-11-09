@@ -37,6 +37,7 @@ export function nextStep(run: DoingRun, outcome: JevLoopOutcome): DoingRun | nul
     laterSteps: rest,
     startIteration: 0,
     lastInteraction: outcome.lastInteraction,
+    notes: { memory: outcome.notes.memory, path: outcome.notes.path },
   }
 }
 

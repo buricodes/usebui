@@ -7,7 +7,6 @@ export type JevLiveStep = {
   action: string
   targetLabel?: string
   value?: string
-  fromVision: boolean
   gate: string
   top: RankedChoice[]
   goalDone?: number
@@ -98,6 +97,13 @@ export const jevLive = {
   end(ending: string) {
     update((current) => ({ ...current, phase: 'ended', ending, endedAt: Date.now() }))
   },
+  stopped(taskId: string) {
+    update((current) =>
+      current.taskId === taskId && current.phase !== 'ended'
+        ? { ...current, phase: 'ended', ending: 'crashed', endedAt: Date.now() }
+        : current,
+    )
+  },
   spoken(taskId: string, text: string) {
     update((current) => (current.taskId === taskId ? { ...current, spoken: text } : current))
   },
@@ -106,6 +112,10 @@ export const jevLive = {
 function subscribe(listener: () => void) {
   listeners.add(listener)
   return () => listeners.delete(listener)
+}
+
+export function isJevThinking(state: JevLiveState | null): boolean {
+  return state?.phase === 'deciding'
 }
 
 export function useJevLive(): JevLiveState | null {

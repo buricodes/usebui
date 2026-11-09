@@ -3,9 +3,7 @@ import { listConversations } from '@/services/conversations/conversationsClient'
 import { buildPanelShelf } from '@/workspace/panelShelf'
 import type { PanelShelf, PanelTarget } from '@/workspace/panelShelf'
 import {
-  CONVERSATIONS_SECTION,
   PANELS_SECTION,
-  conversationRowTarget,
   flashPanelPart,
   panelPartElement,
   panelRowTarget,
@@ -44,13 +42,7 @@ async function unfold(label: string, deps: ShowPanelDeps) {
 
 async function clickThrough(target: PanelTarget, deps: ShowPanelDeps): Promise<boolean> {
   const panelRow = panelRowTarget(target.panelId)
-  const conversationRow = conversationRowTarget(target.conversationId)
   await unfold(PANELS_SECTION, deps)
-  if (!panelUiElement(panelRow)) {
-    await unfold(CONVERSATIONS_SECTION, deps)
-    if (!(await appeared(() => panelUiElement(conversationRow)))) return false
-    await deps.clickAt(conversationRow)
-  }
   if (!(await appeared(() => panelUiElement(panelRow)))) return false
   return deps.clickAt(panelRow)
 }
@@ -63,7 +55,7 @@ export async function showPanelPart(
   const target = targets[ref]
   if (!target) return
   await deps.ensureOpen()
-  await appeared(() => panelUiElement(sectionTarget(CONVERSATIONS_SECTION)))
+  await appeared(() => panelUiElement(sectionTarget(PANELS_SECTION)))
   if (!(await clickThrough(target, deps)) && !(await deps.showTarget(target))) return
   if (target.partIndex === undefined) return
   const part = await appeared(() => panelPartElement(target.partIndex ?? 0))

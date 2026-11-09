@@ -5,7 +5,6 @@ import { BUI_OPEN_URL_MESSAGE } from '@/services/tabs/protocol'
 import { registerStoreHandlers } from './stores'
 
 const handlers = vi.hoisted(() => new Map<string, (message: unknown, sender: unknown) => unknown>())
-const hiddenTabs = vi.hoisted(() => new Set<number>())
 const saveTask = vi.hoisted(() => vi.fn(async () => undefined))
 
 vi.mock('@/messaging', () => ({
@@ -15,7 +14,6 @@ vi.mock('@/messaging', () => ({
   },
   listenFromTab: () => () => undefined,
 }))
-vi.mock('../discovery/workerTabs', () => ({ isWorkerTab: (id: number) => hiddenTabs.has(id) }))
 vi.mock('../stores/taskStore', () => ({ saveTask, loadTask: vi.fn(), clearTask: vi.fn() }))
 vi.mock('../stores/agentJobStore', () => ({}))
 vi.mock('../stores/conversationMemoryStore', () => ({}))
@@ -32,7 +30,6 @@ function openUrl(fromTab: number) {
 }
 
 beforeEach(() => {
-  hiddenTabs.clear()
   tabsCreate.mockClear()
   tabsUpdate.mockClear()
   saveTask.mockClear()
@@ -41,18 +38,11 @@ beforeEach(() => {
 })
 
 describe('opening a web search', () => {
-  it('stays inside a hidden tab instead of opening one the user can see', async () => {
-    hiddenTabs.add(7)
-    openUrl(7)
-    await vi.waitFor(() => expect(tabsUpdate).toHaveBeenCalled())
-    expect(tabsUpdate).toHaveBeenCalledWith(7, { url: 'https://www.google.com/search?q=gta' })
-    expect(saveTask).toHaveBeenCalledWith(7, task)
-    expect(tabsCreate).not.toHaveBeenCalled()
-  })
-
-  it('opens a new tab from the user page as before', () => {
+  it('opens it in the same tab and carries the task there, never in a new tab', async () => {
     openUrl(3)
-    expect(tabsCreate).toHaveBeenCalledOnce()
-    expect(tabsUpdate).not.toHaveBeenCalled()
+    await vi.waitFor(() => expect(tabsUpdate).toHaveBeenCalled())
+    expect(tabsUpdate).toHaveBeenCalledWith(3, { url: 'https://www.google.com/search?q=gta' })
+    expect(saveTask).toHaveBeenCalledWith(3, task)
+    expect(tabsCreate).not.toHaveBeenCalled()
   })
 })

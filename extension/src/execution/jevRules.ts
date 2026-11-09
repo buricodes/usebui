@@ -1,7 +1,6 @@
 import type { ExecutableAction } from '@/ai/buiAction'
 import { FILLABLE_SELECTOR } from '@/browser/dom'
 import { fingerprintOfRef, resolveByRef, toRef } from '@/browser/context/domTree'
-import { wordsOf } from '@/lib/text'
 import { observeOutcome } from '@/execution/outcome'
 import { checkedByAction } from '@/execution/outcome/tripwires'
 import type { DecideResult } from '@/services/decide'
@@ -13,18 +12,11 @@ import { actionTarget, isSameAction, setsValue } from './stepTypes'
 const GOAL_PROBABILITY_THRESHOLD = 0.85
 export const STUCK_PROBABILITY_THRESHOLD = 0.85
 export const REPEAT_DONE_GOAL = 0.6
-export const THIN_PAGE_CANDIDATES = 4
 const MIN_ACTIONABLE_CONFIDENCE = 0.5
 const CONFIDENT_TARGET_PROBABILITY = 0.9
 const CONFIDENT_TARGET_MARGIN = 0.5
 const BLOCKER_CONFIDENCE = 0.6
 const STOPPING_BLOCKERS = new Set(['login', 'captcha', 'permission', 'validation_error'])
-const AMBIGUOUS_TOP_PROBABILITY = 0.35
-const AMBIGUOUS_MARGIN = 0.08
-const MULTIPLE_ITEMS_CONFIDENCE = 0.6
-const MIN_SHARED_WORD_CHARS = 3
-const UNSURE_DONE_MARGIN = 0.15
-const UNFINISHED_GOAL = 0.5
 const CLEAR_STEP_CONFIDENCE = 0.7
 const SURE_NOT_ACTIONABLE = 0.3
 export const NO_TARGET = 'none'
@@ -38,16 +30,6 @@ export function goalScoreOf(decision: DecideResult): number {
 function doneScoreOf(decision: DecideResult): number {
   const goalScore = goalScoreOf(decision)
   return decision.action === 'done' ? Math.max(goalScore, decision.goalProbability) : goalScore
-}
-
-export function settleUnsureDone(decision: DecideResult): DecideResult {
-  if (decision.action !== 'done' || goalScoreOf(decision) >= UNFINISHED_GOAL) return decision
-  const scores = decision.actionProbabilities ?? {}
-  const [runnerUp] = Object.entries(scores)
-    .filter(([action]) => action !== 'done')
-    .sort(([, a], [, b]) => b - a)
-  if (!runnerUp || (scores.done ?? 1) - runnerUp[1] > UNSURE_DONE_MARGIN) return decision
-  return { ...decision, action: runnerUp[0] as DecideResult['action'] }
 }
 
 function hasClearStep(decision: DecideResult): boolean {
@@ -69,7 +51,7 @@ export function blockedEnding(decision: DecideResult): Ending | null {
   }
   if (decision.action === 'done' || decision.isActionable >= MIN_ACTIONABLE_CONFIDENCE) return null
   if (decision.isActionable >= SURE_NOT_ACTIONABLE && hasClearStep(decision)) return null
-  return { ending: 'not-actionable' }
+  return { ending: 'not-actionable', detail: decision.note ? { note: decision.note } : undefined }
 }
 
 export function doneEnding(
@@ -88,9 +70,7 @@ export function doneEnding(
 }
 
 export function targetEnding(decision: DecideResult): Ending | null {
-  if (decision.target === NO_TARGET) return { ending: 'no-target' }
-  const options = decision.target ? ambiguousOptions(decision) : null
-  return options ? { ending: 'ambiguous', detail: { options } } : null
+  return decision.target === NO_TARGET ? { ending: 'no-target' } : null
 }
 
 export function isTextField(target: string): boolean {
@@ -112,30 +92,6 @@ export function lastStepConfirmed(steps: JevStepRecord[]): boolean {
     (step) => !setsValue(step.action) || step.verification.fieldValueConfirmed !== false,
   )
   return fillsConfirmed && (last.changes.length > 0 || last.tripwires.length > 0)
-}
-
-function nameWords(label: string): Set<string> {
-  return new Set(wordsOf(label.slice(label.indexOf(' ') + 1), MIN_SHARED_WORD_CHARS))
-}
-
-function shareNameWord(a: string, b: string): boolean {
-  const words = nameWords(a)
-  for (const word of nameWords(b)) if (words.has(word)) return true
-  return false
-}
-
-function ambiguousOptions(decision: DecideResult): string[] | null {
-  if ((decision.multipleItems ?? 0) >= MULTIPLE_ITEMS_CONFIDENCE) return null
-  if (decision.stage === 'fields') return null
-  const ranking = (decision.targetRanking ?? []).filter((choice) => choice.id !== NO_TARGET)
-  const top = ranking[0]
-  const second = ranking[1]
-  if (!top || !second) return null
-  if (top.label.split(' ')[0] !== second.label.split(' ')[0]) return null
-  if (!shareNameWord(top.label, second.label)) return null
-  const margin = top.probability - second.probability
-  if (top.probability >= AMBIGUOUS_TOP_PROBABILITY && margin >= AMBIGUOUS_MARGIN) return null
-  return [top.label, second.label]
 }
 
 export function trackTickedItem(ticked: Set<string>, ref: string, tripwires: string[]) {

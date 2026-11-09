@@ -203,8 +203,14 @@ describe('allowedFinalVerbs', () => {
 
   it('never allows an action the user said not to do, or anything beyond a draft', () => {
     expect([...allowedFinalVerbs(undefined, "fill it in but don't send it")]).toEqual([])
-    expect([...allowedFinalVerbs(undefined, 'do not delete anything, just create Pro')]).toEqual([
+    expect([...allowedFinalVerbs('save', 'do not delete anything, just create Pro')]).toEqual([
       'save',
     ])
+  })
+
+  it('takes no permission from words alone when the request granted none', () => {
+    const complaint =
+      'why did you ask me to confirm whether you want to delete it, I asked you to move it'
+    expect([...allowedFinalVerbs(undefined, complaint)]).toEqual([])
   })
 })

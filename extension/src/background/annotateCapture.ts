@@ -39,7 +39,7 @@ function luminanceGrid(bitmap: ImageBitmap): LuminanceGrid {
 const streams = streamRelays()
 const lastCaptureByTab = new Map<number, CapturedImage>()
 
-export async function captureViewport(windowId: number): Promise<CapturedImage> {
+async function captureViewport(windowId: number): Promise<CapturedImage> {
   const dataUrl = await chrome.tabs.captureVisibleTab(windowId, {
     format: 'jpeg',
     quality: Math.round(ANNOTATE_IMAGE_QUALITY * 100),

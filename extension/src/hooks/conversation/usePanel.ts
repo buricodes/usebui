@@ -8,7 +8,7 @@ import { loadConversationMemory } from '@/services/memory/memoryClient'
 import { newPanelView, runPanel } from '@/workspace/panelRun'
 import type { PanelRequest, PanelView } from '@/workspace/panelRun'
 import type { PanelTarget } from '@/workspace/panelShelf'
-import { emptyView, panelChangeFor, reopenTarget, savedPanelOf } from '@/workspace/savedViews'
+import { panelChangeFor, savedPanelOf } from '@/workspace/savedViews'
 
 import { usePanelBrowsing } from './usePanelBrowsing'
 
@@ -87,9 +87,8 @@ function useOpenState() {
 
 export function usePanel(showError: (error: BackendError) => void) {
   const [liveViews, setLiveViews] = useState<PanelView[]>([])
-  const { views, active, activeId, browsingId, browse, openSaved, showLive, show } =
-    usePanelBrowsing(liveViews)
   const [saved, setSaved] = useState<ConversationList>(EMPTY_LIST)
+  const { views, active, activeId, show } = usePanelBrowsing(liveViews, saved.conversations)
   const runs = useRunStops()
   const win = useOpenState()
 
@@ -99,7 +98,7 @@ export function usePanel(showError: (error: BackendError) => void) {
     const signal = runs.fresh(id)
     const view = newPanelView(id, request)
     setLiveViews((current) => placeView(current, view))
-    showLive(view.id)
+    show(view.id)
     win.raise()
     refreshSaved()
     const onReady = (done: PanelView) =>
@@ -111,30 +110,21 @@ export function usePanel(showError: (error: BackendError) => void) {
   const open = async (goal: string, target?: PanelTarget) =>
     start(...(await panelStartFor(goal, liveViews, target)))
 
-  function openConversation(id: string) {
-    const conversation = saved.conversations.find((entry) => entry.id === id)
-    if (id === saved.currentId && liveViews.length > 0) showLive()
-    else if (conversation) openSaved(conversation)
-  }
-
   async function showTarget(target: PanelTarget): Promise<boolean> {
     const list = await listConversations()
     setSaved(list)
-    const conversation = list.conversations.find((entry) => entry.id === target.conversationId)
-    if (liveViews.some((view) => view.id === target.panelId)) showLive(target.panelId)
-    else if (conversation) openSaved(conversation, target.panelId)
-    else return false
+    const known =
+      liveViews.some((view) => view.id === target.panelId) ||
+      list.conversations.some((entry) => entry.panels.some((panel) => panel.id === target.panelId))
+    if (!known) return false
+    show(target.panelId)
     win.raise()
     return true
   }
 
   async function reopen() {
-    const list = await listConversations()
-    setSaved(list)
-    const target = reopenTarget(liveViews.length, list.conversations)
-    if (target.kind === 'live') showLive()
-    if (target.kind === 'saved') openSaved(target.conversation)
-    if (target.kind === 'empty') browse([emptyView(location.hostname)], null)
+    setSaved(await listConversations())
+    show(null)
     win.raise()
   }
 
@@ -143,11 +133,8 @@ export function usePanel(showError: (error: BackendError) => void) {
     active,
     isOpen: win.isOpen,
     raised: win.raised,
-    saved,
-    shownConversationId: browsingId ?? saved.currentId,
     open,
     show,
-    openConversation,
     regenerate: () => {
       const request = views.find((view) => view.id === activeId)?.request
       if (request && activeId) start(request, activeId)

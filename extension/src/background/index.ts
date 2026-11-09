@@ -14,11 +14,10 @@ import { registerResearchHandlers } from './handlers/research'
 import { registerQuietResearchHandlers } from './handlers/quietResearch'
 import { registerTurnHandler } from './handlers/turn'
 import { registerGesturePictureHandler } from './gesturePicture'
-import { registerLocateHandler } from './locate'
 import { registerOffscreenHandler } from './offscreen'
 import { registerPanelHandler } from './panelStream'
 import { registerMemoryTabCleanup } from './stores/conversationMemoryStore'
-import { registerConversationTabCleanup } from './stores/savedConversationStore'
+import { dropSavedSpeech, registerConversationTabCleanup } from './stores/savedConversationStore'
 import { registerPendingReplyTabCleanup } from './stores/pendingReplyStore'
 import { registerTabCleanup } from './stores/taskStore'
 
@@ -27,11 +26,11 @@ warmClerkClient()
 registerTabCleanup()
 registerMemoryTabCleanup()
 registerConversationTabCleanup()
+chrome.runtime.onInstalled.addListener(() => void dropSavedSpeech())
 registerPendingReplyTabCleanup()
 registerAnnotateHandler()
 registerPanelHandler()
 registerDiscoveryHandlers()
-registerLocateHandler()
 registerGesturePictureHandler()
 registerBackendHandlers()
 registerDevtoolsHandlers()

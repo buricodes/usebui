@@ -325,6 +325,7 @@ function deriveGroupName(element: HTMLElement, children: ContextNode[]): string 
 
 const elementRefs = new WeakMap<HTMLElement, string>()
 const refToElement = new Map<string, HTMLElement>()
+const refIdentity = new Map<string, { tag: string; fingerprint: string }>()
 let nextRefId = 0
 
 export function refForElement(element: HTMLElement): string {
@@ -334,6 +335,7 @@ export function refForElement(element: HTMLElement): string {
   const ref = `#${nextRefId}`
   elementRefs.set(element, ref)
   refToElement.set(ref, element)
+  refIdentity.set(ref, { tag: element.tagName, fingerprint: fingerprintOf(element) })
   return ref
 }
 
@@ -390,7 +392,19 @@ function forgetDetachedRefs() {
 }
 
 export function resolveByRef(ref: string): HTMLElement | null {
-  return refToElement.get(ref) ?? null
+  const element = refToElement.get(ref)
+  if (element?.isConnected) return element
+  return rebuiltElement(ref) ?? element ?? null
+}
+
+function rebuiltElement(ref: string): HTMLElement | null {
+  const identity = refIdentity.get(ref)
+  if (!identity) return null
+  const matches = Array.from(document.getElementsByTagName(identity.tag)).filter(
+    (candidate): candidate is HTMLElement =>
+      candidate instanceof HTMLElement && fingerprintOf(candidate) === identity.fingerprint,
+  )
+  return matches.length === 1 ? (matches[0] ?? null) : null
 }
 
 export function refOf(element: Element | null): string | undefined {

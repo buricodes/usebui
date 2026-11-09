@@ -33,6 +33,7 @@ export function useSpeechOutput({
 
   function stopAllAudio() {
     queueRef.current?.interrupt()
+    onSpeakingChange?.(false)
   }
 
   function enqueueClip(item: SpeechItem) {
@@ -42,6 +43,14 @@ export function useSpeechOutput({
   function enqueueSpeech(item: SpeechItem) {
     enqueueClip({
       ...item,
+      onStart: () => {
+        item.onStart?.()
+        onSpeakingChange?.(true)
+      },
+      onEnd: () => {
+        item.onEnd?.()
+        onSpeakingChange?.(false)
+      },
       onError: (error) => {
         item.onError?.(error)
         if (isBackendError(error)) showErrorNotice(error, item.text || undefined)

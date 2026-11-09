@@ -23,14 +23,13 @@ import type { DoingTask } from '@/session/doingTask'
 
 import { addAgentJob, loadAgentJobs, removeAgentJob } from '../stores/agentJobStore'
 import { loadMemory, saveMemory } from '../stores/conversationMemoryStore'
-import { listConversations, recordMemory, recordPanel } from '../stores/savedConversationStore'
+import { listConversations, recordPanel } from '../stores/savedConversationStore'
 import {
   clearPendingReplyForTab,
   loadPendingReplyForTab,
   savePendingReplyForTab,
 } from '../stores/pendingReplyStore'
 import { clearTask, loadTask, saveTask } from '../stores/taskStore'
-import { isWorkerTab } from '../discovery/workerTabs'
 
 async function openInSameTab(tabId: number, url: string, task?: DoingTask) {
   if (task) await saveTask(tabId, task)
@@ -41,10 +40,7 @@ export function registerStoreHandlers() {
   listenFromTab(BUI_SAVE_TASK_MESSAGE, (message, tabId) => saveTask(tabId, message.task))
   listenFromTab(BUI_LOAD_TASK_MESSAGE, (_message, tabId) => loadTask(tabId))
   listenFromTab(BUI_CLEAR_TASK_MESSAGE, (_message, tabId) => clearTask(tabId))
-  listenFromTab(BUI_SAVE_MEMORY_MESSAGE, async (message, tabId) => {
-    await saveMemory(tabId, message.memory)
-    await recordMemory(tabId, message.memory)
-  })
+  listenFromTab(BUI_SAVE_MEMORY_MESSAGE, (message, tabId) => saveMemory(tabId, message.memory))
   listenFromTab(BUI_SAVE_PANEL_MESSAGE, (message, tabId) => recordPanel(tabId, message.panel))
   listenFromTab(BUI_LIST_CONVERSATIONS_MESSAGE, (_message, tabId) => listConversations(tabId))
   listenFromTab(BUI_LOAD_MEMORY_MESSAGE, (_message, tabId) => loadMemory(tabId))
@@ -66,15 +62,7 @@ export function registerStoreHandlers() {
   })
 
   listen(BUI_OPEN_URL_MESSAGE, (message, sender) => {
-    const previousTabId = sender.tab?.id
-    if (previousTabId !== undefined && isWorkerTab(previousTabId)) {
-      void openInSameTab(previousTabId, message.url, message.task)
-      return
-    }
-    chrome.tabs.create({ url: message.url }, (newTab) => {
-      if (!message.task || newTab.id === undefined) return
-      void saveTask(newTab.id, message.task)
-      if (previousTabId !== undefined) void clearTask(previousTabId)
-    })
+    const tabId = sender.tab?.id
+    if (tabId !== undefined) void openInSameTab(tabId, message.url, message.task)
   })
 }

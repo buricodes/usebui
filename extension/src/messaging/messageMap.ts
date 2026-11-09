@@ -92,11 +92,6 @@ import {
   type GesturePictures,
 } from '@/services/gesture/protocol'
 import {
-  BUI_LOCATE_MESSAGE,
-  type LocateMessageRequest,
-  type LocateResult,
-} from '@/services/locate/protocol'
-import {
   BUI_LOAD_MEMORY_MESSAGE,
   BUI_SAVE_MEMORY_MESSAGE,
   type LoadMemoryRequest,
@@ -217,7 +212,6 @@ interface MessageMap {
   [BUI_GENERATE_CONTENT_MESSAGE]: Entry<GenerateContentMessageRequest, BackendResult<unknown>>
   [BUI_FILL_PLAN_MESSAGE]: Entry<FillPlanMessageRequest, BackendResult<FillPlanResponse>>
   [BUI_TASK_STEPS_MESSAGE]: Entry<TaskStepsMessageRequest, BackendResult<TaskStepsResponse>>
-  [BUI_LOCATE_MESSAGE]: Entry<LocateMessageRequest, BackendResult<LocateResult | null>>
   [BUI_GESTURE_PICTURE_MESSAGE]: Entry<GesturePictureRequest, GesturePictures | null>
   [BUI_TRACE_MESSAGE]: Entry<TraceMessageRequest>
   [BUI_LIST_MEMORIES_MESSAGE]: Entry<ListMemoriesRequest, ListMemoriesResponse>

@@ -2,67 +2,35 @@ import { describe, expect, it } from 'vitest'
 
 import { startConversation } from '@/session/savedConversation'
 
-import { panelChangeFor, reopenTarget, savedPanelOf, viewsOfConversation } from './savedViews'
+import { allPanelViews, emptyView, panelChangeFor, savedPanelOf } from './savedViews'
 
-describe('viewsOfConversation', () => {
+describe('allPanelViews', () => {
   const source = { title: 'Shop', host: 'shop.test' }
+  const saved = (id: string, at: number) => ({ id, goal: id, at, parts: [], source })
 
-  it('turns saved panels into finished views carrying the conversation', () => {
-    const conversation = {
-      ...startConversation('c1', { title: 'Shop', host: 'shop.test' }, 1),
-      turns: [{ user: 'hi', bui: 'hello', page: 'Shop' }],
-      panels: [
-        savedPanelOf(
-          {
-            id: 'p1',
-            goal: 'compare',
-            parts: [],
-            citations: {},
-            web: [],
-            read: [],
-            status: 'ready',
-            source,
-            conversation: [],
-          },
-          5,
-        ),
-      ],
+  it('lists every saved panel oldest first, then the live ones, with the live copy winning', () => {
+    const conversations = [
+      { ...startConversation('c2', source, 1), panels: [saved('b', 5)] },
+      { ...startConversation('c1', source, 1), panels: [saved('a', 2), saved('live', 3)] },
+    ]
+    const live = {
+      ...savedPanelOf({ ...emptyView('h'), id: 'live' }, 0),
+      status: 'building' as const,
+      citations: {},
+      web: [],
+      read: [],
     }
-    const views = viewsOfConversation(conversation)
-    expect(views.map((view) => [view.id, view.status, view.conversation.length])).toEqual([
-      ['p1', 'ready', 1],
+    const views = allPanelViews(conversations, [live])
+    expect(views.map((view) => [view.id, view.status])).toEqual([
+      ['a', 'ready'],
+      ['b', 'ready'],
+      ['live', 'building'],
     ])
   })
 
   it('opens panels saved before citations existed', () => {
-    const conversation = {
-      ...startConversation('c3', { title: 'Shop', host: 'shop.test' }, 1),
-      panels: [{ id: 'old', goal: 'g', at: 2, parts: [], source }],
-    }
-    expect(viewsOfConversation(conversation)[0]?.citations).toEqual({})
-  })
-
-  it('gives a talk only conversation one view that says it has no panels yet', () => {
-    const views = viewsOfConversation(startConversation('c2', { title: 'Docs', host: 'd.test' }, 1))
-    expect(views).toHaveLength(1)
-    expect(views[0]?.parts[0]).toMatchObject({ kind: 'paragraph' })
-  })
-})
-
-describe('reopenTarget', () => {
-  it('prefers panels from this page, then the latest conversation with panels, then nothing', () => {
-    const source = { title: 'Shop', host: 'shop.test' }
-    const talkOnly = startConversation('c8', source, 2)
-    const withPanels = {
-      ...startConversation('c9', source, 1),
-      panels: [{ id: 'p', goal: 'g', at: 1, parts: [], source }],
-    }
-    expect(reopenTarget(2, [talkOnly, withPanels]).kind).toBe('live')
-    expect(reopenTarget(0, [talkOnly, withPanels])).toEqual({
-      kind: 'saved',
-      conversation: withPanels,
-    })
-    expect(reopenTarget(0, [talkOnly]).kind).toBe('empty')
+    const conversations = [{ ...startConversation('c3', source, 1), panels: [saved('old', 2)] }]
+    expect(allPanelViews(conversations, [])[0]?.citations).toEqual({})
   })
 })
 

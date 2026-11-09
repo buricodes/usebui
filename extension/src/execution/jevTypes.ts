@@ -1,10 +1,11 @@
+import type { SiteRecipe } from '@/types/api/models.generated'
 import type { BuiAction, ExecutableAction } from '@/ai/buiAction'
 import type { DoingMode, FinalVerb } from '@/ai/turnAction'
 import type { BackendError } from '@/lib/backendError'
 import type { ObservationEvent } from '@/execution/outcome'
 import type { DecideResult } from '@/services/decide'
 import type { LastInteraction } from '@/session/lastInteraction'
-import type { DoingTask } from '@/session/doingTask'
+import type { DoingTask, NavigatorNotes } from '@/session/doingTask'
 import type { ContextVerification } from '@/types/browserContext'
 
 import type { ExecutionStep, StepExecutor } from './stepTypes'
@@ -23,7 +24,6 @@ export type JevLoopEnding =
   | 'aborted'
   | 'blocked'
   | 'no-target'
-  | 'ambiguous'
   | 'unverified'
   | 'partly-done'
   | 'refused'
@@ -46,11 +46,11 @@ export type JevStepRecord = {
 
 export type JevEndingDetail = {
   blocker?: string
-  options?: string[]
   label?: string
   reason?: string
   verb?: FinalVerb
   error?: BackendError
+  note?: string
 }
 
 export type JevLoopOutcome = {
@@ -62,6 +62,8 @@ export type JevLoopOutcome = {
   lastInteraction?: LastInteraction
   finalDecision: DecideResult | null
   totalMs: number
+  notes: NavigatorNotes
+  recipeUsed?: string
 }
 
 export type JevLoopParams = {
@@ -80,6 +82,8 @@ export type JevLoopParams = {
   startIteration?: number
   rescued?: boolean
   laterSteps?: string[]
+  notes?: NavigatorNotes
+  recipes?: SiteRecipe[]
   onCheckpoint?: (task: DoingTask) => void
 }
 
