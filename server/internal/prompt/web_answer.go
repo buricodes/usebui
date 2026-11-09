@@ -1,6 +1,6 @@
 package prompt
 
-const WebAnswerPromptVersion = "v2"
+const WebAnswerPromptVersion = "v4"
 
 var WebAnswerSystemInstruction = text("web_answer.md")
 

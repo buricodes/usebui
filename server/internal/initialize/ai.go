@@ -35,5 +35,6 @@ func Annotate() *ai.AnnotateService {
 }
 
 func Jev() *ai.JevService {
-	return ai.NewJevService(os.Getenv("OPEN_ROUTER_KEY"), global.Config.Jev)
+	navigator := ai.NewNavigator(os.Getenv("ANTHROPIC_API_KEY"), global.Config.Navigator)
+	return ai.NewJevService(os.Getenv("OPEN_ROUTER_KEY"), global.Config.Jev).WithNavigator(navigator)
 }

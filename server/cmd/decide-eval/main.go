@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -96,12 +97,16 @@ func main() {
 	parallel := flag.Int("parallel", 4, "cases run at once")
 	only := flag.String("only", "", "run only cases whose name contains this")
 	dry := flag.Bool("dry", false, "check cases and estimate cost without calling Jev")
+	navigatorMode := flag.String("navigator", "", "navigator mode for this run: off or always (default from config)")
 	flag.Parse()
 
 	utils.LoadDotEnv(".env")
 	initialize.LoadConfig("config/config.yaml")
 	initialize.LoadLogger()
 	global.Config.Jev.Trace = false
+	if *navigatorMode != "" {
+		global.Config.Navigator.Mode = *navigatorMode
+	}
 	jev := initialize.Jev()
 
 	var file caseFile
@@ -254,6 +259,12 @@ func describeRun(decision models.DecideResult, labels map[string]string) runResu
 		Stage:    decision.Stage,
 		CostUSD:  decision.CostUSD,
 	}
+	if r.Label == "" && len(decision.TargetRanking) > 0 {
+		r.Label = decision.TargetRanking[0].Label
+	}
+	if decision.Source == models.DecideSourceNavigator {
+		r.Stage = "nav"
+	}
 	r.Probability, r.Margin = decision.TargetMargin()
 	return r
 }
@@ -281,7 +292,11 @@ func matches(e expectation, r runResult) bool {
 			actionOk = true
 		}
 	}
-	return actionOk && labelMatches(e, r.Label)
+	return actionOk && (backsOut(r.Action) || labelMatches(e, r.Label))
+}
+
+func backsOut(action string) bool {
+	return action == "back" || action == "press"
 }
 
 func labelMatches(e expectation, label string) bool {
@@ -303,7 +318,7 @@ func labelMatches(e expectation, label string) bool {
 }
 
 func hasOption(e expectation, labels map[string]string) bool {
-	if expectsDone(e) {
+	if expectsDone(e) || slices.ContainsFunc(e.Actions, backsOut) {
 		return true
 	}
 	for _, label := range labels {

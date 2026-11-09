@@ -137,6 +137,7 @@ func logUsage(label string, req Request, result Result) {
 		"outputTokens", result.Usage.OutputTokens,
 		"webSearches", result.Usage.searches(),
 		"webFetches", result.Usage.fetches(),
+		"costUsd", costUSD(req.Model, result.Usage),
 	)
 	cutShortOnPurpose := result.StopReason == StopMaxTokens && req.MaxTokens <= 1
 	if (result.StopReason == StopMaxTokens || result.StopReason == StopRefusal) && !cutShortOnPurpose {

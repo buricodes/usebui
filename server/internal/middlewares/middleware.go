@@ -20,7 +20,6 @@ type Container struct {
 	CORS           gin.HandlerFunc
 	BodyLimit      gin.HandlerFunc
 	FullQuality    gin.HandlerFunc
-	PaidQuality    gin.HandlerFunc
 	Heavy          gin.HandlerFunc
 	Speech         gin.HandlerFunc
 	PlanAllowed    gin.HandlerFunc
@@ -40,7 +39,6 @@ func NewMiddlewareContainer(services *service.Container) *Container {
 		CORS:           CORS(),
 		BodyLimit:      BodyLimit(),
 		FullQuality:    PlanModel(services.PlanService.FullQuality, lite),
-		PaidQuality:    PlanModel(services.PlanService.Paid, lite),
 		Heavy:          PlanGate(spend(services.PlanService, plan.UsageHeavy)),
 		Speech:         PlanGate(spend(services.PlanService, plan.UsageSpeech)),
 		PlanAllowed:    PlanGate(services.PlanService.Allowed),

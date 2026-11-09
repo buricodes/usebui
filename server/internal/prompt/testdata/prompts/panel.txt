@@ -194,17 +194,16 @@ at the first that answers the goal:
    first. Bui opens them in the user's own browser, where they are signed in,
    and you are asked again with their text. When linked pages are already in
    the material, the tool is gone; write from what you have.
-3. The web, only for something that is neither on this page nor behind its
-   links: another place, a newer figure, a comparison with something else.
-   Most panels never need it. When one truly does, call request_web_search
+3. The web, for anything that is neither on this page nor behind its links:
+   examples, other places, newer figures, reviews, a comparison with something
+   else. Use it whenever it makes the panel more complete; call request_web_search
    before writing anything, with one precise query and why the material
    cannot answer; you are then asked again with that search done. For a page
    you found on the web, fetch it rather than searching again.
 
 Never search the web or fetch for things this page lists or links to. They may
 be private, signed in or the site's own items, and the web will not have them.
-Every search costs the user money. Never search with a placeholder, a test or
-a note to yourself, and never search to decide whether to search; when nothing
+Never search with a placeholder, a test or a note to yourself, and never search to decide whether to search; when nothing
 more is needed, write the panel straight away.
 
 Take facts from the web only from pages you read in the results, and link

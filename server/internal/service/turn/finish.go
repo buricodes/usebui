@@ -36,6 +36,7 @@ func (r *run) finish(transcript string, s *stream) {
 	if problems := validateTurnCompletion(parsed, firstTopLevelKey(s.content)); len(problems) > 0 {
 		global.Logger.Warn("turn response failed validation", "promptVersion", prompt.TurnActionPromptVersion, "type", parsed.Type, "problems", strings.Join(problems, "; "), global.UserPreview("contentPreview", s.content, 300))
 	}
+	parsed = withSafeFinalAction(parsed)
 
 	switch {
 	case parsed.Type == models.TurnTypeBackgroundTask:

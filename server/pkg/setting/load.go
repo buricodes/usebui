@@ -65,6 +65,12 @@ func (c *Config) Validate() error {
 	required("jev.model", c.Jev.Model)
 	positive("jev.timeoutSeconds", c.Jev.TimeoutSeconds)
 	positive("jev.maxConcurrent", c.Jev.MaxConcurrent)
+	if c.Navigator.Mode == NavigatorAlways {
+		required("navigator.model", c.Navigator.Model)
+		positive("navigator.maxTokens", c.Navigator.MaxTokens)
+		positive("navigator.timeoutSeconds", c.Navigator.TimeoutSeconds)
+		positive("navigator.maxConcurrent", c.Navigator.MaxConcurrent)
+	}
 	required("annotate.model", c.Annotate.Model)
 	positive("annotate.maxTokens", c.Annotate.MaxTokens)
 	positive("annotate.timeoutSeconds", c.Annotate.TimeoutSeconds)

@@ -22,7 +22,6 @@ var (
 		"/api/v1/panel":         {perMinute: 10, burst: 6},
 		"/api/v1/turn":          {perMinute: 30, burst: 20},
 		"/api/v1/annotate":      {perMinute: 30, burst: 20},
-		"/api/v1/locate":        {perMinute: 30, burst: 20},
 		"/api/v1/speech":        {perMinute: 20, burst: 10},
 		"/api/v1/stt/token":     {perMinute: 10, burst: 5},
 		"/api/v1/decide":        {perMinute: 60, burst: 30},

@@ -8,6 +8,17 @@ type DecideRequest struct {
 	FocusRefs       []string         `json:"focusRefs,omitempty" binding:"max=300"`
 	SelectedRefs    []string         `json:"selectedRefs,omitempty" binding:"max=300"`
 	TaskID          string           `json:"taskId,omitempty"`
+	History         []string         `json:"history,omitempty" binding:"max=20,dive,max=600"`
+	Plan            []string         `json:"plan,omitempty" binding:"max=10,dive,max=300"`
+	Memory          string           `json:"memory,omitempty" binding:"max=1500"`
+	NeedsLook       string           `json:"needsLook,omitempty" binding:"max=400"`
+	Recipes         []SiteRecipe     `json:"recipes,omitempty" binding:"max=5,dive"`
+	LaterSteps      []string         `json:"laterSteps,omitempty" binding:"max=6,dive,max=2000"`
+}
+
+type SiteRecipe struct {
+	Task  string   `json:"task" binding:"max=200"`
+	Steps []string `json:"steps" binding:"max=8,dive,max=120"`
 }
 
 type TraceRequest struct {
@@ -46,6 +57,13 @@ type DecideResult struct {
 	LatencyMs           int64              `json:"latencyMs"`
 	CostUSD             float64            `json:"costUsd"`
 	InputTokens         int                `json:"inputTokens"`
+	Source              DecideSource       `json:"source,omitempty"`
+	Plan                []string           `json:"plan,omitempty"`
+	Memory              string             `json:"memory,omitempty"`
+	Note                string             `json:"note,omitempty"`
+	Elsewhere           bool               `json:"elsewhere,omitempty"`
+	Recipe              *SiteRecipe        `json:"recipe,omitempty"`
+	RecipeUsed          string             `json:"recipeUsed,omitempty"`
 }
 
 type FormValue struct {
@@ -117,23 +135,6 @@ type TaskStepsResponse struct {
 type PlannedTaskSteps struct {
 	Results int      `json:"results"`
 	Steps   []string `json:"steps"`
-}
-
-type LocateRequest struct {
-	Goal      string   `json:"goal" binding:"required"`
-	UserWords string   `json:"userWords,omitempty"`
-	Steps     []string `json:"steps,omitempty"`
-	Image     string   `json:"image" binding:"required"`
-	Width     int      `json:"width" binding:"required"`
-	Height    int      `json:"height" binding:"required"`
-}
-
-type LocateResult struct {
-	Found  bool         `json:"found"`
-	X      int          `json:"x"`
-	Y      int          `json:"y"`
-	Action LocateAction `json:"action,omitempty"`
-	Label  string       `json:"label,omitempty"`
 }
 
 func (r DecideResult) TargetMargin() (top, margin float64) {

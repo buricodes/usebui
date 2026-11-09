@@ -8,7 +8,7 @@ import (
 	"server-bui/internal/panel"
 )
 
-const PanelPromptVersion = "v19"
+const PanelPromptVersion = "v20"
 
 var PanelSystemInstruction = text("panel/system.md")
 

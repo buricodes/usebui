@@ -65,7 +65,7 @@ func shouldSpeakTurnText(turnType models.TurnType, ackSpoken bool) bool {
 
 func isHandOff(turnType models.TurnType) bool {
 	switch turnType {
-	case "doing", "annotate", "discover", "research", "panel", "remember":
+	case "doing", "annotate", "discover", "research", "panel", "remember", "web":
 		return true
 	}
 	return false
@@ -141,6 +141,7 @@ type completionCheck func(parsed turnCompletion) string
 var knownTurnTypes = map[models.TurnType]bool{
 	"reply": true, "doing": true, "annotate": true, "discover": true, "background_task": true, "open": true,
 	"research": true, "panel": true, "show_panel": true, "remember": true, "forget": true,
+	"web": true,
 }
 
 func blank(text string) bool {
@@ -210,6 +211,13 @@ var completionChecks = []completionCheck{
 	refProblem,
 	onlyOn("open", "url", func(p turnCompletion) bool { return p.URL != "" }),
 	when(func(p turnCompletion) bool { return p.Type == "background_task" && p.Task == "" }, fixed("background_task without task")),
+}
+
+func withSafeFinalAction(parsed turnCompletion) turnCompletion {
+	if parsed.Type != models.TurnTypeDoing || parsed.Mode == models.TurnModeDemo {
+		parsed.FinalAction = ""
+	}
+	return parsed
 }
 
 func validateTurnCompletion(parsed turnCompletion, firstKey string) []string {

@@ -108,6 +108,13 @@ recover intent you left out, and it will follow a wrong name you put in.
   locker" is a goal about the document locker, reached through the profile,
   not "go to my profile". The task stops as soon as the goal looks met, so a
   goal that names only the first step ends the task there.
+- Spoken requests come out halting, with fillers and restarts. A request
+  that lists several changes keeps every one, even when the user changes
+  direction partway: "move the one in dev complete to in progress, the one in
+  progress to dev complete" asks for both moves. Read a part as replacing an
+  earlier one only when the user says so ("no wait", "sorry, I mean"). When
+  one part changes what another points at, as in swapping two items, name
+  each item as it stands now, before anything moves.
 - "My" means the signed in user: "my profile", "my orders", "my
   settings". When the snapshot or the conversation shows who that is (the
   account name in the account menu or on their own page), name them in the

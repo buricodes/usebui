@@ -54,3 +54,17 @@ func TestValidatePanelRefs(t *testing.T) {
 		}
 	}
 }
+
+func TestSafeFinalActionOnlyOnDoing(t *testing.T) {
+	turn := func(kind models.TurnType, mode models.TurnMode) turnCompletion {
+		return turnCompletion{TurnAction: models.TurnAction{Type: kind, Mode: mode, FinalAction: models.FinalActionDelete}}
+	}
+	if got := withSafeFinalAction(turn(models.TurnTypeDoing, "")).FinalAction; got != models.FinalActionDelete {
+		t.Fatalf("a doing turn keeps its final action, got %q", got)
+	}
+	for _, bad := range []turnCompletion{turn(models.TurnTypeReply, ""), turn(models.TurnTypeDoing, models.TurnModeDemo)} {
+		if got := withSafeFinalAction(bad).FinalAction; got != "" {
+			t.Fatalf("%s %s should lose its final action, got %q", bad.Type, bad.Mode, got)
+		}
+	}
+}

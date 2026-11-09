@@ -85,6 +85,7 @@ func (s *AcknowledgmentService) Generate(ctx context.Context, transcript string)
 	result, err := s.client.Create(timeoutCtx, "ack", anthropic.Request{
 		Model:     s.model,
 		MaxTokens: s.maxTokens,
+		Thinking:  &anthropic.Thinking{Type: "disabled"},
 		System:    []anthropic.ContentBlock{anthropic.Text(prompt.AcknowledgmentSystemInstruction)},
 		Messages:  anthropic.UserMessage(anthropic.Text(transcript)),
 	})

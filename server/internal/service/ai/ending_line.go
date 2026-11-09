@@ -27,6 +27,7 @@ func (s *AcknowledgmentService) EndingLine(ctx context.Context, message string) 
 	result, err := s.client.Create(timeoutCtx, "ending", anthropic.Request{
 		Model:     s.model,
 		MaxTokens: maxEndingLineTokens,
+		Thinking:  &anthropic.Thinking{Type: "disabled"},
 		System:    []anthropic.ContentBlock{anthropic.Text(prompt.EndingLineSystemInstruction)},
 		Messages:  anthropic.UserMessage(anthropic.Text(message)),
 	})

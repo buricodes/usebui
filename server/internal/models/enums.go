@@ -14,6 +14,7 @@ const (
 	TurnTypeShowPanel      TurnType = "show_panel"
 	TurnTypeRemember       TurnType = "remember"
 	TurnTypeForget         TurnType = "forget"
+	TurnTypeWeb            TurnType = "web"
 )
 
 type FinalAction string
@@ -213,6 +214,13 @@ const (
 	DecideActionDone    DecideAction = "done"
 )
 
+type DecideSource string
+
+const (
+	DecideSourceJev       DecideSource = "jev"
+	DecideSourceNavigator DecideSource = "navigator"
+)
+
 type PressKey string
 
 const (
@@ -223,13 +231,6 @@ const (
 	PressKeyArrowUp    PressKey = "ArrowUp"
 	PressKeyArrowLeft  PressKey = "ArrowLeft"
 	PressKeyArrowRight PressKey = "ArrowRight"
-)
-
-type LocateAction string
-
-const (
-	LocateActionClick LocateAction = "click"
-	LocateActionType  LocateAction = "type"
 )
 
 type TrustedInputResult string

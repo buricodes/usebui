@@ -69,6 +69,16 @@ type JevSettings struct {
 	MaxConcurrent  int    `yaml:"maxConcurrent"`
 }
 
+type NavigatorSettings struct {
+	AnthropicSettings `yaml:",inline"`
+	Mode              string `yaml:"mode"`
+}
+
+const (
+	NavigatorOff    = "off"
+	NavigatorAlways = "always"
+)
+
 type AnnotateSettings struct {
 	Model             string `yaml:"model"`
 	ExplainerModel    string `yaml:"explainerModel"`
@@ -125,6 +135,7 @@ type Config struct {
 	Turn           TurnSettings           `yaml:"turn"`
 	Acknowledgment AcknowledgmentSettings `yaml:"acknowledgment"`
 	Jev            JevSettings            `yaml:"jev"`
+	Navigator      NavigatorSettings      `yaml:"navigator"`
 	Annotate       AnnotateSettings       `yaml:"annotate"`
 	Panel          PanelSettings          `yaml:"panel"`
 	Logging        LoggingSettings        `yaml:"logging"`

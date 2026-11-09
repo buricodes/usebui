@@ -31,7 +31,7 @@ func (r *run) lookUpWeb() {
 		return
 	}
 	page := r.req.BrowserContext
-	findings, err := r.ack.WebAnswer(r.ctx, followUp.Question, page.Title, hostOf(page.URL))
+	findings, err := r.ack.WebAnswer(r.ctx, followUp.Question, page.Title, siteOf(page.URL))
 	if err != nil {
 		global.Logger.Warn("web answer failed, answering without it", "error", err)
 		return
@@ -39,12 +39,12 @@ func (r *run) lookUpWeb() {
 	r.web = findings
 }
 
-func hostOf(address string) string {
+func siteOf(address string) string {
 	parsed, err := url.Parse(address)
 	if err != nil {
 		return ""
 	}
-	return parsed.Hostname()
+	return parsed.Hostname() + parsed.EscapedPath()
 }
 
 func errText(err error) string {

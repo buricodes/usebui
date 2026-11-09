@@ -41,12 +41,20 @@ jev:
   timeoutSeconds: 5
   maxConcurrent: 8
 
+navigator:
+  mode: always
+  model: claude-haiku-5-5
+  effort: medium
+  maxTokens: 4000
+  timeoutSeconds: 12
+  maxConcurrent: 8
+
 panel:
   model: claude-sonnet-5
   disableThinking: true
   cacheTtl: 1h
-  webSearches: 1
-  webFetches: 2
+  webSearches: 5
+  webFetches: 5
   webFetchTokens: 6000
   maxTokens: 12000
   timeoutSeconds: 120

@@ -31,11 +31,17 @@ const (
 )
 
 type JevService struct {
-	apiKey  string
-	model   string
-	timeout time.Duration
-	sem     chan struct{}
-	tracer  *jevTracer
+	apiKey    string
+	model     string
+	timeout   time.Duration
+	sem       chan struct{}
+	tracer    *jevTracer
+	navigator *Navigator
+}
+
+func (s *JevService) WithNavigator(n *Navigator) *JevService {
+	s.navigator = n
+	return s
 }
 
 func NewJevService(apiKey string, cfg setting.JevSettings) *JevService {
@@ -165,6 +171,9 @@ func buildDecisionState(req models.DecideRequest) string {
 		sections = append(sections, "What the user asked for: "+req.UserRequest)
 	}
 	sections = append(sections, prompt.FormatBrowserContext(req.Context))
+	if path := jevPath(req.History); path != "" {
+		sections = append(sections, path)
+	}
 	if req.LastInteraction != nil {
 		sections = append(sections, prompt.FormatLastInteraction(*req.LastInteraction))
 	} else {
@@ -178,6 +187,31 @@ func buildDecisionState(req models.DecideRequest) string {
 	return state
 }
 
+const (
+	jevPathSteps     = 6
+	jevPathStepChars = 160
+)
+
+func jevPath(history []string) string {
+	if len(history) > jevPathSteps {
+		history = history[len(history)-jevPathSteps:]
+	}
+	lines := make([]string, 0, len(history))
+	for _, step := range history {
+		if step = strings.TrimSpace(step); step == "" {
+			continue
+		}
+		if cut := cutRunes(step, jevPathStepChars); cut != step {
+			step = cut + "…"
+		}
+		lines = append(lines, "- "+step)
+	}
+	if len(lines) == 0 {
+		return ""
+	}
+	return "Steps already taken toward this, oldest first. Never redo one that worked:\n" + strings.Join(lines, "\n")
+}
+
 func (s *JevService) DecideNextAction(ctx context.Context, req models.DecideRequest) (models.DecideResult, error) {
 	stateStart := time.Now()
 	state := buildDecisionState(req)
@@ -188,7 +222,8 @@ func (s *JevService) DecideNextAction(ctx context.Context, req models.DecideRequ
 		return models.DecideResult{}, err
 	}
 	logDecideStep(req, out.result, out.labels, stateMs, len(state))
-	s.traceDecide(req, state, out.parsed.Answers, out.labels, out.result, out.firstTarget)
+	logNavigator(out.navigator)
+	s.traceDecide(req, state, out.parsed.Answers, out.labels, out.result, out.firstTarget, out.navigator)
 	s.saveDecideFixture(req, state, out.questions, out.parsed, out.result)
 	return out.result, nil
 }
@@ -200,7 +235,54 @@ func (s *JevService) ReplayRequest(ctx context.Context, req models.DecideRequest
 
 func (s *JevService) decideRequest(ctx context.Context, req models.DecideRequest, state string) (decideOutcome, error) {
 	candidates, focused := scopedCandidates(req)
-	return s.decide(ctx, state, candidates, focused, hasLastAction(req), req.SelectedRefs)
+	if s.navigator == nil {
+		return s.decide(ctx, state, candidates, focused, hasLastAction(req), req.SelectedRefs)
+	}
+	labels := pageLabels(req)
+	navigated := make(chan navigatorOutcome, 1)
+	go func() { navigated <- s.navigator.decide(ctx, req, state, labels) }()
+	out, err := s.decide(ctx, state, candidates, focused, hasLastAction(req), req.SelectedRefs)
+	nav := <-navigated
+	merged := withNavigator(out, nav, labels)
+	if err != nil && merged.result.Source != models.DecideSourceNavigator {
+		return merged, err
+	}
+	return merged, nil
+}
+
+func pageLabels(req models.DecideRequest) map[string]string {
+	labels := map[string]string{}
+	for _, candidate := range collectRefCandidates(req.Context.Tree, map[string]bool{}, nil) {
+		labels[candidate.ref] = candidate.label
+	}
+	return labels
+}
+
+func withNavigator(out decideOutcome, nav navigatorOutcome, labels map[string]string) decideOutcome {
+	out.navigator = &nav
+	if out.labels == nil {
+		out.labels = map[string]string{}
+	}
+	for ref, label := range labels {
+		if _, ok := out.labels[ref]; !ok {
+			out.labels[ref] = label
+		}
+	}
+	if out.result.Source == "" {
+		out.result.Source = models.DecideSourceJev
+	}
+	if nav.err != nil {
+		global.Logger.Warn("navigator failed, using Jev", "error", nav.err.Error(), "navigatorMs", nav.latencyMs)
+		return out
+	}
+	if problem := navigatorProblem(nav.answer.Next, labels); problem != "" {
+		nav.err = fmt.Errorf("%s", problem)
+		out.navigator = &nav
+		global.Logger.Warn("navigator answer unusable, using Jev", "problem", problem)
+		return out
+	}
+	out.result = mergeNavigator(out.result, nav.answer, labels)
+	return out
 }
 
 type ReplayCandidate struct {
@@ -214,8 +296,24 @@ func (s *JevService) Replay(ctx context.Context, state string, candidates []Repl
 		role, _, _ := strings.Cut(candidate.Label, " ")
 		refs = append(refs, refCandidate{ref: candidate.Ref, label: candidate.Label, role: role})
 	}
+	if s.navigator == nil {
+		out, err := s.decide(ctx, state, refs, false, lastAction, selectedRefs)
+		return out.result, err
+	}
+	labels := make(map[string]string, len(refs))
+	for _, ref := range refs {
+		labels[ref.ref] = ref.label
+	}
+	navigated := make(chan navigatorOutcome, 1)
+	go func() {
+		navigated <- s.navigator.decide(ctx, models.DecideRequest{SelectedRefs: selectedRefs}, state, labels)
+	}()
 	out, err := s.decide(ctx, state, refs, false, lastAction, selectedRefs)
-	return out.result, err
+	nav := <-navigated
+	if err != nil && nav.err != nil {
+		return out.result, err
+	}
+	return withNavigator(out, nav, labels).result, nil
 }
 
 type decideOutcome struct {
@@ -224,6 +322,7 @@ type decideOutcome struct {
 	parsed      jevResponse
 	labels      map[string]string
 	firstTarget []models.RankedChoice
+	navigator   *navigatorOutcome
 }
 
 func hasLastAction(req models.DecideRequest) bool {
@@ -470,5 +569,23 @@ func logDecideStep(req models.DecideRequest, result models.DecideResult, labels 
 		"inputTokens", result.InputTokens,
 		"costUsd", result.CostUSD,
 		"jevMs", result.LatencyMs,
+		"source", result.Source,
+	)
+}
+
+func logNavigator(nav *navigatorOutcome) {
+	if nav == nil || nav.err != nil {
+		return
+	}
+	global.Logger.Info("navigator step",
+		"promptVersion", prompt.NavigatorPromptVersion,
+		"action", nav.answer.Next.Action,
+		"target", nav.answer.Next.Target,
+		"key", nav.answer.Next.Key,
+		global.UserText("reason", nav.answer.Next.Reason),
+		global.UserText("lastStep", nav.answer.LastStep),
+		global.UserText("memory", nav.answer.Memory),
+		global.UserValue("plan", strings.Join(nav.answer.Plan, " > ")),
+		"navigatorMs", nav.latencyMs,
 	)
 }

@@ -98,7 +98,7 @@ func formatRankedChoice(choice models.RankedChoice) string {
 	return fmt.Sprintf("    %.3f  %s %s", choice.Probability, choice.ID, choice.Label)
 }
 
-func (s *JevService) traceDecide(req models.DecideRequest, state string, answers map[string]jevAnswer, labels map[string]string, result models.DecideResult, firstTarget []models.RankedChoice) {
+func (s *JevService) traceDecide(req models.DecideRequest, state string, answers map[string]jevAnswer, labels map[string]string, result models.DecideResult, firstTarget []models.RankedChoice, nav *navigatorOutcome) {
 	if s.tracer == nil || req.TaskID == "" {
 		return
 	}
@@ -142,13 +142,33 @@ func (s *JevService) traceDecide(req models.DecideRequest, state string, answers
 		}
 	}
 
-	fmt.Fprintf(&b, "\n--- DECISION SENT TO BUI ---\naction=%s target=%s goalDone=%.2f lastStepOk=%.2f stuck=%.2f blocker=%s expected=%s multipleItems=%.2f itemCount=%s\n",
-		result.Action, result.Target, result.GoalDone, result.LastStepOk, result.StuckProbability, result.Blocker, result.Expected, result.MultipleItems, result.ItemCount)
+	writeNavigatorTrace(&b, req, nav)
+
+	fmt.Fprintf(&b, "\n--- DECISION SENT TO BUI (from %s) ---\naction=%s target=%s goalDone=%.2f lastStepOk=%.2f stuck=%.2f blocker=%s expected=%s multipleItems=%.2f itemCount=%s\n",
+		result.Source, result.Action, result.Target, result.GoalDone, result.LastStepOk, result.StuckProbability, result.Blocker, result.Expected, result.MultipleItems, result.ItemCount)
 	if result.Key != "" {
 		fmt.Fprintf(&b, "key=%s\n", result.Key)
 	}
 	fmt.Fprintf(&b, "jev %d ms · %d input tokens · $%.6f\n", result.LatencyMs, result.InputTokens, result.CostUSD)
 	s.tracer.write(req.TaskID, b.String())
+}
+
+func writeNavigatorTrace(b *strings.Builder, req models.DecideRequest, nav *navigatorOutcome) {
+	if nav == nil {
+		return
+	}
+	fmt.Fprintf(b, "\n--- NAVIGATOR (%d ms) ---\n", nav.latencyMs)
+	fmt.Fprintf(b, "history sent: %d steps · plan sent: %v · needs look: %q\n", len(req.History), req.Plan, req.NeedsLook)
+	if nav.err != nil {
+		fmt.Fprintf(b, "not used: %s\n", nav.err.Error())
+		return
+	}
+	a := nav.answer
+	fmt.Fprintf(b, "last step: %s\nmemory: %s\nplan: %s\nnext: %s %s %s · %s\n", a.LastStep, a.Memory, strings.Join(a.Plan, " > "), a.Next.Action, a.Next.Target, a.Next.Key, a.Next.Reason)
+	fmt.Fprintf(b, "recipes sent: %d · following: %q\n", len(req.Recipes), a.RecipeUsed)
+	if a.Recipe.Task != "" {
+		fmt.Fprintf(b, "recipe written: %s: %s\n", a.Recipe.Task, strings.Join(a.Recipe.Steps, " → "))
+	}
 }
 
 func topID(ranking []models.RankedChoice) string {
