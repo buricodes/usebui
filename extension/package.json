@@ -1,6 +1,6 @@
 {
   "name": "bui",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "private": true,
   "description": "Bui is your buddy that lives in your browser",
   "type": "module",
