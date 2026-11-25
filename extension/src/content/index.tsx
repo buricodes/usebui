@@ -9,7 +9,6 @@ import tailwindCss from '@/styles/globals.css?inline'
 
 import { App } from './App'
 import { runDiscoveryWorker, workerKind } from './discoveryWorker'
-import { runTaskWorker } from './taskWorker'
 
 function mount() {
   const host = document.createElement('div')
@@ -41,10 +40,6 @@ function mount() {
 void workerKind().then((kind) => {
   if (kind === 'page') {
     void runDiscoveryWorker()
-    return
-  }
-  if (kind === 'task') {
-    void runTaskWorker()
     return
   }
   listenForPageRequests()

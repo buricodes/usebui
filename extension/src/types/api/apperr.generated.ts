@@ -29,9 +29,7 @@ export type Reason =
   | typeof ReasonInternal
 export const ProviderElevenLabs = 'elevenlabs'
 export const ProviderAnthropic = 'anthropic'
-export const ProviderOpenRouter = 'openrouter'
-export type Provider =
-  typeof ProviderElevenLabs | typeof ProviderAnthropic | typeof ProviderOpenRouter
+export type Provider = typeof ProviderElevenLabs | typeof ProviderAnthropic
 export interface Info {
   reason: Reason
   provider?: string

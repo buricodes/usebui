@@ -1,7 +1,6 @@
 export { ClickRipple } from './ClickRipple'
 export { Cursor } from './Cursor'
-export { useCursorAnchor } from './useCursorAnchor'
 export { useCursorTarget } from './useCursorTarget'
 export { useGestureSketch } from './useGestureSketch'
 export { useMousePosition } from './useMousePosition'
-export { cursorModeFor } from './cursorMode'
+export { cursorModeFor, cursorModeWith } from './cursorMode'

@@ -1,7 +1,7 @@
 import { describeChanged, describeNodeLabel } from '@/browser/context/diffContext'
 import { flattenTree } from '@/browser/context/domTree'
 import type { ContextChange } from '@/browser/context/diffContext'
-import type { ContextNode } from '@/types/browserContext'
+import type { ContextNode, PageChange } from '@/types/api/models.generated'
 
 const TRANSIENT_MS = 1500
 const MAX_CONTENT_NODES = 120
@@ -11,12 +11,6 @@ export type PageChangeEntry = {
   change: ContextChange
   element?: HTMLElement
   stillOnPage?: boolean
-}
-
-export type PageChange = {
-  atMs: number
-  line: string
-  content?: ContextNode
 }
 
 function copyContent(node: ContextNode, budget: { left: number }): ContextNode | null {

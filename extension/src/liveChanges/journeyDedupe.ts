@@ -1,6 +1,5 @@
 import { flattenTree } from '@/browser/context/domTree'
-import type { JourneyPage } from '@/services/journey/protocol'
-import type { ContextNode } from '@/types/browserContext'
+import type { ContextNode, JourneyPage } from '@/types/api/models.generated'
 
 const MIN_REPEAT_NODES = 8
 const PREVIEW_NAMES = 3

@@ -31,7 +31,7 @@ function BarValue({ rect, series, unit }: { rect: BarRect; series: ChartSeries[]
       y={rect.y - 6}
       textAnchor="middle"
       className={SVG_TEXT.value}
-      fill={isPeak ? '#F5D33F' : 'rgba(255,255,255,.42)'}
+      fill={isPeak ? '#FF9061' : 'rgba(255,255,255,.42)'}
     >
       {formatValue(value, unit)}
     </text>

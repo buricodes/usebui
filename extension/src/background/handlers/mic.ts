@@ -23,6 +23,7 @@ import { MIC_GRANT_PAGE } from '@/services/voice/micPermission'
 import type { AnyRequest, ResponseOf } from '@/messaging'
 
 import { backendJson } from '../backendFetch'
+import { withTranscript } from '../fallbackTranscript'
 import { resetJourney } from './journey'
 import { ensureOffscreen, reopenOffscreen } from '../offscreen'
 import { createTokenStash } from '../sttTokenStash'
@@ -82,7 +83,7 @@ async function activeTabId(): Promise<number | undefined> {
 async function deliver(message: OffscreenFinishedMessage) {
   const recorded: MicRecordedMessage = {
     type: BUI_MIC_RECORDED_MESSAGE,
-    recording: message.recording,
+    recording: await withTranscript(message.recording),
   }
   const targets = [await activeTabId(), message.startTabId].filter(
     (tabId): tabId is number => tabId !== undefined,

@@ -68,3 +68,11 @@ export async function prepareScreenForCapture(): Promise<() => void> {
     showBui()
   }
 }
+
+const PAINT_LIMIT_MS = 80
+
+export async function hideBuiForCapture(): Promise<() => void> {
+  const showBui = hideBuiUi()
+  await Promise.race([nextPaint(), new Promise((resolve) => setTimeout(resolve, PAINT_LIMIT_MS))])
+  return showBui
+}

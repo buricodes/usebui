@@ -5,13 +5,15 @@ import type { ChartPart } from '@/types/api/models.generated'
 import { useElementWidth } from '@/hooks/useElementWidth'
 
 import type { PartViewProps } from '../panelPart'
-import { Text } from '../../kit'
+import { SVG_TEXT, Text } from '../../kit'
 import { ChartAxes } from './ChartAxes'
 import { BarMarks, LineMarks } from './ChartMarks'
-import { bandCentre, nearestIndex, plotFor } from './chartGeometry'
+import { bandCentre, nearestIndex, plotFor, yFor } from './chartGeometry'
 import type { Plot } from './chartGeometry'
 import { changeSinceFirst, formatValue, seriesColour } from './chartScale'
 import { splitByScale } from './chartSplit'
+import { averageOf, barTakeaways } from './chartTakeaways'
+import type { Takeaway } from './chartTakeaways'
 
 const CHART_HEIGHT = 260
 
@@ -57,6 +59,54 @@ function ChartTooltip({ part, index, plot }: { part: ChartPart; index: number; p
         </Text>
       ))}
     </div>
+  )
+}
+
+const TAKEAWAY_DOT: Record<Takeaway['tone'], string> = {
+  high: '#FF9061',
+  low: '#6EE7B7',
+  average: 'rgba(255,255,255,.5)',
+}
+
+function Takeaways({ part }: { part: ChartPart }) {
+  const lines = barTakeaways(part)
+  if (lines.length === 0) return null
+  return (
+    <div className="flex flex-wrap gap-x-5 gap-y-1">
+      {lines.map((line) => (
+        <Text key={line.text} variant="small" tone="soft" className="flex items-center gap-2">
+          <span
+            className="h-1.5 w-1.5 rounded-full"
+            style={{ background: TAKEAWAY_DOT[line.tone] }}
+          />
+          {line.text}
+        </Text>
+      ))}
+    </div>
+  )
+}
+
+function AverageLine({ part, plot }: { part: ChartPart; plot: Plot }) {
+  const average =
+    part.chart === 'bar' && part.labels.length >= 3
+      ? averageOf(part.series[0]?.values ?? [])
+      : undefined
+  if (average === undefined) return null
+  const y = yFor(average, plot)
+  return (
+    <g>
+      <line
+        x1={0}
+        x2={plot.width}
+        y1={y}
+        y2={y}
+        stroke="rgba(255,255,255,.45)"
+        strokeDasharray="4 4"
+      />
+      <text x={plot.width} y={y - 5} textAnchor="end" className={SVG_TEXT.axis}>
+        avg {formatValue(average, part.unit)}
+      </text>
+    </g>
   )
 }
 
@@ -112,6 +162,7 @@ function SingleChart({ part }: { part: ChartPart }) {
                 hovered={hovered}
                 unit={part.unit}
               />
+              <AverageLine part={part} plot={plot} />
               <rect
                 width={plot.width}
                 height={plot.height}
@@ -124,6 +175,7 @@ function SingleChart({ part }: { part: ChartPart }) {
         )}
         {hovered !== null && <ChartTooltip part={part} index={hovered} plot={plot} />}
       </div>
+      <Takeaways part={part} />
     </figure>
   )
 }

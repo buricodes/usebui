@@ -25,7 +25,7 @@ async function pageOf(tabId: number) {
   return { title: tab?.title ?? '', host: hostOf(tab?.url) }
 }
 
-async function conversationIdFor(tabId: number): Promise<string> {
+export async function conversationIdFor(tabId: number): Promise<string> {
   const known = await conversationIds.load(tabId)
   if (known) return known
   const id = crypto.randomUUID()

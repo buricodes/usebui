@@ -3,8 +3,6 @@ import {
   FILLABLE_SELECTOR,
   getAccessibleText,
   getElementState,
-  fieldLabelHints,
-  fieldCaption,
   getFieldLabel,
   isSecretField,
   isVisible,
@@ -17,7 +15,6 @@ import {
 } from '@/browser/dom'
 import { readSlider, SLIDER_SELECTOR } from '@/browser/dom/slider'
 import { JEV_MAX_CHOICES } from '@/const/jev'
-import type { SliderRange } from '@/types/api/models.generated'
 import { truncate } from '@/lib/text'
 import type { ContextNode } from '@/types/browserContext'
 
@@ -339,50 +336,6 @@ export function refForElement(element: HTMLElement): string {
   return ref
 }
 
-type FieldDescription = {
-  label: string
-  placeholder?: string
-  kind: string
-  hints: string[]
-  options?: string[]
-  range?: SliderRange
-}
-
-const MAX_LISTED_OPTIONS = 60
-
-function fieldKind(element: HTMLElement): string {
-  return element.matches(FILLABLE_SELECTOR) ? describeInputType(element) : 'text'
-}
-
-function optionTexts(element: HTMLSelectElement): string[] {
-  return Array.from(element.options)
-    .filter((option) => !option.disabled)
-    .map((option) => option.text.trim())
-    .filter((text) => text !== '')
-    .slice(0, MAX_LISTED_OPTIONS)
-}
-
-export function describeFieldForValue(ref: string): FieldDescription {
-  const element = resolveByRef(ref)
-  if (!element) return { label: ref, kind: 'text', hints: [] }
-  const select = element instanceof HTMLSelectElement
-  const range = readSlider(element) ?? undefined
-  return {
-    hints: fieldLabelHints(element),
-    label: fieldCaption(element) || getAccessibleText(element) || ref,
-    placeholder: element.getAttribute('placeholder') ?? undefined,
-    kind: range ? 'slider' : select ? 'select' : fieldKind(element),
-    options: select ? optionTexts(element) : undefined,
-    range,
-  }
-}
-
-export function describeRefTarget(ref: string): string {
-  const element = resolveByRef(ref)
-  if (!element) return ref
-  return getFieldLabel(element) || getAccessibleText(element) || ref
-}
-
 function forgetDetachedRefs() {
   for (const [ref, element] of refToElement) {
     if (element.isConnected) continue
@@ -419,11 +372,6 @@ function fingerprintOf(element: HTMLElement): string {
     ? `${container.getAttribute('role') ?? container.tagName.toLowerCase()} ${container.getAttribute('aria-label') ?? ''}`.trim()
     : 'page'
   return `${role}|${name}|${containerName}`
-}
-
-export function fingerprintOfRef(ref: string): string | undefined {
-  const element = resolveByRef(ref)
-  return element ? fingerprintOf(element) : undefined
 }
 
 export function flattenTree(node: ContextNode, out: ContextNode[] = []): ContextNode[] {

@@ -31,27 +31,6 @@ export function normalizeUrl(raw: string, base?: string): string | null {
   return url.toString()
 }
 
-const ID_SEGMENT = /^(\d+|[0-9a-f]{8}-[0-9a-f-]{27,}|(?=[a-z]*\d)[a-z0-9]{12,})$/i
-
-export function urlTemplate(url: string): string | null {
-  const parsed = new URL(url)
-  let hasId = false
-  const path = parsed.pathname
-    .split('/')
-    .map((segment) => {
-      if (!ID_SEGMENT.test(segment)) return segment
-      hasId = true
-      return ':id'
-    })
-    .join('/')
-  for (const [key, value] of parsed.searchParams) {
-    if (!ID_SEGMENT.test(value)) continue
-    hasId = true
-    parsed.searchParams.set(key, ':id')
-  }
-  return hasId ? `${parsed.origin}${path}?${parsed.searchParams.toString()}${parsed.hash}` : null
-}
-
 export function isCrawlable(url: string, origin: string): boolean {
   const parsed = new URL(url)
   if (parsed.origin !== origin) return false

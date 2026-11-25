@@ -3,7 +3,6 @@ import { useEffect, useRef, useState } from 'react'
 import { AWAITING_SPEECH_TIMEOUT_MS } from '@/const/voice'
 import { isBackendError } from '@/lib/backendError'
 import { showErrorNotice } from '@/lib/errorNotice'
-import type { NarratedMessage } from '@/narration'
 import { createSpeechQueue } from '@/services/speech'
 import type { SpeechItem, SpeechQueue } from '@/services/speech'
 
@@ -65,10 +64,6 @@ export function useSpeechOutput({
     enqueueSpeech({ id: crypto.randomUUID(), text, onEnd: () => setIsAwaitingSpeech(false) })
   }
 
-  function applyNarration(narrated: NarratedMessage | null) {
-    if (narrated?.speech) speakAndClearOnFinish(narrated.speech)
-  }
-
   useEffect(() => {
     if (!isAwaitingSpeech) return
     const timer = setTimeout(() => {
@@ -87,6 +82,5 @@ export function useSpeechOutput({
     enqueueClip,
     enqueueSpeech,
     speakAndClearOnFinish,
-    applyNarration,
   }
 }

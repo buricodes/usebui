@@ -31,7 +31,33 @@ const GROUP_CLASS = 'bui-fade-in-up relative focus-within:z-30 hover:z-30'
 
 type FlowArgs = { onAsk: (text: string) => void; start: number }
 
-function groupEntry(group: PartGroup, index: number, { onAsk, start }: FlowArgs) {
+function pairEntry(
+  group: Extract<PartGroup, { kind: 'pair' }>,
+  index: number,
+  { onAsk, start }: FlowArgs,
+) {
+  return (
+    <div
+      key={index}
+      className={`${GROUP_CLASS} grid grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] gap-9`}
+    >
+      <div className="flex min-w-0 flex-col gap-4">
+        {group.side.map((part, sideIndex) => (
+          <div key={sideIndex} data-part-index={start + sideIndex}>
+            <PartView part={part} position={0} onAsk={onAsk} />
+          </div>
+        ))}
+      </div>
+      <div data-part-index={start + group.side.length} className="flex min-w-0">
+        <PartView part={group.visual} position={0} onAsk={onAsk} />
+      </div>
+    </div>
+  )
+}
+
+function groupEntry(group: PartGroup, index: number, args: FlowArgs) {
+  const { onAsk, start } = args
+  if (group.kind === 'pair') return pairEntry(group, index, args)
   if (group.kind === 'single') {
     return (
       <div key={index} className={GROUP_CLASS} data-part-index={start}>
@@ -74,10 +100,7 @@ export function PanelFlow({ parts, citations, pending, onAsk }: PanelFlowProps) 
   if (pending) entries.push(pendingEntry(pending, groups.length, { onAsk }))
   return (
     <CitationsContext.Provider value={citations}>
-      <div
-        data-panel-flow
-        className="mx-auto flex w-full max-w-[820px] flex-col gap-4 [&>*:first-child_h3]:pt-0"
-      >
+      <div data-panel-flow className="mx-auto flex w-full flex-col gap-4 [&>*:first-child_h3]:pt-0">
         {entries}
       </div>
     </CitationsContext.Provider>

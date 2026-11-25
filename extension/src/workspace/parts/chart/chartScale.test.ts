@@ -62,7 +62,7 @@ describe('changeSinceFirst', () => {
 
 describe('singleBarColour', () => {
   it('lights up bars above two fifths of the peak', () => {
-    expect(singleBarColour(50, 100)).toBe('#F5D33F')
+    expect(singleBarColour(50, 100)).toBe('#FF9061')
     expect(singleBarColour(30, 100)).toBe('rgba(255,255,255,.22)')
   })
 })

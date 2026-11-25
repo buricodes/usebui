@@ -6,7 +6,7 @@ const UI_TARGET = /^(panel|section):[\w-]+$/
 export const panelRowTarget = (panelId: string) => `panel:${panelId}`
 export const sectionTarget = (label: string) =>
   `section:${label.toLowerCase().replace(/\s+/g, '-')}`
-export const PANELS_SECTION = 'Made for you'
+export const PANELS_SECTION = 'Library'
 
 export function panelUiElement(target: string): HTMLElement | null {
   const trimmed = target.trim()
@@ -29,15 +29,5 @@ export function panelPartIndex(ref: string): number | null {
 export function panelPartElement(index: number): HTMLElement | null {
   return (
     buiRoot()?.querySelector<HTMLElement>(`[data-panel-flow] [data-part-index="${index}"]`) ?? null
-  )
-}
-
-export function flashPanelPart(element: HTMLElement) {
-  element.animate(
-    [
-      { boxShadow: '0 0 0 2px rgba(245, 211, 63, 0.9)', borderRadius: '14px' },
-      { boxShadow: '0 0 0 2px rgba(245, 211, 63, 0)', borderRadius: '14px' },
-    ],
-    { duration: 1800, easing: 'ease-out' },
   )
 }

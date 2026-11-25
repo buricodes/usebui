@@ -10,18 +10,15 @@ import { SESSION_STORAGE_KEYS } from '@/const/storage'
 const MAX_OPEN_TABS = 10
 const PAGE_TIMEOUT_MS = 12_000
 const WINDOW_STORAGE_KEY = SESSION_STORAGE_KEYS.discoveryWorkerWindow
-const LIGHT_RESOURCE_TYPES: chrome.declarativeNetRequest.ResourceType[] = [
+const BLOCKED_RESOURCE_TYPES = [
+  chrome.declarativeNetRequest.ResourceType.IMAGE,
   chrome.declarativeNetRequest.ResourceType.MEDIA,
   chrome.declarativeNetRequest.ResourceType.FONT,
-]
-const READING_RESOURCE_TYPES = [
-  chrome.declarativeNetRequest.ResourceType.IMAGE,
-  ...LIGHT_RESOURCE_TYPES,
 ]
 
 let workerWindowId: number | null = null
 let creatingWindow: Promise<number> | null = null
-const workerTabs = new Map<number, Exclude<WorkerKind, null>>()
+const workerTabs = new Set<number>()
 const pendingSnapshots = new Map<number, (snapshot: PageSnapshot | null) => void>()
 const slotWaiters: (() => void)[] = []
 let usedSlots = 0
@@ -71,10 +68,7 @@ async function ensureWorkerWindow(): Promise<number> {
   return creatingWindow
 }
 
-async function blockHeavyResources(
-  tabId: number,
-  resourceTypes: chrome.declarativeNetRequest.ResourceType[],
-) {
+async function blockHeavyResources(tabId: number) {
   await chrome.declarativeNetRequest.updateSessionRules({
     removeRuleIds: [tabId],
     addRules: [
@@ -82,7 +76,7 @@ async function blockHeavyResources(
         id: tabId,
         priority: 1,
         action: { type: chrome.declarativeNetRequest.RuleActionType.BLOCK },
-        condition: { tabIds: [tabId], resourceTypes },
+        condition: { tabIds: [tabId], resourceTypes: BLOCKED_RESOURCE_TYPES },
       },
     ],
   })
@@ -98,8 +92,7 @@ async function closeWorkerTab(tabId: number) {
   await chrome.tabs.remove(tabId).catch(() => undefined)
 }
 
-export async function withWorkerTab<T>(
-  kind: Exclude<WorkerKind, null>,
+async function withWorkerTab<T>(
   signal: AbortSignal,
   work: (tabId: number) => Promise<T>,
 ): Promise<T | null> {
@@ -110,18 +103,24 @@ export async function withWorkerTab<T>(
     const tab = await chrome.tabs.create({ windowId, url: 'about:blank', active: false })
     tabId = tab.id
     if (tabId === undefined) return null
-    workerTabs.set(tabId, kind)
-    await blockHeavyResources(
-      tabId,
-      kind === 'page' ? READING_RESOURCE_TYPES : LIGHT_RESOURCE_TYPES,
-    )
+    workerTabs.add(tabId)
+    await blockHeavyResources(tabId)
     return await work(tabId)
   } catch {
     return null
   } finally {
     if (tabId !== undefined && workerTabs.has(tabId)) await closeWorkerTab(tabId)
     releaseSlot()
+    await closeIdleWorkerWindow()
   }
+}
+
+async function closeIdleWorkerWindow() {
+  if (workerTabs.size > 0 || workerWindowId === null || creatingWindow) return
+  const windowId = workerWindowId
+  workerWindowId = null
+  await chrome.windows.remove(windowId).catch(() => undefined)
+  await chrome.storage.session.remove(WINDOW_STORAGE_KEY)
 }
 
 function snapshotOf(tabId: number, signal: AbortSignal): Promise<PageSnapshot | null> {
@@ -141,19 +140,12 @@ export async function loadInWorkerTab(
   origin: string,
   signal: AbortSignal,
 ): Promise<PageSnapshot | null> {
-  return withWorkerTab('page', signal, async (tabId) => {
+  return withWorkerTab(signal, async (tabId) => {
     await chrome.tabs.update(tabId, { url, muted: true })
     const snapshot = await snapshotOf(tabId, signal)
     if (!snapshot || new URL(snapshot.url).origin !== origin) return null
     return snapshot
   })
-}
-
-export async function closeWorkerWindow() {
-  const windowId = workerWindowId
-  workerWindowId = null
-  await chrome.storage.session.remove(WINDOW_STORAGE_KEY)
-  if (windowId !== null) await chrome.windows.remove(windowId).catch(() => undefined)
 }
 
 async function closeStaleWorkerWindow() {
@@ -167,9 +159,9 @@ async function closeStaleWorkerWindow() {
 export function registerWorkerTabHandlers() {
   void closeStaleWorkerWindow()
 
-  listen(BUI_DISCOVERY_WORKER_CHECK_MESSAGE, (_message, sender) => {
+  listen(BUI_DISCOVERY_WORKER_CHECK_MESSAGE, (_message, sender): WorkerKind => {
     const tabId = sender.tab?.id
-    return tabId === undefined ? null : (workerTabs.get(tabId) ?? null)
+    return tabId !== undefined && workerTabs.has(tabId) ? 'page' : null
   })
 
   listenFromTab(BUI_DISCOVERY_WORKER_SNAPSHOT_MESSAGE, (message, tabId) => {

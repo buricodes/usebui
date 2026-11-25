@@ -29,6 +29,5 @@
 
     "types": ["chrome"]
   },
-  "include": ["src"],
-  "exclude": ["src/dev-preview"]
+  "include": ["src"]
 }

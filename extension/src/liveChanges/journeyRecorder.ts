@@ -1,9 +1,8 @@
 import { notify, trySend } from '@/messaging'
 import { buildContextSnapshot } from '@/browser/context/domTree'
-import { truncate } from '@/lib/text'
 import { BUI_JOURNEY_PAGE_MESSAGE, BUI_JOURNEY_TAKE_MESSAGE } from '@/services/journey/protocol'
-import type { ContextNode } from '@/types/browserContext'
-import type { JourneyPage, RecordedPage } from '@/services/journey/protocol'
+import type { ContextNode, JourneyPage, PageChange } from '@/types/api/models.generated'
+import type { RecordedPage } from '@/services/journey/protocol'
 
 import {
   currentPageChanges,
@@ -12,7 +11,6 @@ import {
 } from './contextChangeWatcher'
 import { collapseRepeatedBlocks } from './journeyDedupe'
 import { contentOf } from './pageChangeLog'
-import type { PageChange } from './pageChangeLog'
 
 const PAGE_CONTENT_NODES = 400
 const PASS_THROUGH_MS = 3000
@@ -173,17 +171,4 @@ export async function finishJourneyRecording(): Promise<RecordedTurn> {
     pageChanges: pageChanges.map((change) => ({ ...change, atMs: change.atMs + offset })),
     journey: collapseRepeatedBlocks(journey, pageContent()),
   }
-}
-
-const MAX_ACTIVITY_LINES = 20
-const MAX_ACTIVITY_LINE_CHARS = 160
-
-export function describeRecordedTurn({ journey, pageChanges }: RecordedTurn): string[] {
-  const lines = journey.flatMap((visited) => [
-    `went to "${visited.title}"${visited.passedThrough ? ' (passed through)' : ''}`,
-    ...visited.changes.map((change) => `on "${visited.title}": ${change.line}`),
-  ])
-  if (journey.length > 0) lines.push(`ended on "${document.title}"`)
-  lines.push(...pageChanges.map((change) => change.line))
-  return lines.slice(0, MAX_ACTIVITY_LINES).map((line) => truncate(line, MAX_ACTIVITY_LINE_CHARS))
 }

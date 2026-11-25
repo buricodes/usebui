@@ -4,7 +4,7 @@ import {
 } from '@/liveChanges/contextChangeWatcher'
 import { finishJourneyRecording, startJourneyRecording } from '@/liveChanges/journeyRecorder'
 import type { RecordedTurn } from '@/liveChanges/journeyRecorder'
-import type { PageChange } from '@/liveChanges/pageChangeLog'
+import type { PageChange } from '@/types/api/models.generated'
 
 declare global {
   interface Window {

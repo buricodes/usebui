@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { isNumericColumn, toCsv, visibleRows } from './tableData'
+import { isNumericColumn, nextSort, sortRows, toCsv, visibleRows } from './tableData'
 
 describe('isNumericColumn', () => {
   it('accepts prices, percents and plain counts', () => {
@@ -30,5 +30,32 @@ describe('visibleRows', () => {
     expect(visibleRows(rows(60), false)).toMatchObject({ hidden: 48 })
     expect(visibleRows(rows(60), false).rows).toHaveLength(12)
     expect(visibleRows(rows(60), true).hidden).toBe(0)
+  })
+})
+
+describe('sortRows', () => {
+  const rows = [
+    ['E7', '£449.99'],
+    ['Two', '£1,200'],
+    ['Three', '£320'],
+  ]
+
+  it('sorts numbers by value, not by text', () => {
+    const sorted = sortRows(rows, { column: 1, ascending: false }, true)
+    expect(sorted.map((row) => row[0])).toEqual(['Two', 'E7', 'Three'])
+  })
+
+  it('leaves rows alone with no sort', () => {
+    expect(sortRows(rows, null, true)).toBe(rows)
+  })
+})
+
+describe('nextSort', () => {
+  it('goes high to low for numbers, then low to high, then off', () => {
+    const first = nextSort(null, 1, true)
+    expect(first).toEqual({ column: 1, ascending: false })
+    const second = nextSort(first, 1, true)
+    expect(second).toEqual({ column: 1, ascending: true })
+    expect(nextSort(second, 1, true)).toBeNull()
   })
 })

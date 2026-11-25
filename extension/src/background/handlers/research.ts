@@ -3,7 +3,7 @@ import { listen } from '@/messaging'
 import { BUI_RESEARCH_MESSAGE } from '@/services/research/protocol'
 import type { ResearchedPage } from '@/services/research/protocol'
 
-import { loadInWorkerTab } from '../discovery/workerTabs'
+import { loadInWorkerTab, registerWorkerTabHandlers } from '../discovery/workerTabs'
 
 const MAX_PAGES = 3
 const MAX_PAGE_CHARS = 4000
@@ -23,6 +23,7 @@ async function readPages(urls: string[], from?: string): Promise<ResearchedPage[
 }
 
 export function registerResearchHandlers() {
+  registerWorkerTabHandlers()
   listen(BUI_RESEARCH_MESSAGE, (message, sender) =>
     sender.tab?.id === undefined ? undefined : readPages(message.urls, sender.url),
   )

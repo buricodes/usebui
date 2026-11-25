@@ -2,6 +2,7 @@ import { TIMED_OUT, withTimeout } from '@/lib/timing'
 import type { TrustedInputResult, TrustedStep } from '@/services/trustedInput/protocol'
 
 import { debuggerCommands } from './commands'
+import { sendCommand, sendDragDrop } from './dragDrop'
 
 const DEBUGGER_VERSION = '1.3'
 const SESSION_TIMEOUT_MS = 10_000
@@ -9,6 +10,7 @@ const OTHER_EXTENSION_FRAME = /chrome-extension:\/\/ URL of different extension/
 
 const busyTabs = new Set<number>()
 const cancelledTabs = new Set<number>()
+const heldTabs = new Set<number>()
 
 function isMac(): boolean {
   return /Mac/.test(navigator.userAgent)
@@ -16,14 +18,29 @@ function isMac(): boolean {
 
 export function watchForCancel() {
   chrome.debugger.onDetach.addListener((source, reason) => {
-    if (reason === 'canceled_by_user' && source.tabId !== undefined) cancelledTabs.add(source.tabId)
+    if (source.tabId === undefined) return
+    heldTabs.delete(source.tabId)
+    if (reason === 'canceled_by_user') cancelledTabs.add(source.tabId)
   })
 }
 
 async function sendSteps(target: chrome.debugger.Debuggee, steps: TrustedStep[]) {
   const mac = isMac()
-  for (const command of steps.flatMap((step) => debuggerCommands(step, mac))) {
-    await chrome.debugger.sendCommand(target, command.method, command.params)
+  for (const step of steps) {
+    if (step.kind === 'dragDrop') {
+      await sendDragDrop(target, step.from, step.to)
+      continue
+    }
+    for (const command of debuggerCommands(step, mac)) await sendCommand(target, command)
+  }
+}
+
+async function runHeld(tabId: number, steps: TrustedStep[]): Promise<TrustedInputResult> {
+  try {
+    const sent = await withTimeout(sendSteps({ tabId }, steps), SESSION_TIMEOUT_MS)
+    return sent === TIMED_OUT ? 'failed' : 'done'
+  } catch {
+    return cancelledTabs.has(tabId) ? 'cancelled' : 'failed'
   }
 }
 
@@ -35,10 +52,7 @@ async function runAttached(tabId: number, steps: TrustedStep[]): Promise<Trusted
     return OTHER_EXTENSION_FRAME.test(String(error)) ? 'blocked' : 'unavailable'
   }
   try {
-    const sent = await withTimeout(sendSteps(target, steps), SESSION_TIMEOUT_MS)
-    return sent === TIMED_OUT ? 'failed' : 'done'
-  } catch {
-    return cancelledTabs.has(tabId) ? 'cancelled' : 'failed'
+    return await runHeld(tabId, steps)
   } finally {
     await chrome.debugger.detach(target).catch(() => undefined)
   }
@@ -53,8 +67,26 @@ export async function runTrustedInput(
   busyTabs.add(tabId)
   cancelledTabs.delete(tabId)
   try {
-    return await runAttached(tabId, steps)
+    return heldTabs.has(tabId) ? await runHeld(tabId, steps) : await runAttached(tabId, steps)
   } finally {
     busyTabs.delete(tabId)
   }
+}
+
+export async function holdDebugger(tabId: number): Promise<boolean> {
+  if (!chrome.debugger) return false
+  if (heldTabs.has(tabId)) return true
+  try {
+    await chrome.debugger.attach({ tabId }, DEBUGGER_VERSION)
+  } catch {
+    return false
+  }
+  heldTabs.add(tabId)
+  cancelledTabs.delete(tabId)
+  return true
+}
+
+export async function releaseDebugger(tabId: number): Promise<void> {
+  if (!heldTabs.delete(tabId)) return
+  await chrome.debugger.detach({ tabId }).catch(() => undefined)
 }

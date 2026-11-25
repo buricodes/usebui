@@ -1,10 +1,9 @@
 import { useState } from 'react'
-import { AnimatePresence } from 'motion/react'
 
 import {
   ClickRipple,
   Cursor,
-  cursorModeFor,
+  cursorModeWith,
   useCursorTarget,
   useGestureSketch,
   useMousePosition,
@@ -18,20 +17,15 @@ import {
   useSpaceKey,
 } from '@/hooks/shortcuts'
 import { useElementActions } from '@/browser/actions/useElementActions'
-import { IS_DEVELOPMENT } from '@/lib/env'
-import { useErrorNotice } from '@/lib/errorNotice'
-import { useShortcutNote } from '@/lib/shortcutNote'
-import { isJevThinking, useJevLive } from '@/execution/jevLive'
-import type { JevLiveState } from '@/execution/jevLive'
-import type { ActionHandlers } from '@/execution/stepExecutor'
-import type { DiscoveryUpdate } from '@/types/discovery'
+import type { ActionHandlers } from '@/browser/actions/actionHandlers'
 import type { VoiceState } from '@/services/voice'
 
-import { DiscoveryPanel } from './panels/DiscoveryPanel'
-import { JevPanel } from './panels/JevPanel'
-import { ErrorNote } from './panels/ErrorNote'
-import { PanelHost } from './panels/PanelHost'
-import { ShortcutNote } from './panels/ShortcutNote'
+import { CaptionNote } from './panels/CaptionNote'
+import { CursorNotes } from './panels/CursorNotes'
+import { BoxHost } from './panels/BoxHost'
+import { TargetRingView } from './panels/TargetRingView'
+import { ErrandsLayer } from './panels/errands/ErrandsLayer'
+import { useBoxState } from './panels/useBoxState'
 
 const CURSOR_COLOR = 'var(--bui-primary)'
 
@@ -43,60 +37,43 @@ function handlersFor(element: ElementActions): ActionHandlers {
     onScrollToElement: element.scrollToElement,
     onClickElement: element.clickElement,
     onFillElement: element.fillElement,
-    onPressKey: element.pressKeyOn,
-    onSlide: element.slideElement,
   }
 }
 
-function isWorkingQuietly(
-  isResearching: boolean,
-  discovery: DiscoveryUpdate | null,
-  jev: JevLiveState | null,
-): boolean {
-  return isResearching || discovery?.status === 'exploring' || isJevThinking(jev)
-}
-
 export function App() {
-  const [isThinking, setIsThinking] = useState(true)
   const [voiceState, setVoiceState] = useState<VoiceState>('idle')
   const [isAwaitingSpeech, setIsAwaitingSpeech] = useState(false)
   const [isSpeaking, setIsSpeaking] = useState(false)
   const [hasAudioError, setHasAudioError] = useState(false)
   const { x, y, isVisible: isMouseVisible } = useMousePosition()
   const { targetX, targetY, isGliding, isDrawing, moveTo, trace } = useCursorTarget(x, y)
-  const errorNotice = useErrorNotice()
-  const shortcutNote = useShortcutNote()
-  const jevState = useJevLive()
   usePageMapShortcut()
   const elementActions = useElementActions(moveTo)
   const { ripple, cursorPressed, isAnticipating } = elementActions
   const isGestureHeld = useGestureShortcut()
   const isGestureActive = isGestureHeld && voiceState === 'listening'
-  const isBuiQuiet = voiceState === 'idle' && !isThinking && !isAwaitingSpeech && !isSpeaking
+  const isBuiQuiet = voiceState === 'idle' && !isAwaitingSpeech && !isSpeaking
   useGestureSketch(x, y, isMouseVisible && isGestureActive, isBuiQuiet)
   const gesturesRef = useGestureCapture(x, y, isGestureActive, voiceState === 'listening')
 
   const conversation = useBuiConversation({
     actions: handlersFor(elementActions),
-    onReadRelatedStatus: elementActions.readRelatedStatus,
     onTraceCursor: trace,
-    onThinkingChange: setIsThinking,
     onVoiceStateChange: setVoiceState,
     onAwaitingSpeechChange: setIsAwaitingSpeech,
     onSpeakingChange: setIsSpeaking,
     onAudioErrorChange: setHasAudioError,
     gesturesRef,
   })
-  const { discovery } = conversation
-  const isSpaceHeld = useSpaceKey({ hold: IS_DEVELOPMENT, onDoubleTap: conversation.panel.toggle })
+  const box = useBoxState()
+  useSpaceKey({ onDoubleTap: box.toggle })
   useDevPanelBridge({ ask: conversation.askFromPanel, openPanel: conversation.panel.open })
 
-  const cursorMode = cursorModeFor({
+  const cursorMode = cursorModeWith(conversation.fastCursorLook, {
     listening: voiceState === 'listening',
     drawing: isDrawing,
     speaking: isSpeaking,
     waiting: isAwaitingSpeech,
-    thinking: isWorkingQuietly(conversation.isResearching, discovery, jevState),
     signedOut: conversation.isUnauthenticated,
   })
 
@@ -106,28 +83,18 @@ export function App() {
         color={CURSOR_COLOR}
         x={targetX}
         y={targetY}
-        visible={isMouseVisible || isGliding || isThinking || cursorMode !== 'pointer'}
+        visible={isMouseVisible || isGliding || cursorMode !== 'pointer'}
         pressed={cursorPressed}
         anticipating={isAnticipating}
         mode={cursorMode}
         hasAudioError={hasAudioError}
       />
       {ripple && <ClickRipple x={ripple.x} y={ripple.y} color={CURSOR_COLOR} />}
-      <AnimatePresence>
-        {IS_DEVELOPMENT && discovery && (
-          <DiscoveryPanel key={discovery.jobId} update={discovery} x={targetX} y={targetY} />
-        )}
-      </AnimatePresence>
-      <AnimatePresence>
-        {isSpaceHeld && <JevPanel key="jev-panel" state={jevState} x={targetX} y={targetY} />}
-      </AnimatePresence>
-      {errorNotice && (
-        <ErrorNote key={errorNotice.id} notice={errorNotice} x={targetX} y={targetY} />
-      )}
-      {shortcutNote && (
-        <ShortcutNote key={shortcutNote.id} note={shortcutNote} x={targetX} y={targetY} />
-      )}
-      <PanelHost conversation={conversation} />
+      <CursorNotes x={targetX} y={targetY} />
+      <TargetRingView />
+      {!box.open && <ErrandsLayer onOpen={() => box.show('errands')} />}
+      <CaptionNote x={targetX} y={targetY} />
+      <BoxHost conversation={conversation} box={box} />
     </>
   )
 }

@@ -96,20 +96,6 @@ function describeFlip(label: string, before: string | null, after: string | null
   return `${ACTED_PREFIX} ${label}: ${before ?? 'unset'} → ${after ?? 'unset'}`
 }
 
-function flippedTo(lines: string[], label: string): string | undefined {
-  const prefix = `${ACTED_PREFIX} ${label}: `
-  return lines.find((line) => line.startsWith(prefix))?.split(' → ')[1]
-}
-
-export function expandedByAction(lines: string[]): boolean {
-  return flippedTo(lines, 'expanded') === 'true'
-}
-
-export function checkedByAction(lines: string[]): boolean | undefined {
-  const flip = flippedTo(lines, 'checked')
-  return flip === undefined ? undefined : flip === 'true'
-}
-
 export function diffTripwires(before: TripwireState, after: TripwireState): string[] {
   const lines: string[] = []
   if (before.url !== after.url) lines.push(`URL changed to ${after.url}`)

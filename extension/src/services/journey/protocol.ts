@@ -1,5 +1,4 @@
-import type { PageChange } from '@/liveChanges/pageChangeLog'
-import type { ContextNode } from '@/types/browserContext'
+import type { ContextNode, PageChange } from '@/types/api/models.generated'
 
 export const BUI_JOURNEY_PAGE_MESSAGE = 'bui/journey-page'
 export const BUI_JOURNEY_TAKE_MESSAGE = 'bui/journey-take'
@@ -9,15 +8,6 @@ export type RecordedPage = {
   title: string
   address: string
   arrivedAt: number
-  content?: ContextNode
-  changes: PageChange[]
-}
-
-export type JourneyPage = {
-  atMs: number
-  title: string
-  address: string
-  passedThrough?: boolean
   content?: ContextNode
   changes: PageChange[]
 }

@@ -25,3 +25,24 @@ describe('groupStarts', () => {
     expect(groupStarts(groupParts([heading, metric, metric, heading]))).toEqual([0, 1, 3])
   })
 })
+
+describe('pairs text with a chart', () => {
+  const chart: PanelPart = {
+    kind: 'chart',
+    chart: 'bar',
+    title: 'Price',
+    labels: ['a'],
+    series: [],
+  }
+  const heading: PanelPart = { kind: 'heading', text: 'h' }
+
+  it('puts the text before a chart beside it and keeps indexes in order', () => {
+    const groups = groupParts([heading, paragraph, paragraph, chart, paragraph])
+    expect(groups.map((group) => group.kind)).toEqual(['single', 'pair', 'single'])
+    expect(groupStarts(groups)).toEqual([0, 1, 4])
+  })
+
+  it('leaves a chart alone when no text comes before it', () => {
+    expect(groupParts([heading, chart]).map((group) => group.kind)).toEqual(['single', 'single'])
+  })
+})

@@ -1,5 +1,6 @@
 export const TEXT_VARIANTS = {
   display: 'text-[38px] leading-none font-normal tracking-[-.01em]',
+  heading: 'text-[24px] leading-[1.2] font-semibold tracking-[-.01em]',
   title: 'text-[16px] leading-[1.3] font-semibold tracking-[-.005em]',
   lead: 'text-[15px] leading-[1.5] font-normal',
   subtitle: 'text-[14px] leading-[1.35] font-semibold',

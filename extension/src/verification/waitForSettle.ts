@@ -54,6 +54,7 @@ type Watch = {
   quiet: number
   minWait: number
   busyBefore: Set<Element>
+  awaitChangeMs: number
 }
 
 function ceilingFor(navigated: boolean, busy: boolean, requests: boolean): number {
@@ -63,6 +64,7 @@ function ceilingFor(navigated: boolean, busy: boolean, requests: boolean): numbe
 
 function check(watch: Watch, lastMutationAt: number, now: number) {
   const navigated = window.location.href !== watch.startUrl
+  const unchanged = !navigated && lastMutationAt === watch.startedAt
   const elapsed = now - watch.startedAt
   const quietFor = now - lastMutationAt
   const busy = isPageBusy(watch.busyBefore)
@@ -72,18 +74,21 @@ function check(watch: Watch, lastMutationAt: number, now: number) {
       quietFor >= NAVIGATION_QUIET_MS &&
       document.readyState === 'complete'
     : elapsed >= watch.minWait && quietFor >= watch.quiet
-  const settled = !busy && !requests && quietEnough
+  const awaiting = unchanged && elapsed < watch.awaitChangeMs
+  const settled = !busy && !requests && quietEnough && !awaiting
   return {
     navigated,
     elapsed,
     settled,
-    done: settled || elapsed >= ceilingFor(navigated, busy, requests),
+    done:
+      settled || elapsed >= Math.max(ceilingFor(navigated, busy, requests), watch.awaitChangeMs),
   }
 }
 
-export function waitForSettle(startUrl: string): Promise<SettleResult> {
+export function waitForSettle(startUrl: string, awaitChangeMs = 0): Promise<SettleResult> {
   const quick = isQuickPace()
   const watch: Watch = {
+    awaitChangeMs,
     startedAt: performance.now(),
     startUrl,
     quiet: quick ? QUICK_QUIET_MS : QUIET_MS,

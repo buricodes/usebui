@@ -1,28 +1,35 @@
 import { describe, expect, it } from 'vitest'
 
-import { cursorModeFor } from './cursorMode'
+import { cursorModeFor, cursorModeWith } from './cursorMode'
 
 const idle = {
   listening: false,
   drawing: false,
   speaking: false,
   waiting: false,
-  thinking: false,
   signedOut: false,
 }
 
 describe('cursorModeFor', () => {
-  it('shows thinking while Bui works something out quietly', () => {
-    expect(cursorModeFor({ ...idle, thinking: true })).toBe('thinking')
-  })
-
-  it('lets listening, speaking and waiting win over thinking', () => {
-    expect(cursorModeFor({ ...idle, thinking: true, speaking: true })).toBe('speaking')
-    expect(cursorModeFor({ ...idle, thinking: true, waiting: true })).toBe('processing')
-    expect(cursorModeFor({ ...idle, thinking: true, listening: true })).toBe('listening')
+  it('lets listening win over speaking and speaking over waiting', () => {
+    expect(cursorModeFor({ ...idle, speaking: true, waiting: true })).toBe('speaking')
+    expect(cursorModeFor({ ...idle, waiting: true })).toBe('processing')
+    expect(cursorModeFor({ ...idle, speaking: true, listening: true })).toBe('listening')
   })
 
   it('falls back to the plain pointer', () => {
     expect(cursorModeFor(idle)).toBe('pointer')
+  })
+
+  it('lets a live fast task decide the look, and the flags otherwise', () => {
+    const speakingFlag = {
+      listening: false,
+      drawing: false,
+      speaking: true,
+      waiting: false,
+      signedOut: false,
+    }
+    expect(cursorModeWith('pointer', speakingFlag)).toBe('pointer')
+    expect(cursorModeWith(null, speakingFlag)).toBe('speaking')
   })
 })

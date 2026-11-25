@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { replaceCitations, splitCitations, splitStrong } from './textRuns'
+import { onlyCitations, replaceCitations, splitCitations, splitStrong } from './textRuns'
 
 describe('splitStrong', () => {
   it('marks text between double stars as strong', () => {
@@ -40,5 +40,13 @@ describe('replaceCitations', () => {
     expect(replaceCitations('Read this [s1,s2].', (ids) => ` (${ids.length})`)).toBe(
       'Read this (2).',
     )
+  })
+})
+
+describe('onlyCitations', () => {
+  it('spots text that is nothing but source markers', () => {
+    expect(onlyCitations(' [s1].')).toBe(true)
+    expect(onlyCitations('No due date shown [s1].')).toBe(false)
+    expect(onlyCitations('Plain text')).toBe(false)
   })
 })

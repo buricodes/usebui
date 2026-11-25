@@ -6,22 +6,18 @@ import { CURSOR_ANTICIPATE_DURATION_MS, wait } from '@/lib/timing'
 import { dispatchHover } from '@/browser/actions/elementFiller'
 import { fillInto } from '@/browser/actions/fieldFill'
 import type { FillResult } from '@/browser/actions/fieldFill'
-import { pressKey } from '@/browser/actions/keyPress'
 import { isQuickPace } from '@/lib/pace'
 import { revealOnHover } from '@/browser/actions/reveal'
-import { resolveActionTarget, resolveTarget } from '@/browser/actions/actionTarget'
+import { resolveActionTarget } from '@/browser/actions/actionTarget'
 import { clickUntilToggled } from '@/browser/actions/toggle'
-import { moveSlider, sliderHolds } from '@/browser/actions/slider'
-import type { PressKey } from '@/types/api/models.generated'
-import { readRelatedStatusText } from '@/verification/readRelatedStatusText'
 
 const MAX_SCROLL_SETTLE_MS = 450
 const SCROLL_POLL_MS = 50
 const CLICK_PRESS_DURATION = 80
 const RIPPLE_DURATION = 500
-const FILL_CONFIRM_DELAY_MS = 100
 
 export type { FillResult } from '@/browser/actions/fieldFill'
+export type ElementClick = (element: HTMLElement) => Promise<void>
 
 type LocateResult =
   | { status: 'found'; requestId: number; element: HTMLElement; rect: DOMRect }
@@ -60,11 +56,6 @@ export function useElementActions(moveTo: (x: number, y: number) => number) {
   const latestRequest = useRef(0)
 
   const anticipate = () => holdFor(setIsAnticipating, CURSOR_ANTICIPATE_DURATION_MS)
-
-  async function readRelatedStatus(target: string): Promise<string | undefined> {
-    const element = resolveTarget(target)
-    return element ? readRelatedStatusText(element) : undefined
-  }
 
   function triggerRipple(point: Point) {
     setRipple(point)
@@ -128,12 +119,12 @@ export function useElementActions(moveTo: (x: number, y: number) => number) {
     return latestRequest.current === located.requestId
   }
 
-  async function clickElement(target: string): Promise<boolean> {
+  async function clickElement(target: string, click?: ElementClick): Promise<boolean> {
     const located = await locateAndSettle(target)
     if (located.status !== 'found') return located.status === 'stale'
     if (!(await pressOn(located))) return true
     triggerRipple(centreOf(located.rect))
-    await clickUntilToggled(located.element)
+    await clickUntilToggled(located.element, click && (() => click(located.element)))
     return true
   }
 
@@ -152,22 +143,6 @@ export function useElementActions(moveTo: (x: number, y: number) => number) {
     return fillInto(ready.element, value)
   }
 
-  async function slideElement(target: string, value: number): Promise<FillResult> {
-    const ready = await approachField(target)
-    if (!('element' in ready)) return ready
-    const trustedInput = await moveSlider(ready.element, value)
-    await wait(FILL_CONFIRM_DELAY_MS)
-    return { found: true, valueConfirmed: sliderHolds(ready.element, value), trustedInput }
-  }
-
-  async function pressKeyOn(target: string, key: PressKey): Promise<boolean> {
-    const located = await locateAndSettle(target)
-    if (located.status !== 'found') return located.status === 'stale'
-    await wait(await moveCursorTo(located))
-    if (latestRequest.current === located.requestId) pressKey(located.element, key)
-    return true
-  }
-
   return {
     ripple,
     cursorPressed,
@@ -176,8 +151,5 @@ export function useElementActions(moveTo: (x: number, y: number) => number) {
     scrollToElement,
     clickElement,
     fillElement,
-    pressKeyOn,
-    slideElement,
-    readRelatedStatus,
   }
 }

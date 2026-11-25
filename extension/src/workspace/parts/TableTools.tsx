@@ -10,12 +10,20 @@ export function TableTools({ part }: { part: TablePart }) {
   const csv = () => toCsv(part.columns, part.rows)
   const name = `${fileStem(part.caption ?? '', 'table')}.csv`
   return (
-    <span className="-mr-2 ml-auto flex flex-none items-center gap-0.5">
-      <Button variant="ghost" onClick={() => copyToClipboard(csv(), 'Nothing to copy', 'Copied')}>
+    <span className="ml-auto flex flex-none items-center gap-1.5">
+      <Button
+        variant="chip"
+        className="px-2.5 py-1.5"
+        onClick={() => copyToClipboard(csv(), 'Nothing to copy', 'Copied')}
+      >
         {notice === 'Copied' ? 'Copied' : 'Copy'}
       </Button>
-      <Button variant="ghost" onClick={() => downloadFile(csv(), 'text/csv', name)}>
-        Download CSV
+      <Button
+        variant="chip"
+        className="px-2.5 py-1.5"
+        onClick={() => downloadFile(csv(), 'text/csv', name)}
+      >
+        Sheet
       </Button>
     </span>
   )

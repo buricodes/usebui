@@ -1,26 +1,48 @@
 import type { BackendResult } from '@/lib/backendError'
 import { BUI_OPEN_WELCOME_MESSAGE, type OpenWelcomeRequest } from '@/services/consent/protocol'
 import {
+  BUI_CHAT_MESSAGE,
+  BUI_CHAT_REQUEST_MESSAGE,
+  type ChatMessage,
+  type ChatRequest,
+} from '@/services/chat/protocol'
+import type { ChatLine } from '@/session/chatLines'
+import {
   BUI_CAPTURE_PAGE_MESSAGE,
   type CapturePageRequest,
   type CapturePageResponse,
 } from '@/devtools/captureProtocol'
-import type { AgentJob } from '@/session/agentJob'
 import type { ConversationMemory } from '@/session/conversationMemory'
-import type { StoredPendingReply } from '@/session/pendingReply'
-import type { DoingTask } from '@/session/doingTask'
-import type { PageSnapshot } from '@/types/discovery'
+import type { TaskCard } from '@/execution/fast/taskCards'
 import {
-  BUI_ADD_AGENT_JOB_MESSAGE,
-  BUI_FETCH_JOB_RESULT_MESSAGE,
-  BUI_LOAD_AGENT_JOBS_MESSAGE,
-  BUI_REMOVE_AGENT_JOB_MESSAGE,
-  type AddAgentJobRequest,
-  type FetchJobResultRequest,
-  type JobStatusResponse,
-  type LoadAgentJobsRequest,
-  type RemoveAgentJobRequest,
-} from '@/services/agentJobs/protocol'
+  BUI_ACT_ABORT_MESSAGE,
+  BUI_ACT_CAPTURE_MESSAGE,
+  BUI_ACT_CARDS_MESSAGE,
+  BUI_ACT_CARDS_REQUEST_MESSAGE,
+  BUI_ACT_CARD_ACTION_MESSAGE,
+  BUI_ACT_EVENT_MESSAGE,
+  BUI_ACT_HIDE_MESSAGE,
+  BUI_ACT_PAUSE_MESSAGE,
+  BUI_ACT_READY_MESSAGE,
+  BUI_ACT_SHOW_MESSAGE,
+  BUI_ACT_START_MESSAGE,
+  BUI_ACT_STEP_MESSAGE,
+  BUI_ACT_TARGET_CLICK_MESSAGE,
+  type ActAbortRequest,
+  type ActCapture,
+  type ActCaptureRequest,
+  type ActCardActionRequest,
+  type ActCardsMessage,
+  type ActCardsRequest,
+  type ActEventMessage,
+  type ActHideRequest,
+  type ActPauseRequest,
+  type ActReadyRequest,
+  type ActShowRequest,
+  type ActStartRequest,
+  type ActStepRequest,
+  type ActTargetClickRequest,
+} from '@/services/act/protocol'
 import {
   BUI_ANNOTATE_ABORT_MESSAGE,
   BUI_ANNOTATE_EVENT_MESSAGE,
@@ -53,29 +75,8 @@ import {
   type SignedInProfile,
 } from '@/services/auth/protocol'
 import {
-  BUI_DECIDE_MESSAGE,
-  BUI_FILL_PLAN_MESSAGE,
-  BUI_GENERATE_CONTENT_MESSAGE,
-  BUI_TASK_STEPS_MESSAGE,
-  type DecideMessageRequest,
-  type DecideResult,
-  type FillPlanMessageRequest,
-  type FillPlanResponse,
-  type GenerateContentMessageRequest,
-  type TaskStepsMessageRequest,
-  type TaskStepsResponse,
-} from '@/services/decide/protocol'
-import {
-  BUI_DISCOVERY_CANCEL_MESSAGE,
-  BUI_DISCOVERY_EVENT_MESSAGE,
-  BUI_DISCOVERY_PARSE_MESSAGE,
-  BUI_DISCOVERY_START_MESSAGE,
   BUI_DISCOVERY_WORKER_CHECK_MESSAGE,
   BUI_DISCOVERY_WORKER_SNAPSHOT_MESSAGE,
-  type DiscoveryCancelRequest,
-  type DiscoveryEventMessage,
-  type DiscoveryParseRequest,
-  type DiscoveryStartRequest,
   type DiscoveryWorkerCheckRequest,
   type DiscoveryWorkerSnapshotMessage,
   type WorkerKind,
@@ -98,33 +99,10 @@ import {
   type SaveMemoryRequest,
 } from '@/services/memory/protocol'
 import {
-  BUI_LOAD_PENDING_REPLY_MESSAGE,
-  BUI_SAVE_PENDING_REPLY_MESSAGE,
-  type LoadPendingReplyRequest,
-  type SavePendingReplyRequest,
-} from '@/services/pendingReply/protocol'
-import { BUI_OPEN_URL_MESSAGE, type OpenUrlRequest } from '@/services/tabs/protocol'
-import {
-  BUI_CLEAR_TASK_MESSAGE,
-  BUI_LOAD_TASK_MESSAGE,
-  BUI_SAVE_TASK_MESSAGE,
-  type ClearTaskRequest,
-  type LoadTaskRequest,
-  type SaveTaskRequest,
-} from '@/services/tasks/protocol'
-import {
-  BUI_QUIET_CANCEL_MESSAGE,
-  BUI_QUIET_RESEARCH_MESSAGE,
   BUI_RESEARCH_MESSAGE,
-  BUI_TASK_WORKER_DONE_MESSAGE,
-  type QuietCancelRequest,
-  type QuietFinding,
-  type QuietResearchRequest,
   type ResearchedPage,
   type ResearchRequest,
-  type TaskWorkerDoneMessage,
 } from '@/services/research/protocol'
-import { BUI_TRACE_MESSAGE, type TraceMessageRequest } from '@/services/trace/protocol'
 import {
   BUI_DELETE_MEMORY_MESSAGE,
   BUI_LIST_MEMORIES_MESSAGE,
@@ -147,23 +125,17 @@ import {
 } from '@/services/speech/protocol'
 import {
   BUI_OFFSCREEN_CHIME_MESSAGE,
+  BUI_OFFSCREEN_CLIP_ENDED_MESSAGE,
   BUI_OFFSCREEN_ENSURE_MESSAGE,
   BUI_OFFSCREEN_FADE_MESSAGE,
   BUI_OFFSCREEN_PLAY_MESSAGE,
   BUI_OFFSCREEN_STOP_AUDIO_MESSAGE,
   type ClipReply,
   type OffscreenChimeMessage,
+  type OffscreenClipEndedMessage,
   type OffscreenPlayMessage,
   type OffscreenStopAudioMessage,
 } from '@/offscreen/protocol'
-import {
-  BUI_TURN_ABORT_MESSAGE,
-  BUI_TURN_EVENT_MESSAGE,
-  BUI_TURN_MESSAGE,
-  type TurnAbortMessageRequest,
-  type TurnEventMessage,
-  type TurnMessageRequest,
-} from '@/services/turn/protocol'
 import {
   BUI_MIC_ACTIVITY_MESSAGE,
   BUI_MIC_RECORDED_MESSAGE,
@@ -193,41 +165,36 @@ type Entry<Request, Response = void> = { request: Request; response: Response }
 type Ack = { ok: boolean }
 
 interface MessageMap {
-  [BUI_SAVE_TASK_MESSAGE]: Entry<SaveTaskRequest>
-  [BUI_LOAD_TASK_MESSAGE]: Entry<LoadTaskRequest, DoingTask | null>
-  [BUI_CLEAR_TASK_MESSAGE]: Entry<ClearTaskRequest>
   [BUI_SAVE_MEMORY_MESSAGE]: Entry<SaveMemoryRequest>
   [BUI_LOAD_MEMORY_MESSAGE]: Entry<LoadMemoryRequest, ConversationMemory | null>
-  [BUI_SAVE_PENDING_REPLY_MESSAGE]: Entry<SavePendingReplyRequest>
-  [BUI_LOAD_PENDING_REPLY_MESSAGE]: Entry<LoadPendingReplyRequest, StoredPendingReply | null>
-  [BUI_ADD_AGENT_JOB_MESSAGE]: Entry<AddAgentJobRequest>
-  [BUI_LOAD_AGENT_JOBS_MESSAGE]: Entry<LoadAgentJobsRequest, AgentJob[]>
-  [BUI_REMOVE_AGENT_JOB_MESSAGE]: Entry<RemoveAgentJobRequest>
-  [BUI_FETCH_JOB_RESULT_MESSAGE]: Entry<FetchJobResultRequest, BackendResult<JobStatusResponse>>
-  [BUI_OPEN_URL_MESSAGE]: Entry<OpenUrlRequest>
 
   [BUI_HAS_SESSION_MESSAGE]: Entry<HasSessionRequest, HasSessionResponse>
   [BUI_PROFILE_MESSAGE]: Entry<ProfileRequest, SignedInProfile | null>
-  [BUI_DECIDE_MESSAGE]: Entry<DecideMessageRequest, BackendResult<DecideResult>>
-  [BUI_GENERATE_CONTENT_MESSAGE]: Entry<GenerateContentMessageRequest, BackendResult<unknown>>
-  [BUI_FILL_PLAN_MESSAGE]: Entry<FillPlanMessageRequest, BackendResult<FillPlanResponse>>
-  [BUI_TASK_STEPS_MESSAGE]: Entry<TaskStepsMessageRequest, BackendResult<TaskStepsResponse>>
   [BUI_GESTURE_PICTURE_MESSAGE]: Entry<GesturePictureRequest, GesturePictures | null>
-  [BUI_TRACE_MESSAGE]: Entry<TraceMessageRequest>
   [BUI_LIST_MEMORIES_MESSAGE]: Entry<ListMemoriesRequest, ListMemoriesResponse>
   [BUI_DELETE_MEMORY_MESSAGE]: Entry<DeleteMemoryRequest, DeleteMemoryResponse>
   [BUI_SPEAK_MESSAGE]: Entry<SpeakMessageRequest, BackendResult<SpeechPayload>>
   [BUI_TRUSTED_INPUT_MESSAGE]: Entry<TrustedInputRequest, TrustedInputResult>
   [BUI_RESEARCH_MESSAGE]: Entry<ResearchRequest, ResearchedPage[]>
-  [BUI_QUIET_RESEARCH_MESSAGE]: Entry<QuietResearchRequest, QuietFinding[]>
-  [BUI_QUIET_CANCEL_MESSAGE]: Entry<QuietCancelRequest>
-  [BUI_TASK_WORKER_DONE_MESSAGE]: Entry<TaskWorkerDoneMessage>
   [BUI_SIGNED_OUT_NOTICE_MESSAGE]: Entry<SignedOutNoticeRequest, BackendResult<SpeechPayload>>
   [BUI_OPEN_WELCOME_MESSAGE]: Entry<OpenWelcomeRequest>
 
-  [BUI_TURN_MESSAGE]: Entry<TurnMessageRequest>
-  [BUI_TURN_ABORT_MESSAGE]: Entry<TurnAbortMessageRequest>
-  [BUI_TURN_EVENT_MESSAGE]: Entry<TurnEventMessage>
+  [BUI_ACT_START_MESSAGE]: Entry<ActStartRequest, boolean>
+  [BUI_ACT_ABORT_MESSAGE]: Entry<ActAbortRequest>
+  [BUI_ACT_EVENT_MESSAGE]: Entry<ActEventMessage>
+  [BUI_ACT_CAPTURE_MESSAGE]: Entry<ActCaptureRequest, ActCapture>
+  [BUI_ACT_STEP_MESSAGE]: Entry<ActStepRequest, string>
+  [BUI_ACT_READY_MESSAGE]: Entry<ActReadyRequest, boolean>
+  [BUI_ACT_HIDE_MESSAGE]: Entry<ActHideRequest, boolean>
+  [BUI_ACT_SHOW_MESSAGE]: Entry<ActShowRequest>
+  [BUI_ACT_PAUSE_MESSAGE]: Entry<ActPauseRequest>
+  [BUI_ACT_TARGET_CLICK_MESSAGE]: Entry<ActTargetClickRequest>
+  [BUI_ACT_CARDS_MESSAGE]: Entry<ActCardsMessage>
+  [BUI_ACT_CARDS_REQUEST_MESSAGE]: Entry<ActCardsRequest, TaskCard[]>
+  [BUI_ACT_CARD_ACTION_MESSAGE]: Entry<ActCardActionRequest>
+
+  [BUI_CHAT_MESSAGE]: Entry<ChatMessage>
+  [BUI_CHAT_REQUEST_MESSAGE]: Entry<ChatRequest, ChatLine[]>
 
   [BUI_ANNOTATE_MESSAGE]: Entry<AnnotateMessageRequest, boolean>
   [BUI_ANNOTATE_ABORT_MESSAGE]: Entry<AnnotateAbortRequest>
@@ -239,10 +206,6 @@ interface MessageMap {
   [BUI_PANEL_ABORT_MESSAGE]: Entry<PanelAbortRequest>
   [BUI_PANEL_EVENT_MESSAGE]: Entry<PanelEventMessage>
 
-  [BUI_DISCOVERY_START_MESSAGE]: Entry<DiscoveryStartRequest>
-  [BUI_DISCOVERY_CANCEL_MESSAGE]: Entry<DiscoveryCancelRequest>
-  [BUI_DISCOVERY_EVENT_MESSAGE]: Entry<DiscoveryEventMessage>
-  [BUI_DISCOVERY_PARSE_MESSAGE]: Entry<DiscoveryParseRequest, PageSnapshot | null>
   [BUI_DISCOVERY_WORKER_CHECK_MESSAGE]: Entry<DiscoveryWorkerCheckRequest, WorkerKind>
   [BUI_DISCOVERY_WORKER_SNAPSHOT_MESSAGE]: Entry<DiscoveryWorkerSnapshotMessage>
 
@@ -271,6 +234,7 @@ interface MessageMap {
   [BUI_OFFSCREEN_STOP_AUDIO_MESSAGE]: Entry<OffscreenStopAudioMessage, Ack>
   [BUI_OFFSCREEN_FADE_MESSAGE]: Entry<Bare<typeof BUI_OFFSCREEN_FADE_MESSAGE>, Ack>
   [BUI_OFFSCREEN_CHIME_MESSAGE]: Entry<OffscreenChimeMessage, Ack>
+  [BUI_OFFSCREEN_CLIP_ENDED_MESSAGE]: Entry<OffscreenClipEndedMessage>
 
   [BUI_CAPTURE_PAGE_MESSAGE]: Entry<CapturePageRequest, CapturePageResponse>
 }

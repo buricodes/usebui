@@ -5,7 +5,7 @@ type DotProps = {
   hollow?: boolean
 }
 
-export function Dot({ colour = '#F5D33F', size = 7, blink, hollow }: DotProps) {
+export function Dot({ colour = '#FF9061', size = 7, blink, hollow }: DotProps) {
   const style = hollow
     ? { width: size, height: size, border: '1.5px solid rgba(255,255,255,.3)' }
     : { width: size, height: size, background: colour }

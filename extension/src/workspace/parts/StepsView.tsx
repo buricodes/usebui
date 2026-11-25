@@ -5,7 +5,7 @@ import type { PartViewProps } from './panelPart'
 
 const DOT_BY_STATUS: Record<StepStatus, { colour?: string; blink?: boolean; hollow?: boolean }> = {
   done: { colour: '#28C840' },
-  active: { colour: '#F5D33F', blink: true },
+  active: { colour: '#FF9061', blink: true },
   pending: { hollow: true },
 }
 

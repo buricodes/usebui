@@ -1,10 +1,11 @@
-import { listen } from '@/messaging'
+import { listen, notify } from '@/messaging'
 import { AUDIO_FADE_DURATION_S } from '@/const/voice'
 import { base64ToArrayBuffer } from '@/lib/audioEncoding'
 import { describeException } from '@/lib/backendError'
 import { synthChime } from '@/services/speech/chimes'
 import {
   BUI_OFFSCREEN_CHIME_MESSAGE,
+  BUI_OFFSCREEN_CLIP_ENDED_MESSAGE,
   BUI_OFFSCREEN_FADE_MESSAGE,
   BUI_OFFSCREEN_PLAY_MESSAGE,
   BUI_OFFSCREEN_STOP_AUDIO_MESSAGE,
@@ -41,6 +42,7 @@ async function play(
     source.connect(gain).connect(master)
     source.onended = () => {
       if (playing.get(id)?.source === source) playing.delete(id)
+      notify({ type: BUI_OFFSCREEN_CLIP_ENDED_MESSAGE, id })
     }
     playing.set(id, { source, gain, tabId })
     source.start()

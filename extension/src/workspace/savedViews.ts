@@ -1,9 +1,6 @@
-import type { ConversationList } from '@/services/conversations/protocol'
 import type { SavedConversation, SavedPanel } from '@/session/savedConversation'
 
 import type { PanelView } from './panelRun'
-import type { PanelTarget } from './panelShelf'
-import { panelMarkdown } from './panelText'
 
 const MAX_LISTED_PANELS = 40
 
@@ -41,23 +38,6 @@ export function allPanelViews(saved: SavedConversation[], live: PanelView[]): Pa
     .sort((a, b) => a.at - b.at)
     .map(viewOf)
   return [...kept, ...live].slice(-MAX_LISTED_PANELS)
-}
-
-export type PanelChange = { id?: string; previous: string }
-
-export function panelChangeFor(
-  target: PanelTarget,
-  liveViews: PanelView[],
-  list: ConversationList,
-): PanelChange | undefined {
-  const panel =
-    liveViews.find((view) => view.id === target.panelId) ??
-    list.conversations
-      .find((conversation) => conversation.id === target.conversationId)
-      ?.panels.find((saved) => saved.id === target.panelId)
-  if (!panel) return undefined
-  const previous = panelMarkdown(panel.parts, panel.citations ?? {}, panel.web ?? [])
-  return target.conversationId === list.currentId ? { id: panel.id, previous } : { previous }
 }
 
 export function emptyView(host: string): PanelView {

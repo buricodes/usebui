@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 
 import { deleteMemory, listMemories } from '@/services/memories/memoriesClient'
 import type { Memory } from '@/types/api/models.generated'
@@ -6,7 +6,7 @@ import type { Memory } from '@/types/api/models.generated'
 const LOAD_FAILED = "Couldn't load what you saved. Open Bui again to retry."
 const FORGET_FAILED = "Couldn't forget that just now. Try again."
 
-export function useMemories(shown: boolean) {
+export function useMemories() {
   const [memories, setMemories] = useState<Memory[] | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   const latest = useRef(0)
@@ -23,10 +23,6 @@ export function useMemories(shown: boolean) {
     [apply],
   )
   const refresh = useCallback(() => load(), [load])
-
-  useEffect(() => {
-    if (shown) refresh()
-  }, [shown, refresh])
 
   return {
     memories,

@@ -4,9 +4,11 @@ type UseVoiceShortcutOptions = {
   onTrigger: () => void
 }
 
-export const VOICE_SHORTCUT_WORDS = /mac/i.test(navigator.platform)
-  ? 'Command and Control'
-  : 'the Windows key and Control'
+const ON_MAC = /mac/i.test(navigator.platform)
+
+export const VOICE_SHORTCUT_WORDS = ON_MAC ? 'Command and Control' : 'the Windows key and Control'
+
+export const VOICE_SHORTCUT_KEYS = ON_MAC ? ['⌘', '⌃'] : ['Win', 'Ctrl']
 
 function isShortcut(event: KeyboardEvent): boolean {
   return event.key === 'Control' && event.metaKey

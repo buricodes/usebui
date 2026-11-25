@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest'
 
-import { boxArea, centreOf, clamp, distance, overlapArea, pathLength } from './geometry'
+import {
+  boxArea,
+  centreOf,
+  clamp,
+  distance,
+  overlapArea,
+  pathLength,
+  scaledToWidth,
+} from './geometry'
 
 describe('geometry', () => {
   it('clamps to the range', () => {
@@ -30,5 +38,10 @@ describe('geometry', () => {
 
   it('finds the centre', () => {
     expect(centreOf({ left: 10, top: 20, width: 100, height: 40 })).toEqual({ x: 60, y: 40 })
+  })
+
+  it('scales down to a maximum width, keeping the shape', () => {
+    expect(scaledToWidth(2560, 1600, 1280)).toEqual({ width: 1280, height: 800 })
+    expect(scaledToWidth(1000, 700, 1280)).toEqual({ width: 1000, height: 700 })
   })
 })

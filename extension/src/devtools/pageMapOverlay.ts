@@ -110,7 +110,7 @@ function describeAudit(audit: PageAudit): string {
     `reachable ${percent(scores.reachable)} (${audit.coveredRefs.length} behind something, pink)`,
     `fields named ${percent(scores.fieldsNamed)}`,
     `values shown ${percent(scores.fieldValuesShown)}`,
-    `text reaching Jev ${percent(scores.textCoverage)}`,
+    `text reaching Bui ${percent(scores.textCoverage)}`,
   ].join(' · ')
 }
 

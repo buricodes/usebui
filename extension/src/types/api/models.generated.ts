@@ -1,5 +1,69 @@
 import type { Info } from './apperr.generated'
 
+export interface ActRequest {
+  context: BrowserContext
+  sessionId: string
+  transcript?: string
+  goal?: string
+  steer?: string
+  round: number
+  done?: string[]
+  lastResult?: string
+  screenshot?: string
+  shotWidth?: number
+  shotHeight?: number
+  recentTurns?: ConversationTurn[]
+  tabs?: ActTab[]
+  gestures?: Gesture[]
+  activity?: SpokenActivity
+  background?: boolean
+  device?: Device
+}
+export interface SpokenActivity {
+  pageChanges?: PageChange[]
+  journey?: JourneyPage[]
+}
+export interface ActStep {
+  index: number
+  kind: ActKind
+  text?: string
+  ref?: string
+  value?: string
+  key?: string
+  url?: string
+  dy?: number
+  x?: number
+  y?: number
+  toRef?: string
+  toX?: number
+  toY?: number
+  count?: number
+  right?: boolean
+  tabId?: number
+}
+export interface ActTab {
+  id: number
+  title: string
+  url: string
+  active?: boolean
+}
+export interface ActAudio {
+  index: number
+  b64: string
+}
+export interface ActEnd {
+  next: boolean
+  goal?: string
+  summary?: string
+  steps: number
+  firstTokenMs: number
+  totalMs: number
+}
+export interface ActError {
+  stage: ErrorStage
+  message: string
+}
+
 export interface AnnotationBox {
   x: number
   y: number
@@ -95,248 +159,13 @@ export interface MediaSurface {
   time?: number
   duration?: number
 }
-export interface ContextVerification {
-  urlChanged: boolean
-  titleChanged: boolean
-  focusedElementChanged: boolean
-  dialogsChanged: boolean
-  contextChanged: boolean
-  fieldValueConfirmed?: boolean
-  targetFound?: boolean
-  trustedInput?: TrustedInputResult
-}
-export interface ObservationEvent {
-  type: ObservationEventType
-  label?: string
-}
-export interface BuiActionInput {
-  type: string
-  target?: string
-  value?: string
-  query?: string
-  text?: string
-  key?: string
-  to?: number
-}
-export interface LastInteraction {
-  userRequest: string
-  action?: BuiActionInput
-  verification?: ContextVerification
-  events?: ObservationEvent[]
-  contextChanges?: string[]
-  tripwires?: string[]
-  expected?: string
-  steps?: string[]
-  outcome?: string
-}
 export interface ConversationTurn {
   user: string
   bui: string
   page: string
   did?: string[]
 }
-export interface PendingReply {
-  unspokenText: string
-  pageTitle: string
-  offered?: boolean
-}
 
-export interface DecideRequest {
-  context: BrowserContext
-  userRequest: string
-  userWords?: string
-  lastInteraction?: LastInteraction
-  focusRefs?: string[]
-  selectedRefs?: string[]
-  taskId?: string
-  history?: string[]
-  plan?: string[]
-  memory?: string
-  needsLook?: string
-  recipes?: SiteRecipe[]
-  laterSteps?: string[]
-}
-export interface SiteRecipe {
-  task: string
-  steps: string[]
-}
-export interface TraceRequest {
-  taskId: string
-  event: string
-  text: string
-}
-export interface RankedChoice {
-  id: string
-  label: string
-  probability: number
-}
-export interface DecideResult {
-  isActionable: number
-  action: DecideAction
-  key?: PressKey
-  target?: string
-  confidence: number
-  goalProbability: number
-  stuckProbability: number
-  actionProbabilities?: { [key: string]: number }
-  targetConfidence: number
-  targetRanking?: RankedChoice[]
-  candidateCount: number
-  focused: boolean
-  goalDone: number
-  lastStepOk: number
-  multipleItems: number
-  itemCount?: string
-  stage?: string
-  blocker?: string
-  blockerConfidence: number
-  expected?: string
-  latencyMs: number
-  costUsd: number
-  inputTokens: number
-  source?: DecideSource
-  plan?: string[]
-  memory?: string
-  note?: string
-  elsewhere?: boolean
-  recipe?: SiteRecipe
-  recipeUsed?: string
-}
-export interface FormValue {
-  label: string
-  value: string
-}
-export interface FieldValueRequest {
-  goal: string
-  userWords?: string
-  fieldLabel: string
-  placeholder?: string
-  fieldKind?: string
-  values?: { [key: string]: string }
-  options?: string[]
-  range?: SliderRange
-  formValues?: FormValue[]
-  progress?: string[]
-}
-export interface SliderRange {
-  min: number
-  max: number
-  now: number
-  text?: string
-}
-export interface FieldValueResponse {
-  value: string
-}
-export interface FillPlanField {
-  ref: string
-  label: string
-  placeholder?: string
-  kind?: string
-  options?: string[]
-  required?: boolean
-}
-export interface FillPlanRequest {
-  goal: string
-  userWords?: string
-  values?: { [key: string]: string }
-  fields: FillPlanField[]
-  formValues?: FormValue[]
-  progress?: string[]
-}
-export interface FillPlanEntry {
-  ref: string
-  value: string
-}
-export interface FillPlanResponse {
-  fills: FillPlanEntry[]
-}
-export interface TaskStepsRequest {
-  goal: string
-  userWords?: string
-  values?: { [key: string]: string }
-}
-export interface TaskStepsResponse {
-  steps: string[]
-}
-export interface PlannedTaskSteps {
-  results: number
-  steps: string[]
-}
-
-export interface DiscoverHeading {
-  id: string
-  text: string
-  level: number
-}
-export interface DiscoverLink {
-  id: string
-  label: string
-  href: string
-  landmark: Landmark
-  path?: string
-  description?: string
-}
-export interface DiscoverPage {
-  url: string
-  title: string
-  headings: DiscoverHeading[]
-  text: string
-  links: DiscoverLink[]
-}
-export interface DiscoverStepRequest {
-  goal: string
-  synonyms?: string[]
-  page: DiscoverPage
-}
-export interface DiscoverStepResult {
-  isTarget: number
-  deadEnd: number
-  isRecordPage: number
-  section?: string
-  sectionProbability: number
-  linkProbabilities: { [key: string]: number }
-  noneProbability: number
-  latencyMs: number
-  costUsd: number
-  inputTokens: number
-}
-
-export const TurnTypeReply = 'reply'
-export const TurnTypeDoing = 'doing'
-export const TurnTypeAnnotate = 'annotate'
-export const TurnTypeDiscover = 'discover'
-export const TurnTypeBackgroundTask = 'background_task'
-export const TurnTypeOpen = 'open'
-export const TurnTypeResearch = 'research'
-export const TurnTypePanel = 'panel'
-export const TurnTypeShowPanel = 'show_panel'
-export const TurnTypeRemember = 'remember'
-export const TurnTypeForget = 'forget'
-export const TurnTypeWeb = 'web'
-export type TurnType =
-  | typeof TurnTypeReply
-  | typeof TurnTypeDoing
-  | typeof TurnTypeAnnotate
-  | typeof TurnTypeDiscover
-  | typeof TurnTypeBackgroundTask
-  | typeof TurnTypeOpen
-  | typeof TurnTypeResearch
-  | typeof TurnTypePanel
-  | typeof TurnTypeShowPanel
-  | typeof TurnTypeRemember
-  | typeof TurnTypeForget
-  | typeof TurnTypeWeb
-export const FinalActionSend = 'send'
-export const FinalActionPost = 'post'
-export const FinalActionSave = 'save'
-export const FinalActionDelete = 'delete'
-export const FinalActionInvite = 'invite'
-export type FinalAction =
-  | typeof FinalActionSend
-  | typeof FinalActionPost
-  | typeof FinalActionSave
-  | typeof FinalActionDelete
-  | typeof FinalActionInvite
 export const GestureKindPoint = 'point'
 export const GestureKindRegion = 'region'
 export const GestureKindLine = 'line'
@@ -355,55 +184,76 @@ export type GestureSurface =
   | typeof GestureSurfaceImage
   | typeof GestureSurfaceEmbed
   | typeof GestureSurfaceMixed
-export const TurnModeDemo = 'demo'
-export const TurnModeQuick = 'quick'
-export const TurnModeQuiet = 'quiet'
-export type TurnMode = typeof TurnModeDemo | typeof TurnModeQuick | typeof TurnModeQuiet
-export const AgentNameWren = 'Wren'
-export const AgentNameFig = 'Fig'
-export const AgentNameMoss = 'Moss'
-export const AgentNameAsh = 'Ash'
-export const AgentNameSable = 'Sable'
-export type AgentName =
-  | typeof AgentNameWren
-  | typeof AgentNameFig
-  | typeof AgentNameMoss
-  | typeof AgentNameAsh
-  | typeof AgentNameSable
-export type TaskType = string
-export const TaskTypeDownloadMarkdown: TaskType = 'download_markdown'
-export const JobStatusPending = 'pending'
-export const JobStatusRunning = 'running'
-export const JobStatusSucceeded = 'succeeded'
-export const JobStatusFailed = 'failed'
-export const JobStatusCancelled = 'cancelled'
-export type JobStatus =
-  | typeof JobStatusPending
-  | typeof JobStatusRunning
-  | typeof JobStatusSucceeded
-  | typeof JobStatusFailed
-  | typeof JobStatusCancelled
-export const ErrorStageSTT = 'stt'
 export const ErrorStageLLM = 'llm'
 export const ErrorStageTTS = 'tts'
-export const ErrorStageJob = 'job'
-export type ErrorStage =
-  typeof ErrorStageSTT | typeof ErrorStageLLM | typeof ErrorStageTTS | typeof ErrorStageJob
-export const TurnEventNameTranscript = 'transcript.final'
-export const TurnEventNameAcknowledgment = 'acknowledgment'
-export const TurnEventNameSentence = 'reply.sentence'
-export const TurnEventNameAudioChunk = 'audio.chunk'
-export const TurnEventNameAction = 'action'
-export const TurnEventNameError = 'error'
-export const TurnEventNameDone = 'done'
-export type TurnEventName =
-  | typeof TurnEventNameTranscript
-  | typeof TurnEventNameAcknowledgment
-  | typeof TurnEventNameSentence
-  | typeof TurnEventNameAudioChunk
-  | typeof TurnEventNameAction
-  | typeof TurnEventNameError
-  | typeof TurnEventNameDone
+export type ErrorStage = typeof ErrorStageLLM | typeof ErrorStageTTS
+export type TurnEventName = string
+export const TurnEventNameError: TurnEventName = 'error'
+export const ActEventNameStep = 'act.step'
+export const ActEventNameAudio = 'act.audio'
+export const ActEventNameError = 'act.error'
+export const ActEventNameEnd = 'act.end'
+export type ActEventName =
+  | typeof ActEventNameStep
+  | typeof ActEventNameAudio
+  | typeof ActEventNameError
+  | typeof ActEventNameEnd
+export const ActKindSay = 'say'
+export const ActKindPoint = 'point'
+export const ActKindClick = 'click'
+export const ActKindFill = 'fill'
+export const ActKindPress = 'press'
+export const ActKindScroll = 'scroll'
+export const ActKindOpen = 'open'
+export const ActKindWait = 'wait'
+export const ActKindDrag = 'drag'
+export const ActKindHover = 'hover'
+export const ActKindType = 'type'
+export const ActKindBack = 'back'
+export const ActKindForward = 'forward'
+export const ActKindTarget = 'target'
+export const ActKindNewTab = 'newtab'
+export const ActKindSwitchTab = 'switchtab'
+export const ActKindCloseTab = 'closetab'
+export const ActKindBackground = 'background'
+export const ActKindHandOff = 'handoff'
+export const ActKindDraw = 'draw'
+export const ActKindNext = 'next'
+export const ActKindDone = 'done'
+export type ActKind =
+  | typeof ActKindSay
+  | typeof ActKindPoint
+  | typeof ActKindClick
+  | typeof ActKindFill
+  | typeof ActKindPress
+  | typeof ActKindScroll
+  | typeof ActKindOpen
+  | typeof ActKindWait
+  | typeof ActKindDrag
+  | typeof ActKindHover
+  | typeof ActKindType
+  | typeof ActKindBack
+  | typeof ActKindForward
+  | typeof ActKindTarget
+  | typeof ActKindNewTab
+  | typeof ActKindSwitchTab
+  | typeof ActKindCloseTab
+  | typeof ActKindBackground
+  | typeof ActKindHandOff
+  | typeof ActKindDraw
+  | typeof ActKindNext
+  | typeof ActKindDone
+export const ActShapeUnderline = 'underline'
+export const ActShapeHighlight = 'highlight'
+export const ActShapeBox = 'box'
+export const ActShapeArrow = 'arrow'
+export const ActShapeNote = 'note'
+export type ActShape =
+  | typeof ActShapeUnderline
+  | typeof ActShapeHighlight
+  | typeof ActShapeBox
+  | typeof ActShapeArrow
+  | typeof ActShapeNote
 export const PanelEventNameStart = 'start'
 export const PanelEventNameActivity = 'activity'
 export const PanelEventNameWeb = 'web'
@@ -482,78 +332,6 @@ export const MediaKindImage = 'image'
 export const MediaKindEmbed = 'embed'
 export type MediaKind =
   typeof MediaKindVideo | typeof MediaKindCanvas | typeof MediaKindImage | typeof MediaKindEmbed
-export const ObservationEventTypeModalOpened = 'ModalOpened'
-export const ObservationEventTypeModalClosed = 'ModalClosed'
-export const ObservationEventTypeTargetNotFound = 'TargetNotFound'
-export const ObservationEventTypeFieldValueConfirmed = 'FieldValueConfirmed'
-export const ObservationEventTypeFieldValueNotConfirmed = 'FieldValueNotConfirmed'
-export type ObservationEventType =
-  | typeof ObservationEventTypeModalOpened
-  | typeof ObservationEventTypeModalClosed
-  | typeof ObservationEventTypeTargetNotFound
-  | typeof ObservationEventTypeFieldValueConfirmed
-  | typeof ObservationEventTypeFieldValueNotConfirmed
-export const LandmarkSidebar = 'sidebar'
-export const LandmarkTopNav = 'top nav'
-export const LandmarkBody = 'body'
-export const LandmarkFooter = 'footer'
-export type Landmark =
-  typeof LandmarkSidebar | typeof LandmarkTopNav | typeof LandmarkBody | typeof LandmarkFooter
-export const DecideActionPoint = 'point'
-export const DecideActionScroll = 'scroll'
-export const DecideActionClick = 'click'
-export const DecideActionFill = 'fill'
-export const DecideActionSearch = 'search'
-export const DecideActionPress = 'press'
-export const DecideActionCheck = 'check'
-export const DecideActionUncheck = 'uncheck'
-export const DecideActionBack = 'back'
-export const DecideActionSlide = 'slide'
-export const DecideActionDone = 'done'
-export type DecideAction =
-  | typeof DecideActionPoint
-  | typeof DecideActionScroll
-  | typeof DecideActionClick
-  | typeof DecideActionFill
-  | typeof DecideActionSearch
-  | typeof DecideActionPress
-  | typeof DecideActionCheck
-  | typeof DecideActionUncheck
-  | typeof DecideActionBack
-  | typeof DecideActionSlide
-  | typeof DecideActionDone
-export const DecideSourceJev = 'jev'
-export const DecideSourceNavigator = 'navigator'
-export type DecideSource = typeof DecideSourceJev | typeof DecideSourceNavigator
-export const PressKeyEnter = 'Enter'
-export const PressKeyEscape = 'Escape'
-export const PressKeyTab = 'Tab'
-export const PressKeyArrowDown = 'ArrowDown'
-export const PressKeyArrowUp = 'ArrowUp'
-export const PressKeyArrowLeft = 'ArrowLeft'
-export const PressKeyArrowRight = 'ArrowRight'
-export type PressKey =
-  | typeof PressKeyEnter
-  | typeof PressKeyEscape
-  | typeof PressKeyTab
-  | typeof PressKeyArrowDown
-  | typeof PressKeyArrowUp
-  | typeof PressKeyArrowLeft
-  | typeof PressKeyArrowRight
-export const TrustedInputResultDone = 'done'
-export const TrustedInputResultCancelled = 'cancelled'
-export const TrustedInputResultUnavailable = 'unavailable'
-export const TrustedInputResultBlocked = 'blocked'
-export const TrustedInputResultFailed = 'failed'
-export type TrustedInputResult =
-  | typeof TrustedInputResultDone
-  | typeof TrustedInputResultCancelled
-  | typeof TrustedInputResultUnavailable
-  | typeof TrustedInputResultBlocked
-  | typeof TrustedInputResultFailed
-export const FollowUpKindEnding = 'ending'
-export const FollowUpKindLookup = 'lookup'
-export type FollowUpKind = typeof FollowUpKindEnding | typeof FollowUpKindLookup
 export const PanelPartKindHeading = 'heading'
 export const PanelPartKindParagraph = 'paragraph'
 export const PanelPartKindList = 'list'
@@ -626,12 +404,6 @@ export const DeviceLinux = 'linux'
 export const DeviceChromeOS = 'chromeos'
 export type Device =
   typeof DeviceMac | typeof DeviceWindows | typeof DeviceLinux | typeof DeviceChromeOS
-export const ShortcutTalk = 'talk'
-export const ShortcutPoint = 'point'
-export const ShortcutPanel = 'panel'
-export const ShortcutClose = 'close'
-export type Shortcut =
-  typeof ShortcutTalk | typeof ShortcutPoint | typeof ShortcutPanel | typeof ShortcutClose
 
 export interface GestureRect {
   left: number
@@ -664,16 +436,6 @@ export interface Gesture {
   candidates: GestureCandidate[]
   closeUp?: string
   overview?: string
-}
-
-export interface JobStatusResponse {
-  id: number
-  agentName: AgentName
-  type: TaskType
-  status: JobStatus
-  result: unknown
-  error: string
-  progress: unknown
 }
 
 export interface Memory {
@@ -908,59 +670,26 @@ export interface SpeechRequest {
   text: string
 }
 
+export interface TraceRequest {
+  taskId: string
+  event: string
+  text: string
+}
+
 export interface RealtimeTokenResponse {
   token: string
 }
+export interface TranscribeRequest {
+  audio: string
+  contentType: string
+}
+export interface TranscribeResponse {
+  transcript: string
+}
 
-export interface TranscriptEvent {
-  text: string
-}
-export interface ReplySentenceEvent {
-  index: number
-  text: string
-  refs?: string[]
-  keys?: Shortcut[]
-}
-export interface AudioChunkEvent {
-  sentenceIndex: number
-  seq: number
-  mime: string
-  b64: string
-}
-export interface AcknowledgmentEvent {
-  text: string
-  mime: string
-  b64: string
-}
-export interface TurnAction {
-  type: TurnType
-  text?: string
-  goal?: string
-  synonyms?: string[]
-  values?: TextValues
-  finalAction?: FinalAction
-  mode?: TurnMode
-  answerAfter?: string
-  url?: string
-  refs?: RefList
-}
-export interface ActionEvent extends TurnAction {
-  agentName?: AgentName
-  jobId?: number
-  taskType?: TaskType
-}
 export interface ErrorEvent extends Info {
   stage: ErrorStage
   message: string
-}
-export interface PendingJobStatus {
-  jobId: number
-  status: JobStatus
-}
-export interface DoneEvent {
-  totalSentences: number
-  summary?: string
-  pendingJob?: PendingJobStatus
 }
 export interface PageChange {
   atMs: number
@@ -975,44 +704,6 @@ export interface JourneyPage {
   content?: ContextNode
   changes?: PageChange[]
 }
-export interface TurnPayload {
-  context: BrowserContext
-  transcript?: string
-  clientSttMs?: number
-  historySummary?: string
-  recentTurns?: ConversationTurn[]
-  lastInteraction?: LastInteraction
-  gestureCandidates?: GestureCandidate[]
-  gestures?: Gesture[]
-  pendingReply?: PendingReply
-  pageChanges?: PageChange[]
-  journey?: JourneyPage[]
-  proactive?: boolean
-  pendingJobId?: number
-  followUp?: TaskFollowUp
-  panels?: KeptPanel[]
-  device?: Device
-}
-export interface KeptPanelPart {
-  ref: string
-  kind: PanelPartKind
-  label: string
-}
-export interface KeptPanel {
-  ref: string
-  goal: string
-  ago: string
-  page?: string
-  parts?: KeptPanelPart[]
-}
-export interface TaskFollowUp {
-  question: string
-  kind?: FollowUpKind
-  pages?: ResearchedPage[]
-  notOnSite?: boolean
-}
-export type RefList = string[]
-export type TextValues = { [key: string]: string }
 export interface ResearchedPage {
   url: string
   title: string

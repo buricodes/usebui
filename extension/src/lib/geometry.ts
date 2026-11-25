@@ -55,3 +55,12 @@ export function isFullyOnScreen(box: Box): boolean {
     box.right <= window.innerWidth
   )
 }
+
+export function scaledToWidth(
+  width: number,
+  height: number,
+  maxWidth: number,
+): { width: number; height: number } {
+  if (width <= maxWidth) return { width, height }
+  return { width: maxWidth, height: Math.round((height * maxWidth) / width) }
+}

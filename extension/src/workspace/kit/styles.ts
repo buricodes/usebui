@@ -27,7 +27,7 @@ export const BUTTON_VARIANTS = {
 export type ButtonVariant = keyof typeof BUTTON_VARIANTS
 
 const CHIP_TONES = {
-  accent: 'bg-[#F5D33F] text-[#1a1a1a]',
+  accent: 'bg-[#FF9061]/14 text-[#FFB38A]',
   onAccent: 'bg-black/14',
   quiet: 'bg-white/10 text-white/70',
 }

@@ -2,7 +2,6 @@ import type { ContextNode } from '@/types/browserContext'
 
 import { truncate } from '@/lib/text'
 
-import { flattenTree } from './domTree'
 import type { ContextSnapshot } from './domTree'
 
 type ContextChangeKind = 'added' | 'removed' | 'changed'
@@ -163,7 +162,6 @@ export function diffContextSnapshots(
 const MODEL_PREVIEW_LIMIT = 15
 const MODEL_MAX_LINES = 20
 const MODEL_MAX_LINE_CHARS = 300
-const POPUP_LEAF_ROLES = new Set(['option', 'menuitem'])
 
 function withRef(node: ContextNode): string {
   const label = describeNodeLabel(node)
@@ -198,28 +196,4 @@ export function formatChangesForModel(changes: ContextChange[]): string[] {
   const extra = ordered.length - lines.length
   if (extra > 0) lines.push(`+${extra} other changes elsewhere on the page`)
   return lines
-}
-
-function collectRefs(node: ContextNode): string[] {
-  return flattenTree(node).flatMap((child) => (child.ref ? [child.ref] : []))
-}
-
-function countPopupLeaves(node: ContextNode): number {
-  let count = POPUP_LEAF_ROLES.has(node.role) ? 1 : 0
-  for (const child of node.children ?? []) count += countPopupLeaves(child)
-  return count
-}
-
-export function findFocusRefs(changes: ContextChange[], openedByAction = false): string[] {
-  const refs: string[] = []
-  for (const change of changes) {
-    if (change.kind !== 'added') continue
-    const added = collectRefs(change.node)
-    const isPopup =
-      change.node.role === 'dialog' ||
-      countPopupLeaves(change.node) >= 2 ||
-      (openedByAction && added.length >= 2)
-    if (isPopup) refs.push(...added)
-  }
-  return refs.length >= 2 ? Array.from(new Set(refs)) : []
 }

@@ -97,3 +97,20 @@ describe('waitForSettle and the page own requests', () => {
     expect(settled.waitedMs).toBeLessThan(2000)
   })
 })
+
+describe('waitForSettle after a step that showed nothing', () => {
+  it('reads the page as soon as it starts changing', async () => {
+    mount('<div id="page"></div>')
+    setTimeout(() => document.getElementById('page')?.append('loaded'), 600)
+    const settled = await waitForSettle(location.href, 3000)
+    expect(settled.waitedMs).toBeGreaterThanOrEqual(600)
+    expect(settled.waitedMs).toBeLessThan(2000)
+  })
+
+  it('gives up waiting for a change that never comes', async () => {
+    mount('<div></div>')
+    const settled = await waitForSettle(location.href, 1000)
+    expect(settled.waitedMs).toBeGreaterThanOrEqual(1000)
+    expect(settled.waitedMs).toBeLessThan(1600)
+  })
+})

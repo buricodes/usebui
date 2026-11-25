@@ -1,5 +1,6 @@
 import { isVisible } from '@/browser/dom'
-import type { PressKey } from '@/types/api/models.generated'
+
+type PressKey = 'Enter' | 'Escape' | 'Tab' | 'ArrowDown' | 'ArrowUp' | 'ArrowLeft' | 'ArrowRight'
 
 const KEY_CODES: Record<PressKey, number> = {
   Enter: 13,
@@ -10,6 +11,10 @@ const KEY_CODES: Record<PressKey, number> = {
   ArrowLeft: 37,
   ArrowRight: 39,
 }
+export function isPressKey(key: string): key is PressKey {
+  return key in KEY_CODES
+}
+
 const TABBABLE_SELECTOR =
   'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"]), [contenteditable="true"]'
 
@@ -34,7 +39,7 @@ function focusNext(from: HTMLElement) {
   tabbable[tabbable.indexOf(from) + 1]?.focus()
 }
 
-export function enterActivates(element: HTMLElement): HTMLElement | HTMLFormElement | null {
+function enterActivates(element: HTMLElement): HTMLElement | HTMLFormElement | null {
   if (element instanceof HTMLButtonElement || element instanceof HTMLAnchorElement) return element
   return element instanceof HTMLInputElement ? element.form : null
 }

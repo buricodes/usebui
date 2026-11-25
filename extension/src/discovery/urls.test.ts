@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { isCrawlable, isSafeToRead, normalizeUrl, urlTemplate } from './urls'
+import { isCrawlable, isSafeToRead, normalizeUrl } from './urls'
 
 describe('normalizeUrl', () => {
   it('drops tracking parameters, sorts the rest and trims a trailing slash', () => {
@@ -46,18 +46,6 @@ describe('isCrawlable', () => {
     expect(isCrawlable('https://other.com/docs', origin)).toBe(false)
     expect(isCrawlable(`${origin}/report.pdf`, origin)).toBe(false)
     expect(isCrawlable(`${origin}/invoices`, origin)).toBe(true)
-  })
-})
-
-describe('urlTemplate', () => {
-  it('replaces ids with a placeholder', () => {
-    expect(urlTemplate('https://a.com/homes/42/logs?entry=1234')).toBe(
-      'https://a.com/homes/:id/logs?entry=%3Aid',
-    )
-  })
-
-  it('returns null when the page has no id', () => {
-    expect(urlTemplate('https://a.com/settings/billing')).toBeNull()
   })
 })
 

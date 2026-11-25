@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { runTrustedInput } from './session'
+import { holdDebugger, releaseDebugger, runTrustedInput } from './session'
 
 const sent: string[] = []
 const detached = vi.fn(async () => undefined)
@@ -42,5 +42,18 @@ describe('runTrustedInput', () => {
       throw new Error('Cannot attach to this target')
     }
     expect(await runTrustedInput(1, [{ kind: 'selectAll' }])).toBe('unavailable')
+  })
+
+  it('keeps one attachment while held and detaches once on release', async () => {
+    const attached = vi.fn(async () => undefined)
+    attach = attached
+    expect(await holdDebugger(2)).toBe(true)
+    await runTrustedInput(2, [{ kind: 'click', point: { x: 1, y: 2 } }])
+    await runTrustedInput(2, [{ kind: 'key', key: 'Enter' }])
+    expect(attached).toHaveBeenCalledTimes(1)
+    expect(detached).not.toHaveBeenCalled()
+    await releaseDebugger(2)
+    await releaseDebugger(2)
+    expect(detached).toHaveBeenCalledTimes(1)
   })
 })

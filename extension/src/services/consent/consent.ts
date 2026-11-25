@@ -14,11 +14,15 @@ export async function giveConsent(): Promise<void> {
   await chrome.storage.local.set({ [CONSENT_KEY]: true })
 }
 
+export function openWelcomePage(): void {
+  void trySend({ type: BUI_OPEN_WELCOME_MESSAGE })
+}
+
 export function withConsent(run: () => void | Promise<void>): () => void {
   return () => {
     void hasConsent().then((agreed) => {
       if (agreed) return void run()
-      void trySend({ type: BUI_OPEN_WELCOME_MESSAGE })
+      openWelcomePage()
     })
   }
 }

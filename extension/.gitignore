@@ -32,7 +32,6 @@ dist-ssr
 approach.md
 
 # local design/animation scratch pages, not shipped or reviewed
-src/dev-preview/
 
 # local Claude Code session state
 .claude/

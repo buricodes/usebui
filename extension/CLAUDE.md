@@ -18,3 +18,8 @@ still to do.
   as TypeScript unions.
 - Extension only additions stay in TypeScript, next to the generated type they extend (for example the
   `network`, `extension` and `microphone` error reasons in `src/lib/backendError.ts`).
+
+## Project memory
+Before working, read `~/Documents/Obsidian Vault/Projects/Bui/Bui.md`.
+When you finish a task, update its "Current state", "Next step" (and the `next_step` property) and "Log" sections.
+Write any new notes of your own into `~/Documents/Obsidian Vault/Agent/`, not elsewhere in the vault.

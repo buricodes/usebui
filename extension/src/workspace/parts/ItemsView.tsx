@@ -1,8 +1,9 @@
-import type { PanelItem } from '@/types/api/models.generated'
+import type { MetricFigure, PanelItem } from '@/types/api/models.generated'
 
-import { Chip, Figures, Text, textClass } from '../kit'
+import { Chip, Text, textClass } from '../kit'
 import { PanelImage } from './PanelImage'
 import { RichText } from './RichText'
+import { onlyCitations } from './textRuns'
 import type { PartViewProps } from './panelPart'
 
 function ItemTitle({ item }: { item: PanelItem }) {
@@ -24,7 +25,25 @@ function ItemTitle({ item }: { item: PanelItem }) {
   )
 }
 
+function InlineFacts({ facts }: { facts: MetricFigure[] }) {
+  return (
+    <div className="flex flex-wrap items-baseline gap-x-5 gap-y-1 pt-0.5">
+      {facts.map((fact) => (
+        <span key={fact.label} className="flex items-baseline gap-1.5">
+          <Text variant="meta" tone="faint">
+            {fact.label}
+          </Text>
+          <Text variant="smallEmphasis" tone="strong">
+            {fact.value}
+          </Text>
+        </span>
+      ))}
+    </div>
+  )
+}
+
 function ItemRow({ item }: { item: PanelItem }) {
+  const sourceOnly = item.text ? onlyCitations(item.text) : false
   return (
     <div className="flex gap-4 border-b border-solid border-white/10 pb-5 last:border-b-0 last:pb-0">
       {item.image && (
@@ -36,19 +55,22 @@ function ItemRow({ item }: { item: PanelItem }) {
       )}
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
         <div className="flex items-start justify-between gap-3">
-          <ItemTitle item={item} />
+          <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+            <ItemTitle item={item} />
+            {sourceOnly && item.text && <RichText text={item.text.trim()} />}
+          </span>
           {item.chip && (
             <Chip tone="accent" className="flex-none">
               {item.chip}
             </Chip>
           )}
         </div>
-        {item.text && (
+        {item.text && !sourceOnly && (
           <Text as="p" variant="body" tone="body">
             <RichText text={item.text} />
           </Text>
         )}
-        {item.facts && item.facts.length > 0 && <Figures figures={item.facts} className="pt-0.5" />}
+        {item.facts && item.facts.length > 0 && <InlineFacts facts={item.facts} />}
       </div>
     </div>
   )

@@ -20,3 +20,34 @@ export function visibleRows(rows: string[][], expanded: boolean) {
   if (expanded || rows.length <= FOLD_AFTER) return { rows, hidden: 0 }
   return { rows: rows.slice(0, FOLDED_ROWS), hidden: rows.length - FOLDED_ROWS }
 }
+
+export type TableSort = { column: number; ascending: boolean }
+
+function cellNumber(cell: string): number {
+  const number = Number.parseFloat(cell.replace(/[^\d.-]/g, ''))
+  return Number.isNaN(number) ? Number.NEGATIVE_INFINITY : number
+}
+
+export function sortRows(rows: string[][], sort: TableSort | null, numeric: boolean): string[][] {
+  if (!sort) return rows
+  const { column, ascending } = sort
+  const direction = ascending ? 1 : -1
+  return [...rows].sort((a, b) => {
+    const left = a[column] ?? ''
+    const right = b[column] ?? ''
+    const order = numeric
+      ? cellNumber(left) - cellNumber(right)
+      : left.localeCompare(right, 'en-GB')
+    return order * direction
+  })
+}
+
+export function nextSort(
+  current: TableSort | null,
+  column: number,
+  numeric: boolean,
+): TableSort | null {
+  if (current?.column !== column) return { column, ascending: !numeric }
+  if (current.ascending === !numeric) return { column, ascending: numeric }
+  return null
+}

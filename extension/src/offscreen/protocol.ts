@@ -14,6 +14,7 @@ export const BUI_OFFSCREEN_PLAY_MESSAGE = 'bui/offscreen-audio-play'
 export const BUI_OFFSCREEN_STOP_AUDIO_MESSAGE = 'bui/offscreen-audio-stop'
 export const BUI_OFFSCREEN_FADE_MESSAGE = 'bui/offscreen-audio-fade'
 export const BUI_OFFSCREEN_CHIME_MESSAGE = 'bui/offscreen-audio-chime'
+export const BUI_OFFSCREEN_CLIP_ENDED_MESSAGE = 'bui/offscreen-audio-ended'
 
 export type OffscreenStartMessage = { type: typeof BUI_OFFSCREEN_START_MESSAGE; tabId: number }
 
@@ -37,3 +38,8 @@ export type OffscreenStopAudioMessage = {
 export type OffscreenChimeMessage = { type: typeof BUI_OFFSCREEN_CHIME_MESSAGE; kind: ChimeKind }
 
 export type ClipReply = { ok: true; durationS: number } | { ok: false; error: string }
+
+export type OffscreenClipEndedMessage = {
+  type: typeof BUI_OFFSCREEN_CLIP_ENDED_MESSAGE
+  id: string
+}

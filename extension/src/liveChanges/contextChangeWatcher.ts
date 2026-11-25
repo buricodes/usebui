@@ -1,9 +1,10 @@
 import { buildContextSnapshot } from '@/browser/context/domTree'
 import type { ContextSnapshot } from '@/browser/context/domTree'
 import { diffContextSnapshots } from '@/browser/context/diffContext'
+import type { PageChange } from '@/types/api/models.generated'
 
 import { toPageChanges } from './pageChangeLog'
-import type { PageChange, PageChangeEntry } from './pageChangeLog'
+import type { PageChangeEntry } from './pageChangeLog'
 
 const MAX_LOG_ENTRIES = 300
 const DEBOUNCE_MS = 400

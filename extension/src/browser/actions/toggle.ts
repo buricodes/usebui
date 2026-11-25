@@ -94,16 +94,16 @@ async function changedFrom(
 
 export async function clickUntilToggled(
   clicked: HTMLElement,
-  click = () => clickAtCentre(clicked),
+  click: () => void | Promise<void> = () => clickAtCentre(clicked),
 ): Promise<boolean> {
   const source = toggleSource(clicked)
   if (!source) {
-    click()
+    await click()
     return true
   }
   const before = toggleState(source)
   const url = location.href
-  click()
+  await click()
   if (
     (source.matches(RADIO) && before === 'true') ||
     (await changedFrom(source, before, FIRST_CHANGE_WAIT_MS, url))

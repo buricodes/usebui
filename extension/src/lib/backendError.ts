@@ -6,7 +6,7 @@ type ClientOnlyReason = 'network' | 'extension' | 'microphone'
 
 type BackendErrorReason = Reason | ClientOnlyReason
 
-const ERROR_STAGES = valuesOf<ErrorStage>({ stt: true, llm: true, tts: true, job: true })
+const ERROR_STAGES = valuesOf<ErrorStage>({ llm: true, tts: true })
 
 export type BackendError = Omit<Info, 'reason'> & {
   reason: BackendErrorReason

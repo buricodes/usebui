@@ -35,10 +35,6 @@ export function showErrorNotice(error: BackendError, spokenText?: string) {
   publish({ id: crypto.randomUUID(), error, unspokenText })
 }
 
-export function setUnspokenText(text: string) {
-  if (current) publish({ ...current, unspokenText: text })
-}
-
 export function dismissErrorNotice(id?: string) {
   if (!current || (id && current.id !== id)) return
   publish(null)

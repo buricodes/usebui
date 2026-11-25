@@ -6,7 +6,7 @@ import tseslint from 'typescript-eslint'
 import eslintConfigPrettier from 'eslint-config-prettier'
 
 export default tseslint.config(
-  { ignores: ['dist', 'dist-dev', 'node_modules', '*.tsbuildinfo', 'src/dev-preview'] },
+  { ignores: ['dist', 'dist-dev', 'node_modules', '*.tsbuildinfo'] },
   {
     files: ['**/*.{ts,tsx}'],
     extends: [js.configs.recommended, ...tseslint.configs.recommended, reactRefresh.configs.vite],

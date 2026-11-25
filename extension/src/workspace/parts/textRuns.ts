@@ -30,3 +30,11 @@ export function splitCitations(text: string): CitedRun[] {
 export function replaceCitations(text: string, write: (ids: string[]) => string): string {
   return text.replace(CITATION_MARKER, (_marker, ids: string) => write(idsOf(ids)))
 }
+
+export function onlyCitations(text: string): boolean {
+  const runs = splitCitations(text)
+  return (
+    runs.some((run) => 'cite' in run) &&
+    runs.every((run) => 'cite' in run || run.text.replace(/[\s.,;:]/g, '') === '')
+  )
+}
