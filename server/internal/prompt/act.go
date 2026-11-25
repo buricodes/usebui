@@ -10,15 +10,12 @@ import (
 	"server-bui/internal/models"
 )
 
-const ActPromptVersion = "v16"
+const ActPromptVersion = "v19"
 
 var ActSystemInstruction = text("act.md")
 
-func ComposeActMessage(req models.ActRequest, hasScreenshot bool, known ...models.Memory) string {
+func ComposeActMessage(req models.ActRequest, hasScreenshot bool, extras ActExtras) string {
 	sections := []string{actRoundHeader(req)}
-	if req.Background {
-		sections = append(sections, actBackgroundLine)
-	}
 	if len(req.Done) > 0 {
 		sections = append(sections, "What you already did, oldest first:\n"+numbered(req.Done))
 	}
@@ -37,8 +34,11 @@ func ComposeActMessage(req models.ActRequest, hasScreenshot bool, known ...model
 	if len(req.RecentTurns) > 0 {
 		sections = append(sections, actConversation(req.RecentTurns))
 	}
-	if len(known) > 0 {
-		sections = append(sections, FormatMemories(known))
+	if len(extras.Memories) > 0 {
+		sections = append(sections, FormatMemories(extras.Memories))
+	}
+	if len(extras.Helpers) > 0 {
+		sections = append(sections, formatHelpers(extras.Helpers))
 	}
 	if name, ok := deviceNames[req.Device]; ok {
 		sections = append(sections, "The user's device: "+name+".")
@@ -78,7 +78,6 @@ func actScreenshotLine(width, height int) string {
 
 const (
 	actNoScreenshotLine = "No screenshot this round: the tab is not drawn on screen. Work from the page map and use refs; [x, y] targets are not available."
-	actBackgroundLine   = "This is a background task in its own tab. The user is doing something else, so speak rarely: no opening line, say only the final result or a blocker. Do not ask questions part way unless you are blocked. Finish with done and a clear summary of the result."
 	actMaxTabs          = 15
 	actTabTitleRunes    = 60
 	actRecentTurns      = 4

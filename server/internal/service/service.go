@@ -5,6 +5,7 @@ import (
 	"server-bui/internal/models"
 	"server-bui/internal/repo"
 	"server-bui/internal/service/act"
+	"server-bui/internal/service/agents"
 	"server-bui/internal/service/ai"
 	"server-bui/internal/service/elevenlabs"
 	"server-bui/internal/service/memory"
@@ -20,6 +21,7 @@ import (
 
 type Container struct {
 	ActService      *act.Service
+	AgentsService   *agents.Service
 	AIService       *ai.AIService
 	AnnotateService *ai.AnnotateService
 	PanelService    *panel.Service
@@ -37,6 +39,7 @@ type Deps struct {
 	AI           *ai.AIService
 	Annotate     *ai.AnnotateService
 	Act          *act.Service
+	Agents       *agents.Service
 	ElevenLabs   *elevenlabs.Client
 	Dodo         dodo.Settings
 	PlanProducts map[string]models.PlanName
@@ -46,9 +49,11 @@ func NewServiceContainer(d Deps) *Container {
 	memories := memory.NewService(d.Queries, d.AI.Fast)
 	if d.Act != nil {
 		d.Act.UseMemories(memories)
+		d.Act.UseHelpers(d.Agents)
 	}
 	return &Container{
 		ActService:      d.Act,
+		AgentsService:   d.Agents,
 		AIService:       d.AI,
 		AnnotateService: d.Annotate,
 		PanelService:    panel.NewService(d.AI.Panel, panel.WebLimitsFrom(global.Config.Panel)),

@@ -42,17 +42,21 @@ func main() {
 	pool := initialize.Database()
 	defer pool.Close()
 	elevenLabs := initialize.ElevenLabs()
+	queries := repo.New(pool)
 	services := service.NewServiceContainer(service.Deps{
-		Queries:      repo.New(pool),
+		Queries:      queries,
 		Pool:         pool,
 		AI:           initialize.AI(),
 		Annotate:     initialize.Annotate(),
 		ElevenLabs:   elevenLabs,
 		Act:          initialize.Act(elevenLabs),
+		Agents:       initialize.Agents(queries),
 		Dodo:         payments.Dodo,
 		PlanProducts: payments.Products,
 	})
 	defer services.ActService.Close()
+	defer services.AgentsService.Close()
+	services.AgentsService.Resume(context.Background())
 
 	middlewares := middlewares.NewMiddlewareContainer(services)
 	controllers := controller.NewContainer(services, clerkWebhookSecret)

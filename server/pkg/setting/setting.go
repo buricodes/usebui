@@ -84,6 +84,20 @@ const (
 	ActBrainAPI       = "api"
 )
 
+type AgentsSettings struct {
+	Model             string `yaml:"model"`
+	Effort            string `yaml:"effort"`
+	MaxTokens         int    `yaml:"maxTokens"`
+	MaxSteps          int    `yaml:"maxSteps"`
+	WallMinutes       int    `yaml:"wallMinutes"`
+	WebSearches       int    `yaml:"webSearches"`
+	WebFetches        int    `yaml:"webFetches"`
+	WebFetchTokens    int    `yaml:"webFetchTokens"`
+	AnswerWaitMinutes int    `yaml:"answerWaitMinutes"`
+	MaxRunning        int    `yaml:"maxRunning"`
+	TimeoutSeconds    int    `yaml:"timeoutSeconds"`
+}
+
 type LoggingSettings struct {
 	Dir         string `yaml:"dir"`
 	UserContent bool   `yaml:"-"`
@@ -125,6 +139,7 @@ type Config struct {
 	Annotate   AnnotateSettings   `yaml:"annotate"`
 	Panel      PanelSettings      `yaml:"panel"`
 	Act        ActSettings        `yaml:"act"`
+	Agents     AgentsSettings     `yaml:"agents"`
 	Logging    LoggingSettings    `yaml:"logging"`
 	Payments   PaymentsSettings   `yaml:"payments"`
 }

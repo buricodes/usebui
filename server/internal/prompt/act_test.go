@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"server-bui/internal/models"
 )
@@ -16,7 +17,7 @@ func TestComposeActMessageKeepsOnlyRecentTurnsShort(t *testing.T) {
 		{User: "u4", Bui: strings.Repeat("x", 500), Page: "Inbox"},
 		{User: "open the first invoice", Bui: "Opened the Xero one."},
 	}
-	message := ComposeActMessage(models.ActRequest{Transcript: "and the second one?", RecentTurns: turns}, false)
+	message := ComposeActMessage(models.ActRequest{Transcript: "and the second one?", RecentTurns: turns}, false, ActExtras{})
 	for _, want := range []string{"Recent conversation, oldest first:", `User: "u2"`, `On "Inbox":`, `Bui: "Opened the Xero one."`, `The user just said: "and the second one?"`} {
 		if !strings.Contains(message, want) {
 			t.Errorf("missing %q in:\n%s", want, message)
@@ -28,7 +29,7 @@ func TestComposeActMessageKeepsOnlyRecentTurnsShort(t *testing.T) {
 }
 
 func TestComposeActMessageSteer(t *testing.T) {
-	message := ComposeActMessage(models.ActRequest{Round: 2, Goal: "open the invoice email", Steer: "no, the second one", Done: []string{`said "Which one?"`}}, false)
+	message := ComposeActMessage(models.ActRequest{Round: 2, Goal: "open the invoice email", Steer: "no, the second one", Done: []string{`said "Which one?"`}}, false, ActExtras{})
 	for _, want := range []string{`The goal so far: "open the invoice email"`, `1. said "Which one?"`, `The user just said: "no, the second one"`} {
 		if !strings.Contains(message, want) {
 			t.Errorf("missing %q in:\n%s", want, message)
@@ -36,7 +37,7 @@ func TestComposeActMessageSteer(t *testing.T) {
 	}
 }
 
-func TestComposeActMessageTabsBackgroundAndGestures(t *testing.T) {
+func TestComposeActMessageTabsAndGestures(t *testing.T) {
 	tabs := []models.ActTab{{ID: 12, Title: "Gmail - Inbox", Active: true}, {ID: 15, Title: strings.Repeat("Jira board ", 20)}}
 	for i := 0; i < 20; i++ {
 		tabs = append(tabs, models.ActTab{ID: 100 + i, Title: "Other"})
@@ -46,11 +47,10 @@ func TestComposeActMessageTabsBackgroundAndGestures(t *testing.T) {
 	req := models.ActRequest{
 		Transcript: "what is this?",
 		Tabs:       tabs,
-		Background: true,
 		Gestures:   []models.Gesture{{Kind: models.GestureKindRegion, CircledText: "Flexispot E7"}},
 	}
-	message := ComposeActMessage(req, false)
-	for _, want := range []string{"Tabs: [12] Gmail - Inbox, [15] Jira board", "[119] Other (current)", "and 7 more", "This is a background task in its own tab.", `Exact words inside it: "Flexispot E7"`} {
+	message := ComposeActMessage(req, false, ActExtras{})
+	for _, want := range []string{"Tabs: [12] Gmail - Inbox, [15] Jira board", "[119] Other (current)", "and 7 more", `Exact words inside it: "Flexispot E7"`} {
 		if !strings.Contains(message, want) {
 			t.Errorf("missing %q in:\n%s", want, message)
 		}
@@ -62,21 +62,21 @@ func TestComposeActMessageTabsBackgroundAndGestures(t *testing.T) {
 
 func TestARoundWithoutAScreenshotSaysSo(t *testing.T) {
 	req := models.ActRequest{Transcript: "find the price", ShotWidth: 1280, ShotHeight: 579}
-	if !strings.Contains(ComposeActMessage(req, false), actNoScreenshotLine) {
+	if !strings.Contains(ComposeActMessage(req, false, ActExtras{}), actNoScreenshotLine) {
 		t.Fatal("a round without a screenshot should say there is none")
 	}
-	if strings.Contains(ComposeActMessage(req, true), actNoScreenshotLine) {
+	if strings.Contains(ComposeActMessage(req, true, ActExtras{}), actNoScreenshotLine) {
 		t.Fatal("a round with a screenshot should not say there is none")
 	}
 }
 
 func TestComposeActMessageMemories(t *testing.T) {
 	known := []models.Memory{{Kind: models.MemoryKindAboutMe, Personal: true, Title: "Home town", Content: "Pune"}}
-	message := ComposeActMessage(models.ActRequest{Transcript: "find cafes near me"}, false, known...)
+	message := ComposeActMessage(models.ActRequest{Transcript: "find cafes near me"}, false, ActExtras{Memories: known})
 	if !strings.Contains(message, "What the user asked you to remember:") || !strings.Contains(message, "Home town: Pune") {
 		t.Fatalf("memories missing from the round message:\n%s", message)
 	}
-	if strings.Contains(ComposeActMessage(models.ActRequest{Transcript: "hi"}, false), "remember") {
+	if strings.Contains(ComposeActMessage(models.ActRequest{Transcript: "hi"}, false, ActExtras{}), "remember") {
 		t.Fatal("memory section shown with no memories")
 	}
 }
@@ -96,7 +96,7 @@ func TestComposeActMessageSpokenActivity(t *testing.T) {
 			PageChanges: []models.PageChange{{AtMs: 3400, Line: "appeared: alert \"Out of stock\""}},
 		},
 	}
-	message := ComposeActMessage(req, true)
+	message := ComposeActMessage(req, true, ActExtras{})
 	for _, want := range []string{
 		`Page 1, from 0.0 s: "Search" (shop.test/search), passed through`,
 		`Page 2, from 1.2 s: "Flexispot E7" (shop.test/e7)`,
@@ -111,7 +111,25 @@ func TestComposeActMessageSpokenActivity(t *testing.T) {
 	if strings.Contains(message, "Desk 40") {
 		t.Error("journey page content not clipped")
 	}
-	if strings.Contains(ComposeActMessage(models.ActRequest{Transcript: "hi"}, true), "while the user was speaking") {
+	if strings.Contains(ComposeActMessage(models.ActRequest{Transcript: "hi"}, true, ActExtras{}), "while the user was speaking") {
 		t.Error("no activity should add no section")
+	}
+}
+
+func TestComposeActMessageHelpers(t *testing.T) {
+	helpers := []HelperBrief{
+		{ID: "a1", Label: "Desks", Status: models.AgentStatusRunning, Now: "Compare prices"},
+		{ID: "b2", Label: "Pi price", Status: models.AgentStatusWaiting, Question: "Which shop?"},
+		{ID: "c3", Label: "Flights", Status: models.AgentStatusDone, Result: "Tuesday is cheapest.", Since: 3 * time.Minute},
+	}
+	message := ComposeActMessage(models.ActRequest{Transcript: "how's it going"}, true, ActExtras{Helpers: helpers})
+	for _, want := range []string{
+		"- [a1] Desks: working, now: Compare prices",
+		`- [b2] Pi price: waiting for the user to answer "Which shop?"`,
+		"- [c3] Flights: finished 3 min ago: Tuesday is cheapest.",
+	} {
+		if !strings.Contains(message, want) {
+			t.Errorf("missing %q in:\n%s", want, message)
+		}
 	}
 }

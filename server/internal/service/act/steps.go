@@ -42,7 +42,6 @@ var stepKeys = []stepKey{
 	{"newTab", ignoreView(urlStep(models.ActKindNewTab, "newTab"))},
 	{"switchTab", switchTabStep},
 	{"closeTab", closeTabStep},
-	{"background", ignoreView(backgroundStep)},
 	{"wait", ignoreView(waitStep)},
 	{"back", ignoreView(markerStep(models.ActKindBack))},
 	{"forward", ignoreView(markerStep(models.ActKindForward))},
@@ -208,11 +207,6 @@ func closeTabStep(f fields, shot view) (models.ActStep, bool) {
 	}
 	id, err := strconv.Atoi(f.text("closeTab"))
 	return models.ActStep{Kind: models.ActKindCloseTab, TabID: id}, err == nil && shot.knowsTab(id)
-}
-
-func backgroundStep(f fields) (models.ActStep, bool) {
-	brief := f.text("background")
-	return models.ActStep{Kind: models.ActKindBackground, Text: brief}, brief != ""
 }
 
 func waitStep(f fields) (models.ActStep, bool) {

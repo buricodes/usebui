@@ -63,6 +63,19 @@ act:
   timeoutSeconds: 60
   maxConcurrent: 4
 
+agents:
+  model: claude-haiku-5-5
+  effort: low
+  maxTokens: 16000
+  maxSteps: 30
+  wallMinutes: 15
+  webSearches: 5
+  webFetches: 5
+  webFetchTokens: 8000
+  answerWaitMinutes: 30
+  maxRunning: 3
+  timeoutSeconds: 240
+
 logging:
   dir: logs
 

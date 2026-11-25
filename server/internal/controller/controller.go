@@ -4,6 +4,7 @@ import "server-bui/internal/service"
 
 type Container struct {
 	*ActController
+	*AgentsController
 	*AnnotateController
 	*HealthController
 	*PanelController
@@ -19,6 +20,7 @@ type Container struct {
 func NewContainer(services *service.Container, clerkWebhookSecret string) *Container {
 	return &Container{
 		ActController:           NewActController(services.ActService, services.PlanService),
+		AgentsController:        NewAgentsController(services.AgentsService, services.PlanService),
 		AnnotateController:      NewAnnotateController(services.AnnotateService, services.ElevenLabs),
 		HealthController:        NewHealthController(),
 		PanelController:         NewPanelController(services.PanelService),

@@ -24,6 +24,7 @@ type Service struct {
 	maxRounds      int
 	ttsConcurrency int
 	memories       *memoryBook
+	helpers        Helpers
 }
 
 func NewService(thinker brain.Brain, speaker Speaker, maxRounds, ttsConcurrency int) *Service {
@@ -32,6 +33,10 @@ func NewService(thinker brain.Brain, speaker Speaker, maxRounds, ttsConcurrency 
 
 func (s *Service) UseMemories(store Memories) {
 	s.memories = newMemoryBook(store)
+}
+
+func (s *Service) UseHelpers(helpers Helpers) {
+	s.helpers = helpers
 }
 
 func (s *Service) Run(ctx context.Context, userID int64, req models.ActRequest, out Emitter) {
@@ -56,7 +61,8 @@ func (s *Service) Run(ctx context.Context, userID int64, req models.ActRequest, 
 	defer s.prepare(ctx, userID)
 	known := s.memories.known(ctx, userID, req)
 	r.memo = memoryActions{book: s.memories, userID: userID, req: req, known: known}
-	content := actContent(req, known)
+	r.helpers = helperActions{helpers: s.helpers, userID: userID, page: pageLine(req.Context)}
+	content := actContent(req, prompt.ActExtras{Memories: known, Helpers: r.helpers.briefs(req)})
 	r.logStart(s.brain.Name(), len(content))
 	parser := newLineParser(r.onObject)
 	result, err := s.brain.Think(ctx, brain.Call{
@@ -74,9 +80,16 @@ func (s *Service) Run(ctx context.Context, userID int64, req models.ActRequest, 
 	r.finish(result)
 }
 
-func actContent(req models.ActRequest, known []models.Memory) []anthropic.ContentBlock {
+func pageLine(ctx models.BrowserContext) string {
+	if ctx.URL == "" {
+		return ctx.Title
+	}
+	return ctx.Title + " (" + ctx.URL + ")"
+}
+
+func actContent(req models.ActRequest, extras prompt.ActExtras) []anthropic.ContentBlock {
 	mediaType, data := screenshotData(req.Screenshot)
-	blocks := []anthropic.ContentBlock{anthropic.Text(prompt.ComposeActMessage(req, data != "", known...))}
+	blocks := []anthropic.ContentBlock{anthropic.Text(prompt.ComposeActMessage(req, data != "", extras))}
 	if data != "" {
 		blocks = append(blocks, anthropic.Base64Image(mediaType, data))
 	}
@@ -105,5 +118,5 @@ func (s *Service) RoundAllowed(round int) bool {
 }
 
 func CountsAsQuestion(req models.ActRequest) bool {
-	return req.Round == 0 && !req.Background
+	return req.Round == 0
 }

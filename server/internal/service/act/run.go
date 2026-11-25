@@ -23,6 +23,7 @@ type run struct {
 	newGoal      string
 	summary      string
 	memo         memoryActions
+	helpers      helperActions
 	firstTokenMs int64
 	firstStepMs  int64
 }
@@ -43,7 +44,6 @@ func (r *run) logStart(brainName string, blocks int) {
 		"contentBlocks", blocks,
 		"tabs", len(r.req.Tabs),
 		"gestures", len(r.req.Gestures),
-		"background", r.req.Background,
 		"doneSteps", len(r.req.Done),
 		global.UserText("steer", r.req.Steer),
 		global.UserText("transcript", r.req.Transcript),
@@ -72,7 +72,10 @@ func (r *run) onObject(object fields) {
 	if r.memo.handle(object) {
 		return
 	}
-	step, ok := stepFrom(object, r.view)
+	step, ok := r.helpers.step(object)
+	if !ok {
+		step, ok = stepFrom(object, r.view)
+	}
 	if !ok && goal == "" {
 		global.Logger.Info("act line skipped", "keys", len(object))
 	}

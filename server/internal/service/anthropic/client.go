@@ -96,7 +96,7 @@ func (c *Client) Create(ctx context.Context, label string, req Request) (Result,
 		return Result{}, fmt.Errorf("anthropic: decoding response: %w", err)
 	}
 	result := Result{StopReason: parsed.StopReason, Usage: parsed.Usage, ModelMs: time.Since(start).Milliseconds()}
-	result.Text = finalText(parsed.Content)
+	result.Text, result.Blocks = finalText(parsed.Content), rawBlocks(parsed.Content)
 	result.FirstTextMs = result.ModelMs
 	logUsage(label, req, result)
 	return result, nil
@@ -145,9 +145,24 @@ func logUsage(label string, req Request, result Result) {
 	}
 }
 
-func finalText(blocks []responseBlock) string {
+func rawBlocks(raw []json.RawMessage) []ContentBlock {
+	blocks := make([]ContentBlock, 0, len(raw))
+	for _, item := range raw {
+		var block ContentBlock
+		if json.Unmarshal(item, &block) == nil {
+			blocks = append(blocks, block)
+		}
+	}
+	return blocks
+}
+
+func finalText(raw []json.RawMessage) string {
 	var text strings.Builder
-	for _, block := range blocks {
+	for _, item := range raw {
+		var block responseBlock
+		if json.Unmarshal(item, &block) != nil {
+			continue
+		}
 		if block.Type != "text" {
 			text.Reset()
 			continue

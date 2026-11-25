@@ -1,4 +1,4 @@
-h1:ECtO2NnY4xCACB0nJup4EjlV4M1us1t6FQQ91sxihXM=
+h1:txYz01G+EbKMcPlLY8MRTUtSmihhn3bQayjXbsVh6Ps=
 00001_create_users.sql h1:GRH2UdSliI1xNwnAWGqzmVuoGkSOruwNAZEcuYWmEU0=
 20260814132746_remove_username_from_users.sql h1:17edwKpiffQu4XUHxBHB5bZnVTtDMNzLXTp1XR9sUuE=
 20260815080352_add_jobs_table.sql h1:gkyunfTspflriqZcNVbe5k496qt+vDly7BmQsZAyKHo=
@@ -9,3 +9,4 @@ h1:ECtO2NnY4xCACB0nJup4EjlV4M1us1t6FQQ91sxihXM=
 20261012010000_more_usage_kinds.sql h1:BWB4nFkCzX7dNnWgTbBaMVQ4i5rtvKfytOfTvJdjOCM=
 20261013120000_cascade_user_deletes.sql h1:DRImPJ12TDJnFnLu4/M4xvWoNvKb5+c4cPddrWtjjsk=
 20261018120000_listen_usage_kind.sql h1:W3HA8r/qCxvSehNgUtUaXWoa0vLUuaPViKL0aprOPG0=
+20261125193358_add_agent_jobs.sql h1:YegOEJNJb94eKT1uWu6+4/5N1Vg44+PYDoXCgu3mki0=

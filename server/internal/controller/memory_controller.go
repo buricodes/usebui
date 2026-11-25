@@ -7,7 +7,6 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"server-bui/global"
-	"server-bui/internal/middlewares"
 	"server-bui/internal/models"
 	"server-bui/internal/service/memory"
 	"server-bui/pkg/response"
@@ -22,9 +21,8 @@ func NewMemoryController(memories *memory.Service) *MemoryController {
 }
 
 func (mc *MemoryController) ListMemories(c *gin.Context) {
-	user, ok := middlewares.UserFromContext(c)
+	user, ok := signedInUser(c)
 	if !ok {
-		response.Fail(c, http.StatusInternalServerError, "internal auth error")
 		return
 	}
 	memories, err := mc.memories.List(c.Request.Context(), user.ID)
@@ -42,9 +40,8 @@ func (mc *MemoryController) DeleteMemory(c *gin.Context) {
 		response.Fail(c, http.StatusBadRequest, "invalid memory id")
 		return
 	}
-	user, ok := middlewares.UserFromContext(c)
+	user, ok := signedInUser(c)
 	if !ok {
-		response.Fail(c, http.StatusInternalServerError, "internal auth error")
 		return
 	}
 	removed, err := mc.memories.Delete(c.Request.Context(), user.ID, id)

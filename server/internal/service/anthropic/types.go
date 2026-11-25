@@ -26,10 +26,53 @@ type ImageSource struct {
 }
 
 type ContentBlock struct {
-	Type         string        `json:"type"`
-	Text         string        `json:"text,omitempty"`
-	Source       *ImageSource  `json:"source,omitempty"`
-	CacheControl *CacheControl `json:"cache_control,omitempty"`
+	Type         string          `json:"type"`
+	Text         string          `json:"text,omitempty"`
+	Source       *ImageSource    `json:"source,omitempty"`
+	ToolUseID    string          `json:"tool_use_id,omitempty"`
+	Content      string          `json:"content,omitempty"`
+	IsError      bool            `json:"is_error,omitempty"`
+	CacheControl *CacheControl   `json:"cache_control,omitempty"`
+	Raw          json.RawMessage `json:"-"`
+}
+
+func (b ContentBlock) MarshalJSON() ([]byte, error) {
+	if len(b.Raw) > 0 {
+		return withCacheControl(b.Raw, b.CacheControl)
+	}
+	type plain ContentBlock
+	return json.Marshal(plain(b))
+}
+
+func (b *ContentBlock) UnmarshalJSON(data []byte) error {
+	var head struct {
+		Type string `json:"type"`
+	}
+	if err := json.Unmarshal(data, &head); err != nil {
+		return err
+	}
+	*b = ContentBlock{Type: head.Type, Raw: append(json.RawMessage(nil), data...)}
+	return nil
+}
+
+func withCacheControl(raw json.RawMessage, cache *CacheControl) ([]byte, error) {
+	if cache == nil {
+		return raw, nil
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &fields); err != nil {
+		return nil, err
+	}
+	encoded, err := json.Marshal(cache)
+	if err != nil {
+		return nil, err
+	}
+	fields["cache_control"] = encoded
+	return json.Marshal(fields)
+}
+
+func ToolResult(toolUseID, content string, isError bool) ContentBlock {
+	return ContentBlock{Type: "tool_result", ToolUseID: toolUseID, Content: content, IsError: isError}
 }
 
 func Text(text string) ContentBlock {
@@ -101,6 +144,7 @@ type Usage struct {
 
 type Result struct {
 	Text        string
+	Blocks      []ContentBlock
 	StopReason  string
 	Usage       Usage
 	FirstTextMs int64
@@ -140,9 +184,9 @@ type responseBlock struct {
 }
 
 type response struct {
-	Content    []responseBlock `json:"content"`
-	StopReason string          `json:"stop_reason"`
-	Usage      Usage           `json:"usage"`
+	Content    []json.RawMessage `json:"content"`
+	StopReason string            `json:"stop_reason"`
+	Usage      Usage             `json:"usage"`
 }
 
 func SupportsEffort(model string) bool {

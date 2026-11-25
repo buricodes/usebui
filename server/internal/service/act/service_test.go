@@ -178,12 +178,10 @@ func TestOnlyTheFirstRoundOfAForegroundTaskIsAQuestion(t *testing.T) {
 	}{
 		{models.ActRequest{Round: 0}, true},
 		{models.ActRequest{Round: 1}, false},
-		{models.ActRequest{Round: 0, Background: true}, false},
-		{models.ActRequest{Round: 3, Background: true}, false},
 	}
 	for _, tc := range cases {
 		if got := CountsAsQuestion(tc.req); got != tc.want {
-			t.Errorf("round %d background %v: got %v", tc.req.Round, tc.req.Background, got)
+			t.Errorf("round %d: got %v", tc.req.Round, got)
 		}
 	}
 }

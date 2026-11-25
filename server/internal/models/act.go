@@ -16,7 +16,6 @@ type ActRequest struct {
 	Tabs        []ActTab           `json:"tabs,omitempty" binding:"max=40,dive"`
 	Gestures    []Gesture          `json:"gestures,omitempty" binding:"max=4"`
 	Activity    *SpokenActivity    `json:"activity,omitempty"`
-	Background  bool               `json:"background,omitempty"`
 	Device      Device             `json:"device,omitempty"`
 }
 

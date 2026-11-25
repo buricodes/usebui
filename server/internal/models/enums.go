@@ -44,28 +44,29 @@ const (
 type ActKind string
 
 const (
-	ActKindSay        ActKind = "say"
-	ActKindPoint      ActKind = "point"
-	ActKindClick      ActKind = "click"
-	ActKindFill       ActKind = "fill"
-	ActKindPress      ActKind = "press"
-	ActKindScroll     ActKind = "scroll"
-	ActKindOpen       ActKind = "open"
-	ActKindWait       ActKind = "wait"
-	ActKindDrag       ActKind = "drag"
-	ActKindHover      ActKind = "hover"
-	ActKindType       ActKind = "type"
-	ActKindBack       ActKind = "back"
-	ActKindForward    ActKind = "forward"
-	ActKindTarget     ActKind = "target"
-	ActKindNewTab     ActKind = "newtab"
-	ActKindSwitchTab  ActKind = "switchtab"
-	ActKindCloseTab   ActKind = "closetab"
-	ActKindBackground ActKind = "background"
-	ActKindHandOff    ActKind = "handoff"
-	ActKindDraw       ActKind = "draw"
-	ActKindNext       ActKind = "next"
-	ActKindDone       ActKind = "done"
+	ActKindSay       ActKind = "say"
+	ActKindPoint     ActKind = "point"
+	ActKindClick     ActKind = "click"
+	ActKindFill      ActKind = "fill"
+	ActKindPress     ActKind = "press"
+	ActKindScroll    ActKind = "scroll"
+	ActKindOpen      ActKind = "open"
+	ActKindWait      ActKind = "wait"
+	ActKindDrag      ActKind = "drag"
+	ActKindHover     ActKind = "hover"
+	ActKindType      ActKind = "type"
+	ActKindBack      ActKind = "back"
+	ActKindForward   ActKind = "forward"
+	ActKindTarget    ActKind = "target"
+	ActKindNewTab    ActKind = "newtab"
+	ActKindSwitchTab ActKind = "switchtab"
+	ActKindCloseTab  ActKind = "closetab"
+	ActKindHelper    ActKind = "helper"
+	ActKindTell      ActKind = "tell"
+	ActKindHandOff   ActKind = "handoff"
+	ActKindDraw      ActKind = "draw"
+	ActKindNext      ActKind = "next"
+	ActKindDone      ActKind = "done"
 )
 
 type ActShape string
@@ -233,4 +234,56 @@ const (
 	DeviceWindows  Device = "windows"
 	DeviceLinux    Device = "linux"
 	DeviceChromeOS Device = "chromeos"
+)
+
+type AgentStatus string
+
+const (
+	AgentStatusRunning   AgentStatus = "running"
+	AgentStatusWaiting   AgentStatus = "waiting"
+	AgentStatusDone      AgentStatus = "done"
+	AgentStatusFailed    AgentStatus = "failed"
+	AgentStatusCancelled AgentStatus = "cancelled"
+)
+
+type AgentStepStatus string
+
+const (
+	AgentStepStatusPending    AgentStepStatus = "pending"
+	AgentStepStatusInProgress AgentStepStatus = "in_progress"
+	AgentStepStatusCompleted  AgentStepStatus = "completed"
+)
+
+type AgentEventKind string
+
+const (
+	AgentEventKindPlan     AgentEventKind = "plan"
+	AgentEventKindProgress AgentEventKind = "progress"
+	AgentEventKindQuestion AgentEventKind = "question"
+	AgentEventKindAnswer   AgentEventKind = "answer"
+	AgentEventKindStatus   AgentEventKind = "status"
+	AgentEventKindError    AgentEventKind = "error"
+	AgentEventKindBrowser  AgentEventKind = "browser"
+)
+
+type AgentEventName string
+
+const AgentEventNameEvent AgentEventName = "agent.event"
+
+type AgentBrowserOp string
+
+const (
+	AgentBrowserOpOpen       AgentBrowserOp = "open"
+	AgentBrowserOpTabs       AgentBrowserOp = "tabs"
+	AgentBrowserOpSnapshot   AgentBrowserOp = "snapshot"
+	AgentBrowserOpClick      AgentBrowserOp = "click"
+	AgentBrowserOpFill       AgentBrowserOp = "fill"
+	AgentBrowserOpPress      AgentBrowserOp = "press"
+	AgentBrowserOpScroll     AgentBrowserOp = "scroll"
+	AgentBrowserOpBack       AgentBrowserOp = "back"
+	AgentBrowserOpBatch      AgentBrowserOp = "batch"
+	AgentBrowserOpWaitFor    AgentBrowserOp = "wait_for"
+	AgentBrowserOpScreenshot AgentBrowserOp = "screenshot"
+	AgentBrowserOpKeep       AgentBrowserOp = "keep"
+	AgentBrowserOpClose      AgentBrowserOp = "close"
 )

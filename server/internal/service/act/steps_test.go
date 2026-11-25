@@ -78,7 +78,6 @@ var stepCases = []struct {
 	{`{"closeTab":15}`, models.ActStep{Kind: models.ActKindCloseTab, TabID: 15}, true},
 	{`{"closeTab":false}`, models.ActStep{}, false},
 	{`{"closeTab":0}`, models.ActStep{}, false},
-	{`{"background":"Research standing desks under 500 pounds, start at https://www.google.com"}`, models.ActStep{Kind: models.ActKindBackground, Text: "Research standing desks under 500 pounds, start at https://www.google.com"}, true},
 	{`{"background":""}`, models.ActStep{}, false},
 	{`{"back":true}`, models.ActStep{Kind: models.ActKindBack}, true},
 	{`{"forward":1}`, models.ActStep{Kind: models.ActKindForward}, true},

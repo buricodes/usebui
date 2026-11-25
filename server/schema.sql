@@ -102,3 +102,31 @@ CREATE TABLE usage_events (
 );
 
 CREATE INDEX usage_events_user_kind_time_idx ON usage_events (user_id, kind, created_at);
+
+CREATE TABLE agent_jobs (
+    id TEXT PRIMARY KEY,
+    user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    label TEXT NOT NULL,
+    task TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'running'
+        CHECK (status IN ('running','waiting','done','failed','cancelled')),
+    plan JSONB NOT NULL DEFAULT '[]',
+    question JSONB,
+    result TEXT NOT NULL DEFAULT '',
+    error TEXT NOT NULL DEFAULT '',
+    history JSONB NOT NULL DEFAULT '[]',
+    steps INTEGER NOT NULL DEFAULT 0,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX agent_jobs_user_idx ON agent_jobs (user_id, created_at DESC);
+CREATE INDEX agent_jobs_status_idx ON agent_jobs (status);
+
+CREATE TABLE agent_events (
+    job_id TEXT NOT NULL REFERENCES agent_jobs(id) ON DELETE CASCADE,
+    seq INTEGER NOT NULL,
+    kind TEXT NOT NULL,
+    payload JSONB NOT NULL DEFAULT '{}',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (job_id, seq)
+);

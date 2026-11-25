@@ -8,6 +8,30 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type AgentEvent struct {
+	JobID     string
+	Seq       int32
+	Kind      string
+	Payload   []byte
+	CreatedAt pgtype.Timestamptz
+}
+
+type AgentJob struct {
+	ID        string
+	UserID    int64
+	Label     string
+	Task      string
+	Status    string
+	Plan      []byte
+	Question  []byte
+	Result    string
+	Error     string
+	History   []byte
+	Steps     int32
+	CreatedAt pgtype.Timestamptz
+	UpdatedAt pgtype.Timestamptz
+}
+
 type Job struct {
 	ID                int64
 	UserID            int64
