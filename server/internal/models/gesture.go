@@ -39,10 +39,3 @@ type Gesture struct {
 func (g Gesture) HasPictures() bool {
 	return g.CloseUp != "" && g.Overview != ""
 }
-
-func GesturesOf(payload TurnPayload) []Gesture {
-	if len(payload.Gestures) > 0 || len(payload.GestureCandidates) == 0 {
-		return payload.Gestures
-	}
-	return []Gesture{{Candidates: payload.GestureCandidates}}
-}

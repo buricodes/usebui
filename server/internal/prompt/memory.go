@@ -77,7 +77,7 @@ func ComposeMemoryWriterMessage(in MemoryWriterInput) string {
 const memoryContentShown = 500
 
 func FormatMemories(memories []models.Memory) string {
-	lines := []string{"What the user asked you to remember (see §12):"}
+	lines := []string{"What the user asked you to remember:"}
 	for i, memory := range memories {
 		label := string(memory.Kind)
 		if memory.Personal {

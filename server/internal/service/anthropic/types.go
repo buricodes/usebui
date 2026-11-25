@@ -3,7 +3,6 @@ package anthropic
 import (
 	"encoding/json"
 	"strings"
-	"time"
 )
 
 type CacheControl struct {
@@ -13,23 +12,11 @@ type CacheControl struct {
 
 var Ephemeral = &CacheControl{Type: "ephemeral"}
 
-const (
-	shortCacheLife = 5 * time.Minute
-	longCacheLife  = time.Hour
-)
-
 func CacheFor(ttl string) *CacheControl {
 	if ttl == "1h" {
 		return &CacheControl{Type: "ephemeral", TTL: "1h"}
 	}
 	return Ephemeral
-}
-
-func CacheLife(ttl string) time.Duration {
-	if ttl == "1h" {
-		return longCacheLife
-	}
-	return shortCacheLife
 }
 
 type ImageSource struct {

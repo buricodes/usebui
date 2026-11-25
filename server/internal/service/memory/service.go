@@ -76,6 +76,27 @@ func (s *Service) Delete(ctx context.Context, userID, id int64) (bool, error) {
 	return removed > 0, err
 }
 
+func (s *Service) ForgetTitled(ctx context.Context, userID int64, title string) (int, error) {
+	memories, err := s.List(ctx, userID)
+	if err != nil {
+		return 0, err
+	}
+	removed := 0
+	for _, memory := range memories {
+		if !strings.EqualFold(strings.TrimSpace(memory.Title), strings.TrimSpace(title)) {
+			continue
+		}
+		ok, err := s.Delete(ctx, userID, memory.ID)
+		if err != nil {
+			return removed, err
+		}
+		if ok {
+			removed++
+		}
+	}
+	return removed, nil
+}
+
 func dataJSON(data map[string]string) []byte {
 	if len(data) == 0 {
 		return []byte("{}")

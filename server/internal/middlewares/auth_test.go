@@ -86,8 +86,8 @@ func TestLimiterRefillsOverTime(t *testing.T) {
 }
 
 func TestPanelHasTheTightestAllowance(t *testing.T) {
-	if allowanceFor("/api/v1/panel").perMinute >= allowanceFor("/api/v1/turn").perMinute {
-		t.Fatal("panel should be limited harder than turn")
+	if allowanceFor("/api/v1/panel").perMinute >= allowanceFor("/api/v1/annotate").perMinute {
+		t.Fatal("panel should be limited harder than annotate")
 	}
 	if allowanceFor("/api/v1/memories") != steadyAllowance {
 		t.Fatal("other routes should use the steady allowance")

@@ -3,6 +3,8 @@ package panel
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
+	"strings"
 
 	"server-bui/internal/models"
 )
@@ -40,6 +42,8 @@ func fillTable(p *models.TablePart, material Material) error {
 	return nil
 }
 
+const minChartRows = 2
+
 func fillChart(p *models.ChartPart, material Material) error {
 	if p.From == nil {
 		return nil
@@ -54,20 +58,25 @@ func fillChart(p *models.ChartPart, material Material) error {
 	if len(view.columns) < 2 {
 		return fmt.Errorf("from needs a label column and at least one number column")
 	}
-	p.Labels = make([]string, len(view.rows))
-	p.Series = make([]models.ChartSeries, len(view.columns)-1)
-	for s := range p.Series {
-		p.Series[s] = models.ChartSeries{Name: view.columns[s+1], Values: make([]float64, len(view.rows))}
+	grid, err := numberGrid(view)
+	if err != nil {
+		return err
 	}
-	for r, row := range view.rows {
-		p.Labels[r] = row[0]
-		for s := range p.Series {
-			value, ok := ParseNumber(row[s+1])
-			if !ok {
-				return fmt.Errorf("%q in column %q is not a number", row[s+1], view.columns[s+1])
-			}
-			p.Series[s].Values[r] = value
+	rows, columns := grid.usable()
+	if len(rows) == 0 || len(columns) == 0 {
+		return fmt.Errorf("from has no complete numbers to chart")
+	}
+	p.Labels = make([]string, len(rows))
+	for i, r := range rows {
+		p.Labels[i] = view.rows[r][0]
+	}
+	p.Series = make([]models.ChartSeries, len(columns))
+	for i, c := range columns {
+		values := make([]float64, len(rows))
+		for j, r := range rows {
+			values[j] = grid.values[r][c]
 		}
+		p.Series[i] = models.ChartSeries{Name: view.columns[c+1], Values: values}
 	}
 	p.From = nil
 	return nil
@@ -159,4 +168,69 @@ func checkSteps(raw json.RawMessage, _ Material) (any, error) {
 		}
 	}
 	return p, nil
+}
+
+var gapCells = map[string]bool{"": true, "—": true, "–": true, "-": true, "n/a": true, "na": true, "unknown": true, "?": true, "none": true, "not listed": true}
+
+func isGap(cell string) bool {
+	return gapCells[strings.ToLower(strings.TrimSpace(cell))]
+}
+
+type chartGrid struct {
+	values [][]float64
+	gaps   [][]bool
+}
+
+func numberGrid(view tableView) (chartGrid, error) {
+	columns := len(view.columns) - 1
+	grid := chartGrid{values: make([][]float64, len(view.rows)), gaps: make([][]bool, len(view.rows))}
+	for r, row := range view.rows {
+		grid.values[r], grid.gaps[r] = make([]float64, columns), make([]bool, columns)
+		for c := range columns {
+			cell := row[c+1]
+			if isGap(cell) {
+				grid.gaps[r][c] = true
+				continue
+			}
+			value, ok := ParseNumber(cell)
+			if !ok {
+				return grid, fmt.Errorf("%q in column %q is not a number", cell, view.columns[c+1])
+			}
+			grid.values[r][c] = value
+		}
+	}
+	return grid, nil
+}
+
+func (g chartGrid) usable() (rows, columns []int) {
+	columnCount := 0
+	if len(g.gaps) > 0 {
+		columnCount = len(g.gaps[0])
+	}
+	all := make([]int, columnCount)
+	for c := range all {
+		all[c] = c
+	}
+	for r, gaps := range g.gaps {
+		if !slices.Contains(gaps, true) {
+			rows = append(rows, r)
+		}
+	}
+	if len(rows) >= minChartRows || len(rows) == len(g.gaps) {
+		return rows, all
+	}
+	for c := range all {
+		if !slices.ContainsFunc(g.gaps, func(gaps []bool) bool { return gaps[c] }) {
+			columns = append(columns, c)
+		}
+	}
+	return seq(len(g.gaps)), columns
+}
+
+func seq(n int) []int {
+	out := make([]int, n)
+	for i := range out {
+		out[i] = i
+	}
+	return out
 }

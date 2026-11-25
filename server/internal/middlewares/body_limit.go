@@ -15,14 +15,10 @@ const (
 )
 
 var routeBodyLimits = map[string]int64{
-	"/api/v1/turn":        mediaBodyLimit,
-	"/api/v1/annotate":    mediaBodyLimit,
-	"/api/v1/field-value": smallBodyLimit,
-	"/api/v1/fill-plan":   smallBodyLimit,
-	"/api/v1/task-steps":  smallBodyLimit,
-	"/api/v1/speech":      smallBodyLimit,
-	"/api/v1/stt/token":   smallBodyLimit,
-	"/api/v1/checkout":    smallBodyLimit,
+	"/api/v1/annotate":  mediaBodyLimit,
+	"/api/v1/speech":    smallBodyLimit,
+	"/api/v1/stt/token": smallBodyLimit,
+	"/api/v1/checkout":  smallBodyLimit,
 }
 
 func BodyLimit() gin.HandlerFunc {

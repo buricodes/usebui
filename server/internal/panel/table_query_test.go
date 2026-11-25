@@ -80,3 +80,47 @@ func TestQueryRejectsBadReferences(t *testing.T) {
 		}
 	}
 }
+
+func gapMaterial() Material {
+	return NewMaterial(models.PageRead{Tables: []models.PageTable{{
+		Caption: "Desks",
+		Columns: []string{"Desk", "Now", "List"},
+		Rows: [][]string{
+			{"E7", "£449", "£520"},
+			{"Two", "£380", "—"},
+			{"Three", "£320", "£400"},
+		},
+	}}})
+}
+
+func TestChartSkipsARowWithAGap(t *testing.T) {
+	normalized, _, err := Check(`{"kind":"chart","chart":"bar","title":"Price","from":{"table":"t1"}}`, gapMaterial())
+	if err != nil {
+		t.Fatalf("gap dropped the chart: %v", err)
+	}
+	var out models.ChartPart
+	if err := json.Unmarshal(normalized, &out); err != nil {
+		t.Fatal(err)
+	}
+	if len(out.Labels) != 2 || out.Labels[1] != "Three" || len(out.Series) != 2 {
+		t.Fatalf("want E7 and Three with both series, got %v %v", out.Labels, out.Series)
+	}
+}
+
+func TestChartDropsAGappyColumnWhenTooFewRowsAreComplete(t *testing.T) {
+	material := NewMaterial(models.PageRead{Tables: []models.PageTable{{
+		Columns: []string{"Desk", "Now", "List"},
+		Rows:    [][]string{{"E7", "£449", "n/a"}, {"Two", "£380", "—"}, {"Three", "£320", "£400"}},
+	}}})
+	normalized, _, err := Check(`{"kind":"chart","chart":"bar","title":"Price","from":{"table":"t1"}}`, material)
+	if err != nil {
+		t.Fatalf("chart dropped: %v", err)
+	}
+	var out models.ChartPart
+	if err := json.Unmarshal(normalized, &out); err != nil {
+		t.Fatal(err)
+	}
+	if len(out.Labels) != 3 || len(out.Series) != 1 || out.Series[0].Name != "Now" {
+		t.Fatalf("want all desks with only Now, got %v %v", out.Labels, out.Series)
+	}
+}

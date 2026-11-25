@@ -51,53 +51,9 @@ type MediaSurface struct {
 	Duration *int      `json:"duration,omitempty"`
 }
 
-type ContextVerification struct {
-	URLChanged            bool               `json:"urlChanged"`
-	TitleChanged          bool               `json:"titleChanged"`
-	FocusedElementChanged bool               `json:"focusedElementChanged"`
-	DialogsChanged        bool               `json:"dialogsChanged"`
-	ContextChanged        bool               `json:"contextChanged"`
-	FieldValueConfirmed   *bool              `json:"fieldValueConfirmed,omitempty"`
-	TargetFound           *bool              `json:"targetFound,omitempty"`
-	TrustedInput          TrustedInputResult `json:"trustedInput,omitempty"`
-}
-
-type ObservationEvent struct {
-	Type  ObservationEventType `json:"type"`
-	Label string               `json:"label,omitempty"`
-}
-
-type BuiActionInput struct {
-	Type   string   `json:"type"`
-	Target string   `json:"target,omitempty"`
-	Value  string   `json:"value,omitempty"`
-	Query  string   `json:"query,omitempty"`
-	Text   string   `json:"text,omitempty"`
-	Key    string   `json:"key,omitempty"`
-	To     *float64 `json:"to,omitempty"`
-}
-
-type LastInteraction struct {
-	UserRequest    string              `json:"userRequest"`
-	Action         BuiActionInput      `json:"action,omitempty"`
-	Verification   ContextVerification `json:"verification,omitempty"`
-	Events         []ObservationEvent  `json:"events,omitempty"`
-	ContextChanges []string            `json:"contextChanges,omitempty"`
-	Tripwires      []string            `json:"tripwires,omitempty"`
-	Expected       string              `json:"expected,omitempty"`
-	Steps          []string            `json:"steps,omitempty"`
-	Outcome        string              `json:"outcome,omitempty"`
-}
-
 type ConversationTurn struct {
 	User string   `json:"user"`
 	Bui  string   `json:"bui"`
 	Page string   `json:"page"`
 	Did  []string `json:"did,omitempty"`
-}
-
-type PendingReply struct {
-	UnspokenText string `json:"unspokenText"`
-	PageTitle    string `json:"pageTitle"`
-	Offered      bool   `json:"offered,omitempty"`
 }

@@ -132,16 +132,6 @@ func TestFastRequestIsUnchanged(t *testing.T) {
 	checkGolden(t, "fast_request", goldenResult{Request: *transport.last, Text: text})
 }
 
-func TestAcknowledgmentRequestIsUnchanged(t *testing.T) {
-	transport := capture(t)
-	service := NewAcknowledgmentService("key", "fast-model", setting.AcknowledgmentSettings{MaxTokens: 60, TimeoutSeconds: 8, MaxConcurrent: 1})
-	text, _, err := service.Generate(context.Background(), "open my inbox")
-	if err != nil {
-		t.Fatal(err)
-	}
-	checkGolden(t, "ack_request", goldenResult{Request: *transport.last, Text: text})
-}
-
 func TestAnnotateRequestIsUnchanged(t *testing.T) {
 	service := NewAnnotateService("key", annotateSettings())
 	calls := map[string]AnnotateCall{

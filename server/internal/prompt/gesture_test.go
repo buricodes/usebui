@@ -35,11 +35,3 @@ func TestFormatGesturesInOrder(t *testing.T) {
 		t.Fatalf("page content should not get a surface note:\n%s", got)
 	}
 }
-
-func TestGesturesOfOldClients(t *testing.T) {
-	old := models.TurnPayload{GestureCandidates: []models.GestureCandidate{{Tag: "a"}}}
-	got := models.GesturesOf(old)
-	if len(got) != 1 || got[0].Kind != "" || len(got[0].Candidates) != 1 {
-		t.Fatalf("old candidates not wrapped: %+v", got)
-	}
-}

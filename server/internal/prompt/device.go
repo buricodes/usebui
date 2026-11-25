@@ -8,11 +8,3 @@ var deviceNames = map[models.Device]string{
 	models.DeviceLinux:    "Linux",
 	models.DeviceChromeOS: "a Chromebook",
 }
-
-func FormatDevice(device models.Device) string {
-	name, ok := deviceNames[device]
-	if !ok {
-		return ""
-	}
-	return "The user's device (§14): " + name + ".\n\n"
-}

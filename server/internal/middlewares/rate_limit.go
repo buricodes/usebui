@@ -19,16 +19,10 @@ type allowance struct {
 var (
 	steadyAllowance = allowance{perMinute: 240, burst: 120}
 	routeAllowances = map[string]allowance{
-		"/api/v1/panel":         {perMinute: 10, burst: 6},
-		"/api/v1/turn":          {perMinute: 30, burst: 20},
-		"/api/v1/annotate":      {perMinute: 30, burst: 20},
-		"/api/v1/speech":        {perMinute: 20, burst: 10},
-		"/api/v1/stt/token":     {perMinute: 10, burst: 5},
-		"/api/v1/decide":        {perMinute: 60, burst: 30},
-		"/api/v1/discover/step": {perMinute: 60, burst: 30},
-		"/api/v1/field-value":   {perMinute: 30, burst: 15},
-		"/api/v1/fill-plan":     {perMinute: 10, burst: 5},
-		"/api/v1/task-steps":    {perMinute: 10, burst: 5},
+		"/api/v1/panel":     {perMinute: 10, burst: 6},
+		"/api/v1/annotate":  {perMinute: 30, burst: 20},
+		"/api/v1/speech":    {perMinute: 20, burst: 10},
+		"/api/v1/stt/token": {perMinute: 10, burst: 5},
 	}
 )
 

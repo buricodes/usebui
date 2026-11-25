@@ -133,21 +133,8 @@ func (p *TextModel) request(systemInstruction string, content []anthropic.Conten
 	return req
 }
 
-func (p *TextModel) Prewarm(ctx context.Context, systemInstruction string, format json.RawMessage) error {
-	timeoutCtx, cancel := context.WithTimeout(ctx, p.timeout)
-	defer cancel()
-	req := p.request(systemInstruction, []anthropic.ContentBlock{anthropic.Text("warm up")}, format)
-	req.MaxTokens = 1
-	_, err := p.client.Create(timeoutCtx, p.label+"-prewarm", req)
-	return err
-}
-
 func (p *TextModel) systemBlock(systemInstruction string) anthropic.ContentBlock {
 	block := anthropic.Text(systemInstruction)
 	block.CacheControl = anthropic.CacheFor(p.cacheTTL)
 	return block
-}
-
-func (p *TextModel) CacheLife() time.Duration {
-	return anthropic.CacheLife(p.cacheTTL)
 }

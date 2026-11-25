@@ -38,14 +38,6 @@ func (s *Scanner) Depth() int {
 	return s.depth
 }
 
-func DepthAt(s string, pos int) int {
-	var scanner Scanner
-	for i := 0; i < pos && i < len(s); i++ {
-		scanner.Step(s[i])
-	}
-	return scanner.Depth()
-}
-
 func ValueEnd(s string, start int) int {
 	var scanner Scanner
 	for i := start; i < len(s); i++ {

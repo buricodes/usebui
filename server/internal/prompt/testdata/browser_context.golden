@@ -1,0 +1,12 @@
+Page: "Account settings" (https://example.com/settings)
+Selected text: "Pro plan"
+Primary content: "Manage your plan and invoices."
+Currently focused: Invoice note (current value: "Paid by card")
+Page structure (interactive elements carry a #ref you can use as the action target):
+heading "Account settings"
+button "Choose plan" #1
+dialog "Billing"
+  combobox "Month" (expanded) (current value: "March") #2
+  textbox "Invoice note" (required) #3
+  button "Close" (disabled) #4
+A dialog titled "Billing" is currently open — it's the "dialog" node above. The rest of the page is not directly interactable while this dialog is open — prefer a target from inside the dialog instead.

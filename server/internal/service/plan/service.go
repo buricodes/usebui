@@ -52,6 +52,7 @@ type Service struct {
 	allowances setting.PlanAllowances
 	now        func() time.Time
 	allowed    *ttlcache.Cache[int64, bool]
+	verdicts   *ttlcache.Cache[spendKey, verdict]
 	agents     *agentBudget
 	locks      userLocks
 }
@@ -63,6 +64,7 @@ func NewService(store store, products map[string]models.PlanName, allowances set
 		allowances: allowances,
 		now:        time.Now,
 		allowed:    ttlcache.New[int64, bool](allowedFor, allowedUsers),
+		verdicts:   ttlcache.New[spendKey, verdict](verdictFor, verdictEntries),
 		agents:     newAgentBudget(),
 	}
 }
@@ -134,6 +136,14 @@ func (s *Service) Ask(ctx context.Context, userID int64, counted bool) (models.P
 	return status, nil
 }
 
+func (s *Service) canAsk(ctx context.Context, userID int64) error {
+	status, err := s.Status(ctx, userID)
+	if err == nil && status.Exhausted() {
+		err = ErrLimitReached
+	}
+	return err
+}
+
 func (s *Service) proactive(ctx context.Context, userID int64) (models.PlanStatus, error) {
 	status, err := s.followUpStatus(ctx, userID)
 	if err != nil {
@@ -188,6 +198,13 @@ func pick(paid bool, paidLimit, freeLimit int) int {
 func (s *Service) Spend(ctx context.Context, userID int64, kind string) error {
 	unlock := s.locks.lock(userID)
 	defer unlock()
+	if err := s.canSpend(ctx, userID, kind); err != nil {
+		return err
+	}
+	return s.add(ctx, userID, kind)
+}
+
+func (s *Service) canSpend(ctx context.Context, userID int64, kind string) error {
 	if _, err := s.followUpStatus(ctx, userID); err != nil {
 		return err
 	}
@@ -207,7 +224,7 @@ func (s *Service) Spend(ctx context.Context, userID int64, kind string) error {
 	if used >= limit {
 		return refusal
 	}
-	return s.add(ctx, userID, kind)
+	return nil
 }
 
 func (s *Service) Paid(ctx context.Context, userID int64) (bool, error) {

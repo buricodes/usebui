@@ -8,18 +8,14 @@ import (
 
 func TestPromptTextIsUnchanged(t *testing.T) {
 	prompts := map[string]string{
-		"turn_action":        TurnActionSystemInstruction,
 		"annotate_opener":    AnnotateOpenerInstruction,
 		"annotate_reader":    AnnotateReaderInstruction,
 		"annotate_verify":    AnnotateVerifyInstruction,
 		"annotate_explainer": AnnotateExplainerInstruction,
 		"frame_reader":       FrameReaderInstruction,
-		"acknowledgment":     AcknowledgmentSystemInstruction,
-		"field_value":        FieldValueSystemInstruction,
-		"fill_plan":          FillPlanSystemInstruction,
-		"task_steps":         TaskStepsSystemInstruction,
 		"panel":              PanelSystemInstruction,
 		"memory_writer":      MemoryWriterInstruction,
+		"act":                ActSystemInstruction,
 	}
 	for name, text := range prompts {
 		path := filepath.Join("testdata", "prompts", name+".txt")

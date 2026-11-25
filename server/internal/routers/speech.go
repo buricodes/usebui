@@ -11,4 +11,5 @@ func registerSpeechRoutes(router *gin.RouterGroup, controllers *controller.Conta
 	router.POST("/speech", middlewares.ClerkAuth, middlewares.Speech, controllers.Synthesize)
 	router.GET("/speech/notice/:reason", controllers.Notice)
 	router.POST("/stt/token", middlewares.ClerkAuth, middlewares.Listen, controllers.RealtimeToken)
+	router.POST("/stt", middlewares.ClerkAuth, controllers.Transcribe)
 }

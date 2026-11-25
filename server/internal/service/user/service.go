@@ -18,7 +18,7 @@ import (
 )
 
 const (
-	userCacheTTL        = 60 * time.Second
+	userCacheTTL        = 15 * time.Minute
 	userCacheMaxEntries = 1000
 	syncFailureTTL      = 30 * time.Second
 )

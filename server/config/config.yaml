@@ -25,30 +25,6 @@ stt:
 db:
   maxConns: 10
 
-turn:
-  fillerDelaySeconds: 3
-  largeContextWarnBytes: 51200
-  journeyBudgetChars: 80000
-
-acknowledgment:
-  maxTokens: 60
-  holdMs: 1200
-  timeoutSeconds: 8
-  maxConcurrent: 4
-
-jev:
-  model: typesafe/jev-1.13
-  timeoutSeconds: 5
-  maxConcurrent: 8
-
-navigator:
-  mode: always
-  model: claude-haiku-5-5
-  effort: medium
-  maxTokens: 4000
-  timeoutSeconds: 12
-  maxConcurrent: 8
-
 panel:
   model: claude-sonnet-5
   disableThinking: true
@@ -73,6 +49,19 @@ annotate:
   maxTokens: 4096
   timeoutSeconds: 45
   maxConcurrent: 8
+
+act:
+  brain: claude-cli
+  model: claude-opus-5-5
+  effort: low
+  claudePath: ""
+  claudeConfigDir: ""
+  maxRounds: 25
+  maxTokens: 2048
+  ttsModel: eleven_flash_v2_5
+  ttsConcurrency: 3
+  timeoutSeconds: 60
+  maxConcurrent: 4
 
 logging:
   dir: logs

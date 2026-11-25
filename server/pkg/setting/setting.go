@@ -49,36 +49,6 @@ type DBSettings struct {
 	MaxConns int32 `yaml:"maxConns"`
 }
 
-type TurnSettings struct {
-	FillerDelaySeconds    int `yaml:"fillerDelaySeconds"`
-	LargeContextWarnBytes int `yaml:"largeContextWarnBytes"`
-	JourneyBudgetChars    int `yaml:"journeyBudgetChars"`
-}
-
-type AcknowledgmentSettings struct {
-	MaxTokens      int `yaml:"maxTokens"`
-	HoldMs         int `yaml:"holdMs"`
-	TimeoutSeconds int `yaml:"timeoutSeconds"`
-	MaxConcurrent  int `yaml:"maxConcurrent"`
-}
-
-type JevSettings struct {
-	Model          string `yaml:"model"`
-	Trace          bool   `yaml:"-"`
-	TimeoutSeconds int    `yaml:"timeoutSeconds"`
-	MaxConcurrent  int    `yaml:"maxConcurrent"`
-}
-
-type NavigatorSettings struct {
-	AnthropicSettings `yaml:",inline"`
-	Mode              string `yaml:"mode"`
-}
-
-const (
-	NavigatorOff    = "off"
-	NavigatorAlways = "always"
-)
-
 type AnnotateSettings struct {
 	Model             string `yaml:"model"`
 	ExplainerModel    string `yaml:"explainerModel"`
@@ -95,9 +65,29 @@ type AnnotateSettings struct {
 	SaveFixtures      bool   `yaml:"-"`
 }
 
+type ActSettings struct {
+	Brain           string `yaml:"brain"`
+	Model           string `yaml:"model"`
+	Effort          string `yaml:"effort"`
+	ClaudePath      string `yaml:"claudePath"`
+	ClaudeConfigDir string `yaml:"claudeConfigDir"`
+	MaxRounds       int    `yaml:"maxRounds"`
+	MaxTokens       int    `yaml:"maxTokens"`
+	TTSModel        string `yaml:"ttsModel"`
+	TTSConcurrency  int    `yaml:"ttsConcurrency"`
+	TimeoutSeconds  int    `yaml:"timeoutSeconds"`
+	MaxConcurrent   int    `yaml:"maxConcurrent"`
+}
+
+const (
+	ActBrainClaudeCLI = "claude-cli"
+	ActBrainAPI       = "api"
+)
+
 type LoggingSettings struct {
 	Dir         string `yaml:"dir"`
 	UserContent bool   `yaml:"-"`
+	Traces      bool   `yaml:"-"`
 }
 
 type PanelSettings struct {
@@ -126,18 +116,15 @@ type PaymentsSettings struct {
 }
 
 type Config struct {
-	App            AppSettings            `yaml:"-"`
-	Server         ServerSettings         `yaml:"server"`
-	Anthropic      AnthropicSettings      `yaml:"anthropic"`
-	ElevenLabs     ElevenLabsSettings     `yaml:"elevenlabs"`
-	STT            STTSettings            `yaml:"stt"`
-	DB             DBSettings             `yaml:"db"`
-	Turn           TurnSettings           `yaml:"turn"`
-	Acknowledgment AcknowledgmentSettings `yaml:"acknowledgment"`
-	Jev            JevSettings            `yaml:"jev"`
-	Navigator      NavigatorSettings      `yaml:"navigator"`
-	Annotate       AnnotateSettings       `yaml:"annotate"`
-	Panel          PanelSettings          `yaml:"panel"`
-	Logging        LoggingSettings        `yaml:"logging"`
-	Payments       PaymentsSettings       `yaml:"payments"`
+	App        AppSettings        `yaml:"-"`
+	Server     ServerSettings     `yaml:"server"`
+	Anthropic  AnthropicSettings  `yaml:"anthropic"`
+	ElevenLabs ElevenLabsSettings `yaml:"elevenlabs"`
+	STT        STTSettings        `yaml:"stt"`
+	DB         DBSettings         `yaml:"db"`
+	Annotate   AnnotateSettings   `yaml:"annotate"`
+	Panel      PanelSettings      `yaml:"panel"`
+	Act        ActSettings        `yaml:"act"`
+	Logging    LoggingSettings    `yaml:"logging"`
+	Payments   PaymentsSettings   `yaml:"payments"`
 }

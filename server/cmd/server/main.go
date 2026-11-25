@@ -34,41 +34,25 @@ func main() {
 
 	initialize.LoadConfig("config/config.yaml")
 	initialize.LoadLogger()
-
-	if global.Config.App.IsDevelopment() {
-		gin.SetMode(gin.DebugMode)
-	} else {
-		gin.SetMode(gin.ReleaseMode)
-	}
-
-	if clerkSecretKey := os.Getenv("CLERK_SECRET_KEY"); clerkSecretKey != "" {
-		clerk.SetKey(clerkSecretKey)
-	} else {
-		global.Logger.Warn("CLERK_SECRET_KEY not set, session verification will fail")
-	}
-
-	if loadedEnv {
-		global.Logger.Info("loaded .env file")
-	}
-	global.Logger.Info("environment", "appEnv", global.Config.App.Env, "logUserContent", global.Config.Logging.UserContent, "jevTrace", global.Config.Jev.Trace)
+	configureRuntime(loadedEnv)
 
 	clerkWebhookSecret := initialize.ClerkWebhookSecret()
 	payments := initialize.LoadPayments()
 
 	pool := initialize.Database()
 	defer pool.Close()
+	elevenLabs := initialize.ElevenLabs()
 	services := service.NewServiceContainer(service.Deps{
 		Queries:      repo.New(pool),
 		Pool:         pool,
 		AI:           initialize.AI(),
-		Ack:          initialize.Acknowledgment(),
 		Annotate:     initialize.Annotate(),
-		Jev:          initialize.Jev(),
-		ElevenLabs:   initialize.ElevenLabs(),
+		ElevenLabs:   elevenLabs,
+		Act:          initialize.Act(elevenLabs),
 		Dodo:         payments.Dodo,
 		PlanProducts: payments.Products,
 	})
-	failInterruptedJobs(services)
+	defer services.ActService.Close()
 
 	middlewares := middlewares.NewMiddlewareContainer(services)
 	controllers := controller.NewContainer(services, clerkWebhookSecret)
@@ -110,17 +94,21 @@ func main() {
 	global.Logger.Info("server-bui stopped")
 }
 
-func failInterruptedJobs(services *service.Container) {
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-	defer cancel()
-	count, err := services.JobService.FailInterrupted(ctx)
-	if err != nil {
-		global.Logger.Warn("could not fail jobs interrupted by the last restart", "error", err)
-		return
+func configureRuntime(loadedEnv bool) {
+	if global.Config.App.IsDevelopment() {
+		gin.SetMode(gin.DebugMode)
+	} else {
+		gin.SetMode(gin.ReleaseMode)
 	}
-	if count > 0 {
-		global.Logger.Info("failed jobs interrupted by the last restart", "count", count)
+	if clerkSecretKey := os.Getenv("CLERK_SECRET_KEY"); clerkSecretKey != "" {
+		clerk.SetKey(clerkSecretKey)
+	} else {
+		global.Logger.Warn("CLERK_SECRET_KEY not set, session verification will fail")
 	}
+	if loadedEnv {
+		global.Logger.Info("loaded .env file")
+	}
+	global.Logger.Info("environment", "appEnv", global.Config.App.Env, "logUserContent", global.Config.Logging.UserContent, "traces", global.Config.Logging.Traces)
 }
 
 func listenPort() string {

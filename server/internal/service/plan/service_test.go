@@ -317,3 +317,15 @@ func TestAnExhaustedPlanGetsNoSteps(t *testing.T) {
 		t.Fatalf("got %v, want the plan limit", err)
 	}
 }
+
+func TestAHandedOffTurnIsNotASecondQuestion(t *testing.T) {
+	store := (&fakeStore{}).used(usageQuestion, 9, now.Add(-time.Hour))
+	s := newTestService(store)
+	ctx := context.Background()
+	if _, err := s.Ask(ctx, 7, true); err != nil {
+		t.Fatalf("tenth question refused: %v", err)
+	}
+	if _, err := s.Ask(ctx, 7, false); err != nil {
+		t.Fatalf("handed off turn refused: %v", err)
+	}
+}

@@ -48,6 +48,15 @@ func New(apiKey string, transcriptionEnabled bool, tts setting.ElevenLabsSetting
 	}
 }
 
+func (c *Client) WithSpeechModel(model string) *Client {
+	if model == "" {
+		return c
+	}
+	copied := *c
+	copied.speechModel = model
+	return &copied
+}
+
 func (c *Client) post(ctx context.Context, path string, header map[string]string, body []byte) (*http.Response, error) {
 	header["xi-api-key"] = c.apiKey
 	return httpx.Do(ctx, httpx.Request{

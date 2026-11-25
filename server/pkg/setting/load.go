@@ -55,22 +55,6 @@ func (c *Config) Validate() error {
 	positive("stt.elevenlabs.timeoutSeconds", c.STT.ElevenLabs.TimeoutSeconds)
 	positive("stt.elevenlabs.maxConcurrent", c.STT.ElevenLabs.MaxConcurrent)
 	positive("db.maxConns", int(c.DB.MaxConns))
-	positive("turn.fillerDelaySeconds", c.Turn.FillerDelaySeconds)
-	positive("turn.largeContextWarnBytes", c.Turn.LargeContextWarnBytes)
-	positive("turn.journeyBudgetChars", c.Turn.JourneyBudgetChars)
-	positive("acknowledgment.maxTokens", c.Acknowledgment.MaxTokens)
-	positive("acknowledgment.holdMs", c.Acknowledgment.HoldMs)
-	positive("acknowledgment.timeoutSeconds", c.Acknowledgment.TimeoutSeconds)
-	positive("acknowledgment.maxConcurrent", c.Acknowledgment.MaxConcurrent)
-	required("jev.model", c.Jev.Model)
-	positive("jev.timeoutSeconds", c.Jev.TimeoutSeconds)
-	positive("jev.maxConcurrent", c.Jev.MaxConcurrent)
-	if c.Navigator.Mode == NavigatorAlways {
-		required("navigator.model", c.Navigator.Model)
-		positive("navigator.maxTokens", c.Navigator.MaxTokens)
-		positive("navigator.timeoutSeconds", c.Navigator.TimeoutSeconds)
-		positive("navigator.maxConcurrent", c.Navigator.MaxConcurrent)
-	}
 	required("annotate.model", c.Annotate.Model)
 	positive("annotate.maxTokens", c.Annotate.MaxTokens)
 	positive("annotate.timeoutSeconds", c.Annotate.TimeoutSeconds)
@@ -79,6 +63,7 @@ func (c *Config) Validate() error {
 	positive("panel.maxTokens", c.Panel.MaxTokens)
 	positive("panel.timeoutSeconds", c.Panel.TimeoutSeconds)
 	positive("panel.maxConcurrent", c.Panel.MaxConcurrent)
+	problems = append(problems, c.Act.validate()...)
 	required("payments.returnUrl", c.Payments.ReturnURL)
 	positive("payments.plans.free.questions", c.Payments.Plans.Free.Questions)
 	positive("payments.plans.free.perDay", c.Payments.Plans.Free.PerDay)
@@ -86,4 +71,26 @@ func (c *Config) Validate() error {
 	positive("payments.plans.pro.questions", c.Payments.Plans.Pro.Questions)
 
 	return errors.Join(problems...)
+}
+
+func (a ActSettings) validate() []error {
+	var problems []error
+	if a.Brain != ActBrainClaudeCLI && a.Brain != ActBrainAPI {
+		problems = append(problems, fmt.Errorf("act.brain must be %s or %s", ActBrainClaudeCLI, ActBrainAPI))
+	}
+	if a.Model == "" {
+		problems = append(problems, errors.New("act.model is required"))
+	}
+	for name, value := range map[string]int{
+		"act.maxRounds":      a.MaxRounds,
+		"act.maxTokens":      a.MaxTokens,
+		"act.ttsConcurrency": a.TTSConcurrency,
+		"act.timeoutSeconds": a.TimeoutSeconds,
+		"act.maxConcurrent":  a.MaxConcurrent,
+	} {
+		if value <= 0 {
+			problems = append(problems, fmt.Errorf("%s must be greater than 0", name))
+		}
+	}
+	return problems
 }

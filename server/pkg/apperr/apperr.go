@@ -192,8 +192,6 @@ func serviceName(provider string) (name, blocked string) {
 		return "My voice service", "listen or talk"
 	case ProviderAnthropic:
 		return "My thinking service", "think that through"
-	case ProviderOpenRouter:
-		return "The service I use to work through pages", "work on the page"
 	}
 	return "One of my services", "do that"
 }

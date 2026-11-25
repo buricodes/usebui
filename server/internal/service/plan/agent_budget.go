@@ -49,7 +49,7 @@ func (b *agentBudget) take(userID int64) bool {
 }
 
 func (s *Service) AgentStep(ctx context.Context, userID int64) error {
-	if err := s.Allowed(ctx, userID); err != nil {
+	if err := s.allowedAhead(ctx, userID); err != nil {
 		return err
 	}
 	if !s.agents.take(userID) {

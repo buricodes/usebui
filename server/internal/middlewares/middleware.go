@@ -22,8 +22,6 @@ type Container struct {
 	FullQuality    gin.HandlerFunc
 	Heavy          gin.HandlerFunc
 	Speech         gin.HandlerFunc
-	PlanAllowed    gin.HandlerFunc
-	AgentStep      gin.HandlerFunc
 	Listen         gin.HandlerFunc
 }
 
@@ -41,15 +39,19 @@ func NewMiddlewareContainer(services *service.Container) *Container {
 		FullQuality:    PlanModel(services.PlanService.FullQuality, lite),
 		Heavy:          PlanGate(spend(services.PlanService, plan.UsageHeavy)),
 		Speech:         PlanGate(spend(services.PlanService, plan.UsageSpeech)),
-		PlanAllowed:    PlanGate(services.PlanService.Allowed),
-		AgentStep:      PlanGate(services.PlanService.AgentStep),
-		Listen:         PlanGate(spend(services.PlanService, plan.UsageListen)),
+		Listen:         PlanGate(spendAhead(services.PlanService, plan.UsageListen)),
 	}
 }
 
 func spend(plans *plan.Service, kind string) func(ctx context.Context, userID int64) error {
 	return func(ctx context.Context, userID int64) error {
 		return plans.Spend(ctx, userID, kind)
+	}
+}
+
+func spendAhead(plans *plan.Service, kind string) func(ctx context.Context, userID int64) error {
+	return func(ctx context.Context, userID int64) error {
+		return plans.SpendAhead(ctx, userID, kind)
 	}
 }
 

@@ -22,7 +22,6 @@ const (
 const (
 	ProviderElevenLabs = "elevenlabs"
 	ProviderAnthropic  = "anthropic"
-	ProviderOpenRouter = "openrouter"
 )
 
 type Info struct {
