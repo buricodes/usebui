@@ -16,7 +16,6 @@ export interface ActRequest {
   tabs?: ActTab[]
   gestures?: Gesture[]
   activity?: SpokenActivity
-  background?: boolean
   device?: Device
 }
 export interface SpokenActivity {
@@ -62,6 +61,64 @@ export interface ActEnd {
 export interface ActError {
   stage: ErrorStage
   message: string
+}
+
+export interface AgentStartRequest {
+  task: string
+  label: string
+  page?: string
+}
+export interface AgentTellRequest {
+  text: string
+}
+export interface AgentPlanStep {
+  step: string
+  status: AgentStepStatus
+}
+export interface AgentQuestion {
+  text: string
+  choices?: string[]
+}
+export interface AgentJob {
+  id: string
+  label: string
+  task: string
+  status: AgentStatus
+  plan: AgentPlanStep[]
+  question?: AgentQuestion
+  result?: string
+  error?: string
+  createdAt: unknown
+  updatedAt: unknown
+}
+export interface AgentJobList {
+  jobs: AgentJob[]
+}
+export interface AgentEvent {
+  seq: number
+  kind: AgentEventKind
+  text?: string
+  plan?: AgentPlanStep[]
+  question?: AgentQuestion
+  status?: AgentStatus
+  call?: AgentCall
+  images?: AgentImage[]
+}
+export interface AgentImage {
+  src: string
+  title: string
+  url: string
+}
+export interface AgentCall {
+  id: string
+  op: AgentBrowserOp
+  args: { [key: string]: unknown }
+}
+export interface AgentCallResult {
+  callId: string
+  text: string
+  context?: BrowserContext
+  image?: string
 }
 
 export interface AnnotationBox {
@@ -215,7 +272,8 @@ export const ActKindTarget = 'target'
 export const ActKindNewTab = 'newtab'
 export const ActKindSwitchTab = 'switchtab'
 export const ActKindCloseTab = 'closetab'
-export const ActKindBackground = 'background'
+export const ActKindHelper = 'helper'
+export const ActKindTell = 'tell'
 export const ActKindHandOff = 'handoff'
 export const ActKindDraw = 'draw'
 export const ActKindNext = 'next'
@@ -238,7 +296,8 @@ export type ActKind =
   | typeof ActKindNewTab
   | typeof ActKindSwitchTab
   | typeof ActKindCloseTab
-  | typeof ActKindBackground
+  | typeof ActKindHelper
+  | typeof ActKindTell
   | typeof ActKindHandOff
   | typeof ActKindDraw
   | typeof ActKindNext
@@ -404,6 +463,66 @@ export const DeviceLinux = 'linux'
 export const DeviceChromeOS = 'chromeos'
 export type Device =
   typeof DeviceMac | typeof DeviceWindows | typeof DeviceLinux | typeof DeviceChromeOS
+export const AgentStatusRunning = 'running'
+export const AgentStatusWaiting = 'waiting'
+export const AgentStatusDone = 'done'
+export const AgentStatusFailed = 'failed'
+export const AgentStatusCancelled = 'cancelled'
+export type AgentStatus =
+  | typeof AgentStatusRunning
+  | typeof AgentStatusWaiting
+  | typeof AgentStatusDone
+  | typeof AgentStatusFailed
+  | typeof AgentStatusCancelled
+export const AgentStepStatusPending = 'pending'
+export const AgentStepStatusInProgress = 'in_progress'
+export const AgentStepStatusCompleted = 'completed'
+export type AgentStepStatus =
+  typeof AgentStepStatusPending | typeof AgentStepStatusInProgress | typeof AgentStepStatusCompleted
+export const AgentEventKindPlan = 'plan'
+export const AgentEventKindProgress = 'progress'
+export const AgentEventKindQuestion = 'question'
+export const AgentEventKindAnswer = 'answer'
+export const AgentEventKindStatus = 'status'
+export const AgentEventKindError = 'error'
+export const AgentEventKindBrowser = 'browser'
+export type AgentEventKind =
+  | typeof AgentEventKindPlan
+  | typeof AgentEventKindProgress
+  | typeof AgentEventKindQuestion
+  | typeof AgentEventKindAnswer
+  | typeof AgentEventKindStatus
+  | typeof AgentEventKindError
+  | typeof AgentEventKindBrowser
+export type AgentEventName = string
+export const AgentEventNameEvent: AgentEventName = 'agent.event'
+export const AgentBrowserOpOpen = 'open'
+export const AgentBrowserOpTabs = 'tabs'
+export const AgentBrowserOpSnapshot = 'snapshot'
+export const AgentBrowserOpClick = 'click'
+export const AgentBrowserOpFill = 'fill'
+export const AgentBrowserOpPress = 'press'
+export const AgentBrowserOpScroll = 'scroll'
+export const AgentBrowserOpBack = 'back'
+export const AgentBrowserOpBatch = 'batch'
+export const AgentBrowserOpWaitFor = 'wait_for'
+export const AgentBrowserOpScreenshot = 'screenshot'
+export const AgentBrowserOpKeep = 'keep'
+export const AgentBrowserOpClose = 'close'
+export type AgentBrowserOp =
+  | typeof AgentBrowserOpOpen
+  | typeof AgentBrowserOpTabs
+  | typeof AgentBrowserOpSnapshot
+  | typeof AgentBrowserOpClick
+  | typeof AgentBrowserOpFill
+  | typeof AgentBrowserOpPress
+  | typeof AgentBrowserOpScroll
+  | typeof AgentBrowserOpBack
+  | typeof AgentBrowserOpBatch
+  | typeof AgentBrowserOpWaitFor
+  | typeof AgentBrowserOpScreenshot
+  | typeof AgentBrowserOpKeep
+  | typeof AgentBrowserOpClose
 
 export interface GestureRect {
   left: number

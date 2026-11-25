@@ -5,12 +5,12 @@ const tasks = new Map<string, ActTask>()
 
 export function addTask(task: ActTask): void {
   tasks.set(task.id, task)
-  keepAwake(true)
+  keepAwake('tasks', true)
 }
 
 export function removeTask(task: ActTask): boolean {
   const removed = tasks.delete(task.id)
-  keepAwake(tasks.size > 0)
+  keepAwake('tasks', tasks.size > 0)
   return removed
 }
 
@@ -23,16 +23,11 @@ export function taskById(id: string): ActTask | undefined {
 }
 
 export function taskOnTab(tabId: number): ActTask | undefined {
-  const onTab = [...tasks.values()].filter((task) => task.tabId === tabId)
-  return onTab.find((task) => !task.background) ?? onTab[0]
+  return [...tasks.values()].find((task) => task.tabId === tabId)
 }
 
 export function foregroundTask(): ActTask | undefined {
-  return [...tasks.values()].find((task) => !task.background)
-}
-
-export function helperCount(): number {
-  return [...tasks.values()].filter((task) => task.background).length
+  return [...tasks.values()][0]
 }
 
 export function ownsTab(task: ActTask): boolean {

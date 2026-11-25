@@ -1,7 +1,6 @@
 import type { ActTab } from '@/types/api/models.generated'
 
 export const MAX_TABS = 40
-const HELPER_LIMIT = 3
 
 export type TabTrail = { current: number; previous: number[] }
 
@@ -34,8 +33,4 @@ export function listTabs(tabs: TabInfo[], current: number): ActTab[] {
     url: tab.url ?? '',
     ...(tab.active ? { active: true } : {}),
   }))
-}
-
-export function canStartHelper(running: number): boolean {
-  return running < HELPER_LIMIT
 }

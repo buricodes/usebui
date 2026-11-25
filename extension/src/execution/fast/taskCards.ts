@@ -1,4 +1,5 @@
 import { truncate } from '@/lib/text'
+import type { AgentPlanStep, AgentQuestion } from '@/types/api/models.generated'
 
 export type CardActivity = 'thinking' | 'acting' | 'waiting' | 'done' | 'stopped' | 'failed'
 
@@ -21,9 +22,15 @@ export type TaskCard = {
   noted?: string
   page?: CardPage
   images?: CardImage[]
+  plan?: AgentPlanStep[]
+  question?: AgentQuestion
 }
 
 export const CARD_LINGER_MS = 4000
+
+export function hasWindow(card: TaskCard): boolean {
+  return card.background && card.tabId >= 0
+}
 const MAX_CARDS = 10
 const TRAIL_LENGTH = 8
 
@@ -33,28 +40,6 @@ export function withImage(images: CardImage[] | undefined, image: CardImage): Ca
   const known = images ?? []
   if (known.some((entry) => entry.src === image.src || entry.url === image.url)) return known
   return [...known, image].slice(-MAX_IMAGES)
-}
-
-const SPOKEN_CHARS = 180
-const LINKS = /\(?https?:\/\/\S+\)?/g
-
-export function spokenSummary(report: string): string {
-  const plain = report
-    .split('\n')
-    .filter((line) => !line.trim().startsWith('|'))
-    .join(' ')
-    .replace(LINKS, '')
-    .replace(/[*#_`>]/g, '')
-    .replace(/\s+([,.;:])/g, '$1')
-    .replace(/\s{2,}/g, ' ')
-    .trim()
-  const sentences = plain.match(/[^.!?]+[.!?]+/g) ?? [plain]
-  let spoken = ''
-  for (const sentence of sentences) {
-    if (spoken && spoken.length + sentence.length > SPOKEN_CHARS) break
-    spoken += sentence
-  }
-  return truncate(spoken.trim(), SPOKEN_CHARS)
 }
 
 export function cleanNote(note: string): string {
@@ -101,7 +86,7 @@ const VERBS: Record<string, string> = {
   newtab: 'Opened a new tab',
   switchtab: 'Switched tabs',
   closetab: 'Closed a tab',
-  background: 'Started a helper',
+  helper: 'Started a helper',
   draw: 'Drew on',
 }
 

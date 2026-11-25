@@ -28,6 +28,13 @@ function tableOf(lines: string[]): PanelPart {
   }
 }
 
+function headingText(line: string): string {
+  return line
+    .trim()
+    .replace(/^(\*\*|__)(.+)\1$/, '$2')
+    .trim()
+}
+
 function flushText(text: string[], parts: PanelPart[]) {
   const joined = text.join('\n').trim()
   if (joined) parts.push({ kind: 'paragraph', text: joined })
@@ -86,7 +93,7 @@ export function reportParts(report: string): PanelPart[] {
       parts.push({ kind: 'callout', tone: 'tip', text: verdict[2] ?? '' })
     } else if (!heading && isTitleLine(line, lines.slice(index + 1))) {
       flushText(text, parts)
-      parts.push({ kind: 'heading', text: line.trim() })
+      parts.push({ kind: 'heading', text: headingText(line) })
     } else if (TABLE_LINE.test(line)) {
       flushText(text, parts)
       const block = tableBlock(lines, index)
@@ -94,7 +101,7 @@ export function reportParts(report: string): PanelPart[] {
       index = block.next
     } else if (heading) {
       flushText(text, parts)
-      parts.push({ kind: 'heading', text: heading[1] ?? '' })
+      parts.push({ kind: 'heading', text: headingText(heading[1] ?? '') })
     } else {
       text.push(line)
     }

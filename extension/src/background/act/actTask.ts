@@ -16,7 +16,6 @@ export type ActTask = {
   tabId: number
   trail: TabTrail
   windowId?: number
-  background: boolean
   gestures?: Gesture[]
   activity?: SpokenActivity
   transcript: string
@@ -29,7 +28,6 @@ export type ActTask = {
   spoken: string[]
   trusted: boolean
   lastUrl?: string
-  startUrl?: string
   lastTitle: string
   expectNavigationUntil: number
   voice: Voice
@@ -46,7 +44,6 @@ export type ActTask = {
   wake?: (wake: Wake) => void
   relay: (event: ActTabEvent) => void
   summary?: string
-  launchHelper: (goal: string, url: string) => Promise<string>
 }
 
 export type RoundResult = RoundOutcome & { error: BackendError | null; log: string[] }

@@ -64,4 +64,10 @@ describe('short facts', () => {
     const parts = reportParts('Price: ₹3,799\nRating: 4.4 stars')
     expect(parts.map((part) => part.kind)).toEqual(['paragraph'])
   })
+
+  it('drops bold marks around a heading', () => {
+    const parts = reportParts('**Side by side**\n| a | b |\n|---|---|\n| 1 | 2 |')
+    expect(parts[0]).toEqual({ kind: 'heading', text: 'Side by side' })
+    expect(reportParts('## **Reviews**\ntext')[0]).toEqual({ kind: 'heading', text: 'Reviews' })
+  })
 })

@@ -6,7 +6,9 @@ import { Button, Text, textClass } from '../kit'
 import { isNumericColumn, nextSort, sortRows, visibleRows } from './tableData'
 import type { TableSort } from './tableData'
 import type { PartViewProps } from './panelPart'
+import { RichText } from './RichText'
 import { TableTools } from './TableTools'
+import { withoutLinks } from './textRuns'
 
 const CELL = 'px-3 first:pl-0 last:pr-0'
 
@@ -36,7 +38,7 @@ function Header({ part, numeric, sort, onSort }: HeaderProps) {
               onClick={() => onSort(index)}
               className={`cursor-pointer border-none bg-transparent p-0 ${textClass('meta', sort?.column === index ? 'strong' : 'muted')} hover:text-white`}
             >
-              {column}
+              {withoutLinks(column)}
               {arrowFor(sort, index)}
             </Button>
           </th>
@@ -78,7 +80,7 @@ export function TableView({ part }: PartViewProps<'table'>) {
                     key={index}
                     className={`${CELL} py-2.5 ${textClass('small', index === 0 ? 'strong' : 'body')} ${align(index)}`}
                   >
-                    {row[index] ?? ''}
+                    <RichText text={row[index] ?? ''} />
                   </td>
                 ))}
               </tr>

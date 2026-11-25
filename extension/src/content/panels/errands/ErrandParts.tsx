@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
 
-import { isFinished } from '@/execution/fast/taskCards'
+import { hasWindow, isFinished } from '@/execution/fast/taskCards'
 import type { TaskCard } from '@/execution/fast/taskCards'
-import { sendCardAction, startFastTask } from '@/services/act/actClient'
+import { sendCardAction } from '@/services/act/actClient'
 import { shortGoal } from '@/workspace/box/panelTitle'
 import { Button, Text } from '@/workspace/kit'
 
@@ -95,7 +95,7 @@ function PillButtons({ card }: { card: TaskCard }) {
       <Button variant="outline" onClick={() => sendCardAction(card.taskId, 'stop')}>
         Stop
       </Button>
-      {card.background && (
+      {hasWindow(card) && (
         <Button variant="outline" onClick={() => sendCardAction(card.taskId, 'show')}>
           Show window
         </Button>
@@ -126,6 +126,31 @@ function WorkingPill({ card }: { card: TaskCard }) {
   )
 }
 
+function Choices({ card }: { card: TaskCard }) {
+  const choices = card.question?.choices ?? []
+  if (choices.length === 0) {
+    return (
+      <Text variant="meta" tone="faint">
+        Tell Bui your answer
+      </Text>
+    )
+  }
+  return (
+    <span className="flex flex-wrap gap-2">
+      {choices.map((choice) => (
+        <Button
+          key={choice}
+          variant="outline"
+          className="text-center"
+          onClick={() => sendCardAction(card.taskId, 'answer', choice)}
+        >
+          {choice}
+        </Button>
+      ))}
+    </span>
+  )
+}
+
 function NeedsYou({ card }: { card: TaskCard }) {
   return (
     <div
@@ -141,26 +166,9 @@ function NeedsYou({ card }: { card: TaskCard }) {
         </Text>
       </span>
       <Text as="p" variant="body" tone="body">
-        {card.step}
+        {card.question?.text ?? card.step}
       </Text>
-      {!card.background && (
-        <span className="flex gap-2">
-          <Button
-            variant="primary"
-            className="flex-1 text-center"
-            onClick={() => void startFastTask('yes', { gestures: [] })}
-          >
-            Yes
-          </Button>
-          <Button
-            variant="outline"
-            className="flex-1 text-center"
-            onClick={() => void startFastTask('not now', { gestures: [] })}
-          >
-            Not now
-          </Button>
-        </span>
-      )}
+      <Choices card={card} />
     </div>
   )
 }

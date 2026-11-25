@@ -5,7 +5,6 @@ import {
   cleanNote,
   glanceCards,
   humaniseLine,
-  spokenSummary,
   visibleCards,
   withImage,
   withTrail,
@@ -95,16 +94,6 @@ describe('cleanNote', () => {
   it('drops the noted prefix and quote marks however they come', () => {
     expect(cleanNote('noted: "Noted: Action 4 ₹24,990"')).toBe('Action 4 ₹24,990')
     expect(cleanNote('Found the price')).toBe('Found the price')
-  })
-})
-
-describe('spokenSummary', () => {
-  it('reads a report aloud without links, tables or markdown', () => {
-    const report =
-      'Compared both Green Soul desks on Amazon.in. Imperium (https://www.amazon.in/dp/B0D66XX9H4): **₹16,990**.\n| Price | ₹1 |'
-    expect(spokenSummary(report)).toBe(
-      'Compared both Green Soul desks on Amazon.in. Imperium ₹16,990.',
-    )
   })
 })
 

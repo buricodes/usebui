@@ -94,10 +94,11 @@ export type ActCardsMessage = { type: typeof BUI_ACT_CARDS_MESSAGE; cards: TaskC
 
 export type ActCardsRequest = { type: typeof BUI_ACT_CARDS_REQUEST_MESSAGE }
 
-export type CardAction = 'stop' | 'show' | 'dismiss'
+export type CardAction = 'stop' | 'show' | 'dismiss' | 'answer'
 
 export type ActCardActionRequest = {
   type: typeof BUI_ACT_CARD_ACTION_MESSAGE
   taskId: string
   action: CardAction
+  text?: string
 }

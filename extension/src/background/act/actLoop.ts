@@ -18,7 +18,7 @@ import { runRound } from './actRound'
 import { speakLine } from './actVoice'
 import { captureScreenshot } from './screenshot'
 import { windowTabs } from './tabSteps'
-import { appendImage, patchCard } from './cards'
+import { patchCard } from './cards'
 import { captureTab } from './tabBridge'
 
 type RoundStep = { kind: 'next' } | { kind: 'ended'; end: ActTaskEnd }
@@ -55,13 +55,6 @@ async function lookAgain(task: ActTask): Promise<RoundInput | null> {
     `round ${task.round} settle ${capture.settleMs}ms${look.awaitChange ? ' awaiting a change' : ''}, screenshot ${sinceMs(shotStarted)}ms ${shot}, look ${sinceMs(started)}ms`,
   )
   task.lastUrl = capture.context.url
-  if (task.background && capture.image && capture.context.url !== task.startUrl) {
-    appendImage(task.id, {
-      src: capture.image,
-      title: capture.context.title,
-      url: capture.context.url,
-    })
-  }
   patchCard(task.id, { page: pageOf(capture) })
   task.lastTitle = capture.context.title
   task.shot = screenshot && { width: screenshot.width, height: screenshot.height }
@@ -82,7 +75,6 @@ function speakCapped(task: ActTask): Promise<void> {
     "That's as far as I can take it for now.",
   )
   task.spoken.push(line)
-  if (task.background) return Promise.resolve()
   return speakLine(task.voice, `${task.round}:capped`, line)
 }
 
@@ -176,7 +168,7 @@ async function runRounds(task: ActTask): Promise<ActTaskEnd> {
 
 export async function runActTask(task: ActTask): Promise<ActTaskEnd> {
   const started = performance.now()
-  task.sessionId = task.background ? task.id : await conversationIdFor(task.tabId)
+  task.sessionId = await conversationIdFor(task.tabId)
   try {
     return await runRounds(task)
   } finally {

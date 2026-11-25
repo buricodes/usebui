@@ -26,7 +26,7 @@ import { holdDebugger } from '../trustedInput/session'
 import { runStepInTab } from './tabBridge'
 import { addChatLine } from '../chat/chatLog'
 import { appendTrail, patchCard } from './cards'
-import { closeTab, openNewTab, startHelper, switchTab } from './tabSteps'
+import { closeTab, openNewTab, startAgent, switchTab, tellAgent } from './tabSteps'
 
 type Performer = (task: ActTask, step: ActStep) => Promise<string>
 
@@ -47,8 +47,8 @@ async function goBack(task: ActTask, step: ActStep): Promise<string> {
 }
 
 async function onPage(task: ActTask, step: ActStep): Promise<string> {
-  if (needsRealInput(step.kind) && !task.background) task.trusted = await holdDebugger(task.tabId)
-  const run = { step, trusted: task.trusted, shot: task.shot, quiet: task.background }
+  if (needsRealInput(step.kind)) task.trusted = await holdDebugger(task.tabId)
+  const run = { step, trusted: task.trusted, shot: task.shot }
   return runStepInTab(task.tabId, run, roundSignal(task))
 }
 
@@ -68,7 +68,8 @@ const TAB_STEPS: Partial<Record<ActKind, Performer>> = {
   newtab: openNewTab,
   switchtab: switchTab,
   closetab: closeTab,
-  background: startHelper,
+  helper: startAgent,
+  tell: tellAgent,
 }
 
 const PERFORMERS: Record<StepPlace, Performer> = {
@@ -96,7 +97,7 @@ function noteSay(task: ActTask, say: ActStep) {
   const text = say.text?.trim()
   if (!text) return
   task.spoken.push(text)
-  if (!task.background) addChatLine('bui', text)
+  addChatLine('bui', text)
   patchCard(task.id, { step: text })
 }
 

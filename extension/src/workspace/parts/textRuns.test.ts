@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest'
 
-import { onlyCitations, replaceCitations, splitCitations, splitStrong } from './textRuns'
+import {
+  onlyCitations,
+  replaceCitations,
+  splitCitations,
+  splitLinks,
+  splitStrong,
+  withoutLinks,
+} from './textRuns'
 
 describe('splitStrong', () => {
   it('marks text between double stars as strong', () => {
@@ -48,5 +55,17 @@ describe('onlyCitations', () => {
     expect(onlyCitations(' [s1].')).toBe(true)
     expect(onlyCitations('No due date shown [s1].')).toBe(false)
     expect(onlyCitations('Plain text')).toBe(false)
+  })
+})
+
+describe('splitLinks', () => {
+  it('turns markdown links into labelled links and keeps the rest as text', () => {
+    expect(splitLinks('See [COBALT](https://shop.test/c) now')).toEqual([
+      { text: 'See ' },
+      { label: 'COBALT', url: 'https://shop.test/c' },
+      { text: ' now' },
+    ])
+    expect(withoutLinks('[HAZE Aeres](https://shop.test/h)')).toBe('HAZE Aeres')
+    expect(splitLinks('no links [s1]')).toEqual([{ text: 'no links [s1]' }])
   })
 })

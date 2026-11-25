@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { MAX_TABS, afterClose, canClose, canStartHelper, followTab, listTabs } from './tabTracking'
+import { MAX_TABS, afterClose, canClose, followTab, listTabs } from './tabTracking'
 
 describe('tab trail', () => {
   it('follows a new tab and remembers where it came from', () => {
@@ -48,12 +48,5 @@ describe('listTabs', () => {
     const listed = listTabs(tabs, 50)
     expect(listed).toHaveLength(MAX_TABS)
     expect(listed.at(-1)?.id).toBe(50)
-  })
-})
-
-describe('canStartHelper', () => {
-  it('allows up to three helpers at once', () => {
-    expect(canStartHelper(2)).toBe(true)
-    expect(canStartHelper(3)).toBe(false)
   })
 })

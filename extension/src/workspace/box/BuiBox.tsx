@@ -68,6 +68,7 @@ export function BuiBox(props: BuiBoxProps) {
           role="dialog"
           aria-label="Bui"
           tabIndex={-1}
+          data-bui-box
           onKeyDown={(event) => event.key === 'Escape' && props.onClose()}
           className="pointer-events-auto fixed right-4 bottom-4 z-[2147483000] flex h-[min(680px,calc(100vh-32px))] w-[min(900px,calc(100vw-32px))] origin-bottom-right [scrollbar-width:thin] [scrollbar-color:rgba(255,255,255,0.16)_transparent] flex-col overflow-hidden rounded-[28px] border border-solid border-white/12 bg-black text-white shadow-[0_30px_80px_rgba(0,0,0,0.45)] outline-none [&_*]:[scrollbar-width:thin] [&_*]:[scrollbar-color:rgba(255,255,255,0.16)_transparent]"
           style={{ fontFamily: BUI_SANS_FONT }}

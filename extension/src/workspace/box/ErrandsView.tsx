@@ -1,13 +1,15 @@
 import { useState } from 'react'
 
-import { isFinished } from '@/execution/fast/taskCards'
+import { hasWindow, isFinished } from '@/execution/fast/taskCards'
 import type { CardActivity, TaskCard } from '@/execution/fast/taskCards'
 import type { CardAction } from '@/services/act/protocol'
 
 import { Button, Text } from '../kit'
-import { ErrandIcon } from './boxIcons'
+import { BackIcon, ErrandIcon } from './boxIcons'
 import { shortGoal } from './panelTitle'
 import { ReportView } from './ReportView'
+import { trailItems } from './errandTrail'
+import type { TrailState } from './errandTrail'
 
 export type ErrandsProps = {
   cards: TaskCard[]
@@ -38,16 +40,16 @@ function minutes(card: TaskCard, now: number): string {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
 }
 
-function Row({ card, chosen, onPick }: { card: TaskCard; chosen: boolean; onPick: () => void }) {
+function Row({ card, onPick }: { card: TaskCard; onPick: () => void }) {
   return (
     <Button
       variant="bare"
       onClick={onPick}
-      className={`flex w-full cursor-pointer items-start gap-2.5 rounded-xl border-none p-2.5 text-left ${chosen ? 'bg-white/7' : 'bg-transparent hover:bg-white/4'}`}
+      className={`flex w-full cursor-pointer items-start gap-2.5 rounded-xl border-none bg-transparent p-2.5 text-left hover:bg-white/4`}
     >
       <span className={`mt-[5px] h-2 w-2 flex-none rounded-full ${DOT[card.activity]}`} />
       <span className="flex min-w-0 flex-col gap-0.5">
-        <Text variant="emphasis" tone={chosen ? 'strong' : 'body'} className="line-clamp-2">
+        <Text variant="emphasis" tone="strong" className="line-clamp-2">
           {shortGoal(card.goal)}
         </Text>
         <Text variant="meta" tone="faint">
@@ -58,41 +60,51 @@ function Row({ card, chosen, onPick }: { card: TaskCard; chosen: boolean; onPick
   )
 }
 
+const TRAIL_TONES = { done: 'body', now: 'strong', next: 'faint' } as const
+
+function TrailMark({ state }: { state: TrailState }) {
+  if (state === 'now') {
+    return (
+      <span className="mt-0.5 grid h-5 w-5 flex-none place-items-center rounded-full border-[1.5px] border-solid border-[#ff9061]">
+        <span className="h-1.5 w-1.5 rounded-full bg-[#ff9061]" />
+      </span>
+    )
+  }
+  if (state === 'next') {
+    return (
+      <span className="mt-0.5 h-5 w-5 flex-none rounded-full border-[1.5px] border-solid border-white/20" />
+    )
+  }
+  return (
+    <span className="mt-0.5 grid h-5 w-5 flex-none place-items-center rounded-full bg-[#6ee7b7]/16 text-[#6ee7b7]">
+      <Text variant="tiny">✓</Text>
+    </span>
+  )
+}
+
 function Trail({ card }: { card: TaskCard }) {
-  const steps = card.trail ?? (card.step ? [card.step] : [])
-  if (steps.length === 0) return null
-  const running = !isFinished(card)
+  const items = trailItems(card)
+  if (items.length === 0) return null
   return (
     <ol className="m-0 flex list-none flex-col p-0">
-      {steps.map((step, index) => {
-        const now = running && index === steps.length - 1
-        return (
-          <li key={index} className="flex gap-3">
-            <span className="flex flex-col items-center">
-              <span
-                className={`mt-0.5 grid h-5 w-5 flex-none place-items-center rounded-full ${now ? 'border-[1.5px] border-solid border-[#ff9061]' : 'bg-[#6ee7b7]/16 text-[#6ee7b7]'}`}
-              >
-                {now ? (
-                  <span className="h-1.5 w-1.5 rounded-full bg-[#ff9061]" />
-                ) : (
-                  <Text variant="tiny">✓</Text>
-                )}
-              </span>
-              {index < steps.length - 1 && <span className="min-h-3 w-px flex-1 bg-white/12" />}
-            </span>
-            <span className="flex flex-col pb-3">
-              <Text variant="body" tone={now ? 'strong' : 'body'}>
-                {step}
+      {items.map((item, index) => (
+        <li key={index} className="flex gap-3">
+          <span className="flex flex-col items-center">
+            <TrailMark state={item.state} />
+            {index < items.length - 1 && <span className="min-h-3 w-px flex-1 bg-white/12" />}
+          </span>
+          <span className="flex flex-col pb-3">
+            <Text variant="body" tone={TRAIL_TONES[item.state]}>
+              {item.text}
+            </Text>
+            {item.state === 'now' && (
+              <Text variant="meta" className="text-[#ffb38a]">
+                Now
               </Text>
-              {now && (
-                <Text variant="meta" className="text-[#ffb38a]">
-                  Now
-                </Text>
-              )}
-            </span>
-          </li>
-        )
-      })}
+            )}
+          </span>
+        </li>
+      ))}
     </ol>
   )
 }
@@ -111,7 +123,7 @@ function DetailActions({
           Stop
         </Button>
       )}
-      {card.background && (
+      {hasWindow(card) && (
         <Button variant="outline" onClick={() => onAction(card.taskId, 'show')}>
           Show its window
         </Button>
@@ -140,21 +152,31 @@ function DetailActions({
   )
 }
 
-function Detail({ card, onAction, onSave }: { card: TaskCard } & Omit<ErrandsProps, 'cards'>) {
+function placeOf(card: TaskCard): string {
+  if (!card.background) return 'on your tab'
+  return card.tabId >= 0 ? 'in its own tabs behind yours' : 'researching on the web'
+}
+
+type DetailProps = { card: TaskCard; onBack: () => void } & Omit<ErrandsProps, 'cards'>
+
+function Detail({ card, onAction, onSave, onBack }: DetailProps) {
   const [now] = useState(() => Date.now())
   const finished = isFinished(card)
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col px-6 pt-5">
-      <Text as="h3" variant="title" tone="strong">
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col px-6 pt-4">
+      <Button variant="ghost" onClick={onBack} className="flex w-fit items-center gap-1.5 px-0">
+        <BackIcon />
+        All errands
+      </Button>
+      <Text as="h3" variant="title" tone="strong" className="pt-2">
         {shortGoal(card.goal)}
       </Text>
       <Text variant="meta" tone="muted" className="pt-1">
-        {STATUS[card.activity]} · {minutes(card, now)} ·{' '}
-        {card.background ? 'in its own window behind yours' : 'on your tab'}
+        {STATUS[card.activity]} · {minutes(card, now)} · {placeOf(card)}
       </Text>
       <div className="mt-5 flex min-h-0 flex-col gap-4 overflow-y-auto">
         {finished && card.summary && <ReportView report={card.summary} images={card.images} />}
-        {finished && (card.trail?.length ?? 0) > 0 && (
+        {finished && trailItems(card).length > 0 && (
           <Text variant="label" tone="faint" className="pt-2">
             How it got there
           </Text>
@@ -174,12 +196,10 @@ function Detail({ card, onAction, onSave }: { card: TaskCard } & Omit<ErrandsPro
 function Section({
   label,
   cards,
-  chosen,
   onPick,
 }: {
   label: string
   cards: TaskCard[]
-  chosen?: string
   onPick: (id: string) => void
 }) {
   if (cards.length === 0) return null
@@ -189,42 +209,40 @@ function Section({
         {label}
       </Text>
       {cards.map((card) => (
-        <Row
-          key={card.taskId}
-          card={card}
-          chosen={card.taskId === chosen}
-          onPick={() => onPick(card.taskId)}
-        />
+        <Row key={card.taskId} card={card} onPick={() => onPick(card.taskId)} />
       ))}
     </>
   )
 }
 
-export function ErrandsView({ cards, onAction, onSave }: ErrandsProps) {
-  const [chosenId, setChosenId] = useState<string | null>(null)
-  if (cards.length === 0) return <ErrandsEmpty />
-  const chosen = cards.find((card) => card.taskId === chosenId) ?? cards[0]
+function ErrandList({ cards, onPick }: { cards: TaskCard[]; onPick: (id: string) => void }) {
   return (
-    <div className="flex min-h-0 flex-1">
-      <div className="flex w-[270px] flex-none flex-col overflow-y-auto border-r border-solid border-white/8 px-3.5 py-3">
-        <Section
-          label="Running"
-          cards={cards.filter((card) => !isFinished(card))}
-          chosen={chosen?.taskId}
-          onPick={setChosenId}
-        />
-        <Section
-          label="Done today"
-          cards={cards.filter(isFinished)}
-          chosen={chosen?.taskId}
-          onPick={setChosenId}
-        />
-        <Text variant="meta" tone="faint" className="mt-auto px-2.5 pt-4">
-          Up to three errands run at once
-        </Text>
-      </div>
-      {chosen && <Detail key={chosen.taskId} card={chosen} onAction={onAction} onSave={onSave} />}
+    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3.5 py-3">
+      <Section label="Running" cards={cards.filter((card) => !isFinished(card))} onPick={onPick} />
+      <Section label="Done today" cards={cards.filter(isFinished)} onPick={onPick} />
+      <Text variant="meta" tone="faint" className="mt-auto px-2.5 pt-4">
+        Up to three errands run at once
+      </Text>
     </div>
+  )
+}
+
+export function ErrandsView({ cards, onAction, onSave }: ErrandsProps) {
+  const [picked, setPicked] = useState<string | null>()
+  if (cards.length === 0) return <ErrandsEmpty />
+  const chosen =
+    picked === undefined && cards.length === 1
+      ? cards[0]
+      : cards.find((card) => card.taskId === picked)
+  if (!chosen) return <ErrandList cards={cards} onPick={setPicked} />
+  return (
+    <Detail
+      key={chosen.taskId}
+      card={chosen}
+      onAction={onAction}
+      onSave={onSave}
+      onBack={() => setPicked(null)}
+    />
   )
 }
 

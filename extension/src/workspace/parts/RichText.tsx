@@ -1,5 +1,27 @@
 import { CitationChip } from './cite/CitationChip'
-import { splitCitations, splitStrong } from './textRuns'
+import { splitCitations, splitLinks, splitStrong } from './textRuns'
+
+function LinkedText({ text }: { text: string }) {
+  return (
+    <>
+      {splitLinks(text).map((run, index) =>
+        'url' in run ? (
+          <a
+            key={index}
+            href={run.url}
+            target="_blank"
+            rel="noreferrer"
+            className="text-inherit underline decoration-white/30 underline-offset-2 hover:decoration-white"
+          >
+            {run.label}
+          </a>
+        ) : (
+          <span key={index}>{run.text}</span>
+        ),
+      )}
+    </>
+  )
+}
 
 function TextRunView({ text }: { text: string }) {
   return (
@@ -8,7 +30,7 @@ function TextRunView({ text }: { text: string }) {
         'cite' in run ? (
           <CitationChip key={index} ids={run.cite} />
         ) : (
-          <span key={index}>{run.text}</span>
+          <LinkedText key={index} text={run.text} />
         ),
       )}
     </>

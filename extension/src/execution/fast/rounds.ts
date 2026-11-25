@@ -48,7 +48,6 @@ export type RoundInput = {
   gestures?: Gesture[]
   activity?: SpokenActivity
   tabs?: ActTab[]
-  background?: boolean
   device?: Device
 }
 
@@ -84,7 +83,6 @@ export function buildActRequest(input: RoundInput): ActRequest {
     shotWidth: input.shot?.width,
     shotHeight: input.shot?.height,
     tabs: input.tabs,
-    background: input.background || undefined,
     device: input.device,
   }
 }

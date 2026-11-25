@@ -34,11 +34,7 @@ function clipId(voiceId: string, key: string): string {
   return `${CLIP_PREFIX}${voiceId}~${key}`
 }
 
-export function createActVoice(
-  voiceId: string,
-  relay: (event: ActTabEvent) => void,
-  muted = false,
-): Voice {
+export function createActVoice(voiceId: string, relay: (event: ActTabEvent) => void): Voice {
   const voice = createVoice({
     play: async (key, b64) => {
       await ensureOffscreen().catch(() => undefined)
@@ -53,7 +49,6 @@ export function createActVoice(
       relay({ event: 'speaking', ...speaking })
     },
     onCaption: (text, seconds) => relay({ event: 'caption', text, seconds }),
-    muted,
   })
   voices.set(voiceId, voice)
   return voice

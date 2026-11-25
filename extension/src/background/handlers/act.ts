@@ -20,7 +20,9 @@ import { registerClipEnds, speakLine } from '../act/actVoice'
 import { currentCards, dismissCard, registerCardRefresh } from '../act/cards'
 import { foregroundTask, taskById, taskOnTab } from '../act/registry'
 import { allowHelperFocus, guardHelperFocus } from '../act/helperFocus'
-import { closeHelperWindow, isHelperWindow, sayStopped, startTask, stopTask } from '../act/taskLife'
+import { sayStopped, startTask, stopTask } from '../act/taskLife'
+import { isHelperWindow } from '../agents/helperWindows'
+import { agentCardAction, isAgentCard, resumeAgents } from '../agents/agentWatch'
 
 function steerTask(task: ActTask, words: string) {
   actTrace(task.id, 'steer', words)
@@ -35,8 +37,7 @@ function pauseTask(task: ActTask, pause: Pause) {
   actTrace(task.id, 'pause', pause)
   task.pause = pause
   task.roundController.abort()
-  if (pause === 'takeover' && !task.background)
-    void speakLine(task.voice, `${task.round}:takeover`, narrateTakeover())
+  if (pause === 'takeover') void speakLine(task.voice, `${task.round}:takeover`, narrateTakeover())
 }
 
 function targetClicked(task: ActTask, hit: boolean) {
@@ -48,19 +49,18 @@ function targetClicked(task: ActTask, hit: boolean) {
 function onStart(message: ActStartRequest, tabId: number) {
   addChatLine('user', message.transcript)
   const live = taskOnTab(tabId)
-  const steerable = live && !live.background ? live : undefined
-  if (routeStart(steerable !== undefined, message.transcript) === 'steer' && steerable) {
-    return steerTask(steerable, message.transcript)
+  if (routeStart(live !== undefined, message.transcript) === 'steer' && live) {
+    return steerTask(live, message.transcript)
   }
   const previous = foregroundTask()
   if (previous) stopTask(previous, 'a new task started')
   const { transcript, recentTurns, gestures, activity, device } = message
-  void startTask({ transcript, recentTurns, gestures, activity, device, tabId, background: false })
+  void startTask({ transcript, recentTurns, gestures, activity, device, tabId })
 }
 
 function stopByUser(task: ActTask) {
   stopTask(task, 'stopped by the user')
-  if (!task.background) sayStopped(task.tabId)
+  sayStopped(task.tabId)
 }
 
 async function showTab(task: ActTask) {
@@ -69,9 +69,9 @@ async function showTab(task: ActTask) {
   if (task.windowId !== undefined) await chrome.windows.update(task.windowId, { focused: true })
 }
 
-function onCardAction(taskId: string, action: CardAction) {
+function onCardAction(taskId: string, action: CardAction, text?: string) {
+  if (isAgentCard(taskId)) return agentCardAction(taskId, action, text)
   const task = taskById(taskId)
-  if (action === 'dismiss') closeHelperWindow(taskId)
   if (action === 'dismiss' || !task) return dismissCard(taskId)
   if (action === 'stop') return stopByUser(task)
   void showTab(task)
@@ -104,6 +104,7 @@ export function registerActHandlers() {
   chrome.tabs.onUpdated.addListener(watchUserNavigation)
   registerClipEnds()
   registerCardRefresh()
+  void resumeAgents()
   listenFromTab(BUI_ACT_START_MESSAGE, (message, tabId) => {
     onStart(message, tabId)
     return true
@@ -117,6 +118,6 @@ export function registerActHandlers() {
   listenFromTab(BUI_ACT_ABORT_MESSAGE, (_message, tabId) => withTask(tabId, stopByUser))
   listenFromTab(BUI_ACT_CARDS_REQUEST_MESSAGE, () => currentCards())
   listenFromTab(BUI_ACT_CARD_ACTION_MESSAGE, (message) =>
-    onCardAction(message.taskId, message.action),
+    onCardAction(message.taskId, message.action, message.text),
   )
 }

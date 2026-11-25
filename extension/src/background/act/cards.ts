@@ -56,6 +56,11 @@ export function appendImage(taskId: string, image: CardImage): void {
   if (card) cards.set(taskId, { ...card, images: withImage(card.images, image) })
 }
 
+export function keepImages(taskId: string, keep: (image: CardImage) => boolean): void {
+  const card = cards.get(taskId)
+  if (card?.images) cards.set(taskId, { ...card, images: card.images.filter(keep) })
+}
+
 export function dismissCard(taskId: string): void {
   cards.delete(taskId)
   publish()

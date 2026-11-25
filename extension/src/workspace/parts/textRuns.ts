@@ -3,6 +3,9 @@ type TextRun = { text: string; strong: boolean }
 type CitedRun = { text: string } | { cite: string[] }
 
 const CITATION_MARKER = /\s?\[(s\d+(?:\s*,\s*s\d+)*)\]/g
+const MARKDOWN_LINK = /\[([^\]\n]+)\]\((https?:\/\/[^)\s]+)\)/g
+
+export type LinkedRun = { text: string } | { label: string; url: string }
 
 export function splitStrong(text: string): TextRun[] {
   return text
@@ -25,6 +28,22 @@ export function splitCitations(text: string): CitedRun[] {
   }
   if (from < text.length) runs.push({ text: text.slice(from) })
   return runs
+}
+
+export function splitLinks(text: string): LinkedRun[] {
+  const runs: LinkedRun[] = []
+  let from = 0
+  for (const match of text.matchAll(MARKDOWN_LINK)) {
+    if (match.index > from) runs.push({ text: text.slice(from, match.index) })
+    runs.push({ label: match[1] ?? '', url: match[2] ?? '' })
+    from = match.index + match[0].length
+  }
+  if (from < text.length) runs.push({ text: text.slice(from) })
+  return runs
+}
+
+export function withoutLinks(text: string): string {
+  return text.replace(MARKDOWN_LINK, '$1')
 }
 
 export function replaceCitations(text: string, write: (ids: string[]) => string): string {

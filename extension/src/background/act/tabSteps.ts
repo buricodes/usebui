@@ -5,9 +5,9 @@ import { BUI_ACT_EVENT_MESSAGE } from '@/services/act/protocol'
 import type { ActTaskEnd } from '@/services/act/protocol'
 import type { ActStep, ActTab } from '@/types/api/models.generated'
 
+import { watchAgent, wakeAgent } from '../agents/agentWatch'
 import { releaseDebugger } from '../trustedInput/session'
 import { moveToTab } from './actTask'
-import { noteHelperMove } from './helperFocus'
 import type { ActTask } from './actTask'
 
 function leftTab(task: ActTask): ActTaskEnd {
@@ -30,7 +30,6 @@ export async function windowTabs(task: ActTask): Promise<ActTab[]> {
 export async function openNewTab(task: ActTask, step: ActStep): Promise<string> {
   const url = webAddress(step.url)
   if (!url) return 'refused: not a web address'
-  if (task.background) noteHelperMove()
   const tab = await chrome.tabs.create({ url, active: true, windowId: task.windowId })
   if (tab.id === undefined) return 'could not open a tab'
   await followTo(task, tab.id)
@@ -42,7 +41,6 @@ export async function switchTab(task: ActTask, step: ActStep): Promise<string> {
   if (id === undefined) return 'no tab given'
   const tab = await chrome.tabs.get(id).catch(() => null)
   if (!tab) return 'no such tab'
-  if (task.background) noteHelperMove()
   await chrome.tabs.update(id, { active: true })
   await followTo(task, id)
   return 'ok'
@@ -58,16 +56,18 @@ export async function closeTab(task: ActTask, step: ActStep): Promise<string> {
   const wasCurrent = id === task.tabId
   moveToTab(task, trail)
   await chrome.tabs.remove(id).catch(() => undefined)
-  if (task.background) noteHelperMove()
   if (wasCurrent) await chrome.tabs.update(trail.current, { active: true })
   return 'ok'
 }
 
-export async function startHelper(task: ActTask, step: ActStep): Promise<string> {
-  if (task.background) return 'refused: a helper cannot start helpers'
-  const goal = step.text?.trim()
-  if (!goal) return 'no job given'
-  const url = webAddress(step.url) ?? task.lastUrl
-  if (!url) return 'refused: no page to start from'
-  return task.launchHelper(goal, url)
+export async function startAgent(_task: ActTask, step: ActStep): Promise<string> {
+  if (!step.value) return step.text ?? 'not started'
+  watchAgent(step.value, step.text ?? '')
+  return `ok, helper ${step.value} started`
+}
+
+export async function tellAgent(_task: ActTask, step: ActStep): Promise<string> {
+  if (!step.value) return 'could not reach that helper'
+  wakeAgent(step.value)
+  return 'ok, the helper has it'
 }

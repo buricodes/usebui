@@ -52,6 +52,6 @@ export async function requestCards(): Promise<TaskCard[]> {
   return (await trySend({ type: BUI_ACT_CARDS_REQUEST_MESSAGE })) ?? []
 }
 
-export function sendCardAction(taskId: string, action: CardAction): void {
-  notify({ type: BUI_ACT_CARD_ACTION_MESSAGE, taskId, action })
+export function sendCardAction(taskId: string, action: CardAction, text?: string): void {
+  notify({ type: BUI_ACT_CARD_ACTION_MESSAGE, taskId, action, text })
 }
