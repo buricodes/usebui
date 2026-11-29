@@ -4,6 +4,7 @@ import { useChatLines } from '@/hooks/conversation/useChatLines'
 import { useTaskCards } from '@/hooks/conversation/useTaskCards'
 import { VOICE_SHORTCUT_KEYS } from '@/hooks/shortcuts/useVoiceShortcut'
 import type { useBuiConversation } from '@/hooks/useBuiConversation'
+import type { Point } from '@/lib/geometry'
 import { sendCardAction } from '@/services/act/actClient'
 import { errandPanel } from '@/workspace/box/errandPanel'
 
@@ -16,6 +17,7 @@ const BuiBox = lazy(() =>
 type BoxHostProps = {
   conversation: ReturnType<typeof useBuiConversation>
   box: BoxState
+  cursor: () => Point
 }
 
 function useOpenOnRaise(raised: number, box: BoxState) {
@@ -26,7 +28,7 @@ function useOpenOnRaise(raised: number, box: BoxState) {
   }
 }
 
-export function BoxHost({ conversation, box }: BoxHostProps) {
+export function BoxHost({ conversation, box, cursor }: BoxHostProps) {
   const { panel, memories } = conversation
   const cards = useTaskCards()
   const chat = useChatLines(box.open)
@@ -53,6 +55,7 @@ export function BoxHost({ conversation, box }: BoxHostProps) {
         tab={box.tab}
         onTab={box.setTab}
         onClose={box.close}
+        cursor={cursor}
         made={made}
         errands={{
           cards,

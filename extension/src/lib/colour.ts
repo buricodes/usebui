@@ -19,3 +19,14 @@ export function parseRgba(value: string): Rgba | null {
   if (parts.length < 3 || parts.some(Number.isNaN)) return null
   return [parts[0]!, parts[1]!, parts[2]!, parts[3] ?? 1]
 }
+
+function hexChannels(hex: string): number[] {
+  return [1, 3, 5].map((start) => parseInt(hex.slice(start, start + 2), 16))
+}
+
+export function mixHex(from: string, to: string, amount: number): string {
+  const share = Math.min(1, Math.max(0, amount))
+  const end = hexChannels(to)
+  const mixed = hexChannels(from).map((value, i) => Math.round(value + (end[i]! - value) * share))
+  return `rgb(${mixed.join(',')})`
+}

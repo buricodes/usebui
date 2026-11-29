@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 
 import {
   ClickRipple,
@@ -66,6 +66,10 @@ export function App() {
     gesturesRef,
   })
   const box = useBoxState()
+  const cursorPoint = useCallback(
+    () => ({ x: targetX.get(), y: targetY.get() }),
+    [targetX, targetY],
+  )
   useSpaceKey({ onDoubleTap: box.toggle })
   useDevPanelBridge({ ask: conversation.askFromPanel, openPanel: conversation.panel.open })
 
@@ -94,7 +98,7 @@ export function App() {
       <TargetRingView />
       {!box.open && <ErrandsLayer onOpen={() => box.show('errands')} />}
       <CaptionNote x={targetX} y={targetY} />
-      <BoxHost conversation={conversation} box={box} />
+      <BoxHost conversation={conversation} box={box} cursor={cursorPoint} />
     </>
   )
 }
