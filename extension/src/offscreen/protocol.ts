@@ -16,7 +16,11 @@ export const BUI_OFFSCREEN_FADE_MESSAGE = 'bui/offscreen-audio-fade'
 export const BUI_OFFSCREEN_CHIME_MESSAGE = 'bui/offscreen-audio-chime'
 export const BUI_OFFSCREEN_CLIP_ENDED_MESSAGE = 'bui/offscreen-audio-ended'
 
-export type OffscreenStartMessage = { type: typeof BUI_OFFSCREEN_START_MESSAGE; tabId: number }
+export type OffscreenStartMessage = {
+  type: typeof BUI_OFFSCREEN_START_MESSAGE
+  tabId: number
+  keyterms: string[]
+}
 
 export type OffscreenFinishedMessage = {
   type: typeof BUI_OFFSCREEN_FINISHED_MESSAGE

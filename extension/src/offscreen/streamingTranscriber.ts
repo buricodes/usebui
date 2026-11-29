@@ -22,7 +22,7 @@ function toPcm16(samples: Float32Array): ArrayBuffer {
   return pcm.buffer
 }
 
-function socketUrl(token: string): string {
+function socketUrl(token: string, keyterms: string[]): string {
   const params = new URLSearchParams({
     model_id: 'scribe_v2_realtime',
     audio_format: 'pcm_16000',
@@ -30,12 +30,14 @@ function socketUrl(token: string): string {
     language_code: 'en',
     token,
   })
+  keyterms.forEach((term) => params.append('keyterms', term))
   return `${REALTIME_URL}?${params}`
 }
 
 export function startStreamingTranscriber(
   stream: MediaStream,
   token: Promise<string | null>,
+  keyterms: string[] = [],
 ): StreamingTranscriber {
   const context = new AudioContext({ sampleRate: SAMPLE_RATE })
   const source = context.createMediaStreamSource(stream)
@@ -70,7 +72,7 @@ export function startStreamingTranscriber(
 
   void token.then((value) => {
     if (!value) return fail()
-    const opened = new WebSocket(socketUrl(value))
+    const opened = new WebSocket(socketUrl(value, keyterms))
     socket = opened
     opened.onopen = () => queued.splice(0).forEach((message) => opened.send(message))
     opened.onerror = fail

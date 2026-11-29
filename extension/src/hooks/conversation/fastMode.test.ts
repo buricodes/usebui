@@ -1,7 +1,7 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { makeBackendError } from '@/lib/backendError'
-import { BUI_ACT_EVENT_MESSAGE } from '@/services/act/protocol'
+import { BUI_ACT_EVENT_MESSAGE, BUI_ACT_STEP_MESSAGE } from '@/services/act/protocol'
 import type { ActEventMessage } from '@/services/act/protocol'
 
 import { showTargetRing } from '@/execution/fast/targetRing'
@@ -39,6 +39,15 @@ function trusted<T extends Event>(event: T): T {
   Object.defineProperty(event, 'isTrusted', { value: true })
   return event
 }
+
+async function clickOnPage(fast: ReturnType<typeof createFastMode>) {
+  const step = { index: 0, kind: 'click' as const, ref: '#1' }
+  await fast.runStep({ type: BUI_ACT_STEP_MESSAGE, step, trusted: false }).catch(() => undefined)
+  const later = performance.now() + 10_000
+  vi.spyOn(performance, 'now').mockReturnValue(later)
+}
+
+afterEach(() => vi.restoreAllMocks())
 
 const escape = () => new KeyboardEvent('keydown', { key: 'Escape' })
 
@@ -110,9 +119,17 @@ describe('createFastMode while a task runs', () => {
     expect(deps.abortTask).not.toHaveBeenCalled()
   })
 
+  it('keeps explaining when the user clicks before Bui has touched the page', async () => {
+    const { fast, deps } = setup()
+    await fast.start('explain this')
+    fast.onInput(trusted(new PointerEvent('pointerdown')))
+    expect(deps.pauseTask).not.toHaveBeenCalled()
+  })
+
   it('backs off when the user clicks while Bui is not acting, but not while it waits', async () => {
     const { fast, deps } = setup()
     await fast.start('send it')
+    await clickOnPage(fast)
     const click = () => fast.onInput(trusted(new PointerEvent('pointerdown')))
     click()
     expect(deps.pauseTask).toHaveBeenCalledWith('takeover')
@@ -146,6 +163,7 @@ describe('createFastMode while a task runs', () => {
   it('shows the paused look on takeover and listening after a hush', async () => {
     const { fast, deps } = setup()
     await fast.start('send it')
+    await clickOnPage(fast)
     fast.onInput(trusted(new PointerEvent('pointerdown')))
     expect(deps.onLook).toHaveBeenLastCalledWith('pointer')
     fast.hush()

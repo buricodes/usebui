@@ -155,7 +155,8 @@ export function wakeAgent(jobId: string): void {
 function showJob(job: AgentJob) {
   labels.set(job.id, job.label)
   const card = newAgentCard(job.id, job.label, Date.parse(String(job.createdAt)) || Date.now())
-  setCard({ ...card, plan: job.plan, question: job.question })
+  const planned = agentCardPatch({ seq: 0, kind: 'plan', plan: job.plan ?? [] }, Date.now())
+  setCard({ ...card, plan: planned.plan, step: planned.step ?? '', question: job.question })
   patchCard(job.id, agentCardPatch({ seq: 0, kind: 'status', status: job.status }, Date.now()))
 }
 

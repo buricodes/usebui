@@ -12,17 +12,11 @@ import {
 } from './protocol'
 import type { MicRecordedMessage } from './protocol'
 import type { VoiceErrorReason, VoiceService } from './VoiceService'
+import { pageKeyterms } from './keyterms'
 import { createVoiceEvents } from './voiceEvents'
 
 const ACTIVITY_THROTTLE_MS = 500
-const ACTIVITY_EVENTS = [
-  'pointerdown',
-  'pointermove',
-  'keydown',
-  'input',
-  'wheel',
-  'scroll',
-] as const
+const ACTIVITY_EVENTS = ['pointerdown', 'pointermove', 'keydown', 'input', 'wheel'] as const
 
 function chimeIfVisible() {
   if (document.visibilityState === 'visible') void playChime('wake')
@@ -88,7 +82,7 @@ export function createOffscreenVoiceService(): VoiceService {
 
   async function startListening() {
     void playChime('wake')
-    const reply = await trySend({ type: BUI_MIC_START_MESSAGE })
+    const reply = await trySend({ type: BUI_MIC_START_MESSAGE, keyterms: pageKeyterms() })
     if (reply?.ok) {
       setListening(true)
       return

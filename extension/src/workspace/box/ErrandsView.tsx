@@ -13,6 +13,7 @@ import type { TrailState } from './errandTrail'
 
 export type ErrandsProps = {
   cards: TaskCard[]
+  focus?: string
   onAction: (taskId: string, action: CardAction) => void
   onSave?: (card: TaskCard) => void
 }
@@ -113,7 +114,7 @@ function DetailActions({
   card,
   onAction,
   onSave,
-}: { card: TaskCard } & Omit<ErrandsProps, 'cards'>) {
+}: { card: TaskCard } & Omit<ErrandsProps, 'cards' | 'focus'>) {
   const [saved, setSaved] = useState(false)
   const finished = isFinished(card)
   return (
@@ -157,7 +158,7 @@ function placeOf(card: TaskCard): string {
   return card.tabId >= 0 ? 'in its own tabs behind yours' : 'researching on the web'
 }
 
-type DetailProps = { card: TaskCard; onBack: () => void } & Omit<ErrandsProps, 'cards'>
+type DetailProps = { card: TaskCard; onBack: () => void } & Omit<ErrandsProps, 'cards' | 'focus'>
 
 function Detail({ card, onAction, onSave, onBack }: DetailProps) {
   const [now] = useState(() => Date.now())
@@ -227,8 +228,13 @@ function ErrandList({ cards, onPick }: { cards: TaskCard[]; onPick: (id: string)
   )
 }
 
-export function ErrandsView({ cards, onAction, onSave }: ErrandsProps) {
-  const [picked, setPicked] = useState<string | null>()
+export function ErrandsView({ cards, focus, onAction, onSave }: ErrandsProps) {
+  const [picked, setPicked] = useState<string | null | undefined>(focus)
+  const [seenFocus, setSeenFocus] = useState(focus)
+  if (focus !== seenFocus) {
+    setSeenFocus(focus)
+    setPicked(focus)
+  }
   if (cards.length === 0) return <ErrandsEmpty />
   const chosen =
     picked === undefined && cards.length === 1

@@ -56,13 +56,13 @@ async function refusal(error: unknown): Promise<MicStartReply> {
   return { ok: false, reason: (await micPermission()) === 'denied' ? 'mic-blocked' : 'needs-grant' }
 }
 
-async function start(tabId: number): Promise<MicStartReply> {
+async function start(tabId: number, keyterms: string[]): Promise<MicStartReply> {
   if (recorder) return { ok: true }
   if ((await micPermission()) === 'denied') return { ok: false, reason: 'mic-blocked' }
   let stream: MediaStream | null = null
   try {
     stream = await openMicrophone()
-    transcriber = startStreamingTranscriber(stream, requestToken())
+    transcriber = startStreamingTranscriber(stream, requestToken(), keyterms)
     recorder = startRecorder(stream, (recording) => void finish(tabId, recording))
   } catch (error) {
     stream?.getTracks().forEach((track) => track.stop())
@@ -79,7 +79,7 @@ function status(): MicStatus {
   return { listening: recorder !== null }
 }
 
-listen(BUI_OFFSCREEN_START_MESSAGE, (message) => start(message.tabId))
+listen(BUI_OFFSCREEN_START_MESSAGE, (message) => start(message.tabId, message.keyterms))
 listen(BUI_OFFSCREEN_STOP_MESSAGE, () => {
   recorder?.stop()
   return status()

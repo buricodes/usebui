@@ -8,6 +8,8 @@ export const BUI_MIC_STATE_MESSAGE = 'bui/mic-state'
 export const BUI_MIC_RECORDED_MESSAGE = 'bui/mic-recorded'
 export const BUI_STT_TOKEN_MESSAGE = 'bui/stt-token'
 
+export type MicStartMessage = { type: typeof BUI_MIC_START_MESSAGE; keyterms?: string[] }
+
 export type MicStartReply = { ok: true } | { ok: false; reason: VoiceErrorReason }
 
 export type MicStatus = { listening: boolean }

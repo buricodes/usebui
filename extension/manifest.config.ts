@@ -26,7 +26,7 @@ export default defineManifest(({ mode }) => {
     manifest_version: 3,
     name: 'Bui',
     description:
-      "Talk to Bui about the website you're on. It reads the site, answers out loud, draws to explain, and does tasks for you.",
+      "Talk to Bui about the website you're on. It answers out loud, draws to explain, teaches step by step and researches for you.",
     minimum_chrome_version: '116',
     version: pkg.version,
     icons: {

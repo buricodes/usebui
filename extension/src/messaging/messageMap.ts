@@ -145,6 +145,7 @@ import {
   BUI_MIC_STOP_MESSAGE,
   BUI_STT_TOKEN_MESSAGE,
   type MicRecordedMessage,
+  type MicStartMessage,
   type MicStartReply,
   type MicStateMessage,
   type MicStatus,
@@ -212,7 +213,7 @@ interface MessageMap {
   [BUI_JOURNEY_PAGE_MESSAGE]: Entry<JourneyPageMessage>
   [BUI_JOURNEY_TAKE_MESSAGE]: Entry<Bare<typeof BUI_JOURNEY_TAKE_MESSAGE>, RecordedJourney>
 
-  [BUI_MIC_START_MESSAGE]: Entry<Bare<typeof BUI_MIC_START_MESSAGE>, MicStartReply>
+  [BUI_MIC_START_MESSAGE]: Entry<MicStartMessage, MicStartReply>
   [BUI_MIC_STOP_MESSAGE]: Entry<Bare<typeof BUI_MIC_STOP_MESSAGE>, MicStatus>
   [BUI_MIC_STATUS_MESSAGE]: Entry<Bare<typeof BUI_MIC_STATUS_MESSAGE>, MicStatus>
   [BUI_MIC_ACTIVITY_MESSAGE]: Entry<Bare<typeof BUI_MIC_ACTIVITY_MESSAGE>>

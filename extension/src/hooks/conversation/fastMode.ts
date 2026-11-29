@@ -108,7 +108,7 @@ type WatchState = {
 function watchUser(deps: FastModeDeps, cursor: FastCursor, state: WatchState) {
   return createUserInputWatch({
     running: state.running,
-    scrollTakesOver: state.handsOn,
+    handsOn: state.handsOn,
     dispatching: state.dispatching,
     takeOver: () => {
       state.stopRunning()

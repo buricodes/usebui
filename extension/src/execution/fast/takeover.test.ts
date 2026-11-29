@@ -25,9 +25,9 @@ describe('createDispatchWindows', () => {
 })
 
 describe('isUsersInput', () => {
-  it("takes the user's real clicks, keys and scrolling", () => {
+  it("takes the user's real clicks and keys, not scrolling", () => {
     expect(isUsersInput({ type: 'pointerdown', isTrusted: true }, false)).toBe(true)
-    expect(isUsersInput({ type: 'wheel', isTrusted: true }, false)).toBe(true)
+    expect(isUsersInput({ type: 'wheel', isTrusted: true }, false)).toBe(false)
     expect(isUsersInput({ type: 'keydown', isTrusted: true, key: 'a' }, false)).toBe(true)
   })
 

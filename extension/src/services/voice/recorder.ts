@@ -6,6 +6,7 @@ import {
   SILENCE_RMS_THRESHOLD,
 } from '@/const/voice'
 
+import { createSpeechLevel } from './speechLevel'
 import type { VoiceErrorReason, VoiceRecordingEvent } from './VoiceService'
 
 const PREFERRED_MIME_TYPE = 'audio/webm'
@@ -66,13 +67,14 @@ export function startRecorder(
   audioContext.createMediaStreamSource(stream).connect(analyser)
   const data = new Uint8Array(analyser.frequencyBinCount)
 
+  const isSpeech = createSpeechLevel(SILENCE_RMS_THRESHOLD)
   let hasDetectedSpeech = false
   let silenceStartedAt: number | null = null
   let lastActivityAt = -Infinity
 
   const silenceTimer = setInterval(() => {
     analyser.getByteTimeDomainData(data)
-    if (computeRms(data) > SILENCE_RMS_THRESHOLD) {
+    if (isSpeech(computeRms(data))) {
       hasDetectedSpeech = true
       silenceStartedAt = null
       return

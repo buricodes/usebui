@@ -6,7 +6,7 @@ function watch(handsOn: boolean) {
   const takeOver = vi.fn()
   const onInput = createUserInputWatch({
     running: () => true,
-    scrollTakesOver: () => handsOn,
+    handsOn: () => handsOn,
     dispatching: () => false,
     takeOver,
     targetClicked: vi.fn(),
@@ -20,20 +20,23 @@ function trusted(event: Event): Event {
 }
 
 describe('createUserInputWatch', () => {
-  it('lets the user scroll while Bui only explains', () => {
+  it('never treats scrolling as taking over', () => {
+    for (const handsOn of [false, true]) {
+      const { onInput, takeOver } = watch(handsOn)
+      onInput(trusted(new WheelEvent('wheel')))
+      expect(takeOver).not.toHaveBeenCalled()
+    }
+  })
+
+  it('lets the user click and type while Bui only explains', () => {
     const { onInput, takeOver } = watch(false)
-    onInput(trusted(new WheelEvent('wheel')))
+    onInput(trusted(new PointerEvent('pointerdown')))
+    onInput(trusted(new KeyboardEvent('keydown', { key: 'a' })))
     expect(takeOver).not.toHaveBeenCalled()
   })
 
-  it('treats scrolling as taking over once Bui has clicked or typed', () => {
+  it('treats typing as taking over once Bui has clicked or typed', () => {
     const { onInput, takeOver } = watch(true)
-    onInput(trusted(new WheelEvent('wheel')))
-    expect(takeOver).toHaveBeenCalledOnce()
-  })
-
-  it('treats typing as taking over either way', () => {
-    const { onInput, takeOver } = watch(false)
     onInput(trusted(new KeyboardEvent('keydown', { key: 'a' })))
     expect(takeOver).toHaveBeenCalledOnce()
   })

@@ -4,7 +4,7 @@ import { clearTargetRing, targetRingBox } from '@/execution/fast/targetRing'
 
 type UserInputDeps = {
   running: () => boolean
-  scrollTakesOver: () => boolean
+  handsOn: () => boolean
   dispatching: () => boolean
   takeOver: () => void
   targetClicked: (hit: boolean) => void
@@ -25,8 +25,8 @@ function onBuiUi(event: Event): boolean {
 export function createUserInputWatch(deps: UserInputDeps) {
   return (event: Event) => {
     if (!event.isTrusted || deps.dispatching() || onBuiUi(event)) return
-    if (event.type === 'wheel' && !deps.scrollTakesOver()) return
     if (event.type === 'pointerdown' && answerTarget(event, deps)) return
+    if (!deps.handsOn()) return
     const key = event instanceof KeyboardEvent ? event.key : undefined
     if (deps.running() && isUsersInput({ type: event.type, isTrusted: true, key }, false)) {
       deps.takeOver()
@@ -34,4 +34,4 @@ export function createUserInputWatch(deps: UserInputDeps) {
   }
 }
 
-export const WATCHED_INPUT = ['pointerdown', 'keydown', 'wheel'] as const
+export const WATCHED_INPUT = ['pointerdown', 'keydown'] as const

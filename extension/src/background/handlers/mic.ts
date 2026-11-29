@@ -47,26 +47,26 @@ async function broadcastState(listening: boolean, exceptTabId?: number) {
 
 const OFFSCREEN_REPLY_MS = 8000
 
-async function askToStart(tabId: number): Promise<MicStartReply | null> {
+async function askToStart(tabId: number, keyterms: string[]): Promise<MicStartReply | null> {
   await ensureOffscreen()
-  const message: OffscreenStartMessage = { type: BUI_OFFSCREEN_START_MESSAGE, tabId }
+  const message: OffscreenStartMessage = { type: BUI_OFFSCREEN_START_MESSAGE, tabId, keyterms }
   const reply = await withTimeout(trySend(message), OFFSCREEN_REPLY_MS)
   return reply === TIMED_OUT || reply === undefined ? null : reply
 }
 
-async function startInOffscreen(tabId: number): Promise<MicStartReply> {
+async function startInOffscreen(tabId: number, keyterms: string[]): Promise<MicStartReply> {
   try {
-    const reply = await askToStart(tabId)
+    const reply = await askToStart(tabId, keyterms)
     if (reply) return reply
     await reopenOffscreen()
-    return (await askToStart(tabId)) ?? { ok: false, reason: 'unknown' }
+    return (await askToStart(tabId, keyterms)) ?? { ok: false, reason: 'unknown' }
   } catch {
     return { ok: false, reason: 'unknown' }
   }
 }
 
-async function start(tabId: number): Promise<MicStartReply> {
-  const reply = await startInOffscreen(tabId)
+async function start(tabId: number, keyterms: string[]): Promise<MicStartReply> {
+  const reply = await startInOffscreen(tabId, keyterms)
   if (reply.ok) {
     resetJourney()
     void broadcastState(true)
@@ -100,17 +100,21 @@ async function deliver(message: OffscreenFinishedMessage) {
   void broadcastState(false)
 }
 
-const takeSttToken = createTokenStash(() =>
+const sttTokens = createTokenStash(() =>
   backendJson<{ token?: string }>('/api/v1/stt/token', { method: 'POST' }),
 )
 
 export function registerMicHandlers() {
+  chrome.tabs.onActivated.addListener(() => sttTokens.prime())
+  chrome.windows.onFocusChanged.addListener((windowId) => {
+    if (windowId !== chrome.windows.WINDOW_ID_NONE) sttTokens.prime()
+  })
   chrome.runtime.onInstalled.addListener(({ reason }) => {
     if (reason === chrome.runtime.OnInstalledReason.INSTALL) {
       void chrome.tabs.create({ url: chrome.runtime.getURL(MIC_GRANT_PAGE) })
     }
   })
-  listenFromTab(BUI_MIC_START_MESSAGE, (_message, tabId) => start(tabId))
+  listenFromTab(BUI_MIC_START_MESSAGE, (message, tabId) => start(tabId, message.keyterms ?? []))
   listen(BUI_MIC_STOP_MESSAGE, () =>
     toOffscreen({ type: BUI_OFFSCREEN_STOP_MESSAGE }, { listening: false }),
   )
@@ -123,6 +127,6 @@ export function registerMicHandlers() {
   listen(BUI_OFFSCREEN_FINISHED_MESSAGE, (message) => {
     void deliver(message)
   })
-  listen(BUI_STT_TOKEN_MESSAGE, () => takeSttToken())
+  listen(BUI_STT_TOKEN_MESSAGE, () => sttTokens.take())
   listen(BUI_OFFSCREEN_HEARTBEAT_MESSAGE, () => undefined)
 }

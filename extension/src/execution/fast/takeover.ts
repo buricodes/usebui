@@ -5,7 +5,7 @@ const TARGET_SLACK_PX = 14
 const POINT_RING_PX = 44
 
 const BUI_KEYS = new Set(['Control', 'Meta', 'Shift', 'Alt', 'Escape'])
-const POINTER_INPUT = new Set(['pointerdown', 'wheel'])
+const POINTER_INPUT = new Set(['pointerdown'])
 
 type InputSample = { type: string; isTrusted: boolean; key?: string }
 

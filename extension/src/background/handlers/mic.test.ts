@@ -54,7 +54,12 @@ beforeEach(() => {
       OnInstalledReason: { INSTALL: 'install' },
       getURL: (path: string) => `chrome-extension://bui/${path}`,
     },
-    tabs: { query: async () => [], create: tabsCreate },
+    tabs: {
+      query: async () => [],
+      create: tabsCreate,
+      onActivated: { addListener: () => undefined },
+    },
+    windows: { WINDOW_ID_NONE: -1, onFocusChanged: { addListener: () => undefined } },
   })
   registerMicHandlers()
 })

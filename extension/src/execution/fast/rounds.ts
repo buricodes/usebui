@@ -13,7 +13,7 @@ import type {
 
 import { trimDoneLog } from './doneLog'
 
-export const MAX_ROUNDS = 25
+export const MAX_ROUNDS = 15
 const RESULT_LINES = 6
 const RESULT_CHARS = 600
 

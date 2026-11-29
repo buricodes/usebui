@@ -8,8 +8,10 @@ import type { ActTask } from './actTask'
 const REMEMBERED_STEPS = 10
 
 export async function rememberTask(task: ActTask, end: ActTaskEnd): Promise<void> {
-  if (end.ending === 'handoff' || end.spoken.length === 0) return
-  const did = task.done.filter(isActionLine).slice(-REMEMBERED_STEPS)
+  if (end.spoken.length === 0) return
+  const handedOff =
+    end.ending === 'handoff' ? [`${end.handoff ?? 'handoff'}: ${end.transcript}`] : []
+  const did = [...task.done.filter(isActionLine), ...handedOff].slice(-REMEMBERED_STEPS)
   const exchange = {
     user: task.transcript,
     bui: end.spoken.join(' '),
