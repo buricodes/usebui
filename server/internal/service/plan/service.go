@@ -37,6 +37,9 @@ const (
 	listenPerDayPaid     = 300
 	allowedFor           = 30 * time.Second
 	paidFor              = time.Minute
+	helpersFree          = 1
+	helpersPlus          = 3
+	helpersPro           = 5
 	allowedUsers         = 10000
 )
 
@@ -53,7 +56,7 @@ type Service struct {
 	allowances setting.PlanAllowances
 	now        func() time.Time
 	allowed    *ttlcache.Cache[int64, bool]
-	paid       *ttlcache.Cache[int64, bool]
+	plans      *ttlcache.Cache[int64, models.PlanName]
 	verdicts   *ttlcache.Cache[spendKey, verdict]
 	agents     *agentBudget
 	locks      userLocks
@@ -66,7 +69,7 @@ func NewService(store store, products map[string]models.PlanName, allowances set
 		allowances: allowances,
 		now:        time.Now,
 		allowed:    ttlcache.New[int64, bool](allowedFor, allowedUsers),
-		paid:       ttlcache.New[int64, bool](paidFor, allowedUsers),
+		plans:      ttlcache.New[int64, models.PlanName](paidFor, allowedUsers),
 		verdicts:   ttlcache.New[spendKey, verdict](verdictFor, verdictEntries),
 		agents:     newAgentBudget(),
 	}
@@ -235,17 +238,32 @@ func (s *Service) Paid(ctx context.Context, userID int64) (bool, error) {
 	return status.Paid(), err
 }
 
-func (s *Service) OnPaidPlan(ctx context.Context, userID int64) (bool, error) {
-	if paid, ok := s.paid.Get(userID); ok {
-		return paid, nil
+func (s *Service) planOf(ctx context.Context, userID int64) (models.PlanName, error) {
+	if name, ok := s.plans.Get(userID); ok {
+		return name, nil
 	}
 	p, err := s.period(ctx, userID)
 	if err != nil {
-		return false, err
+		return models.PlanNameFree, err
 	}
-	paid := p.plan != models.PlanNameFree
-	s.paid.Put(userID, paid)
-	return paid, nil
+	s.plans.Put(userID, p.plan)
+	return p.plan, nil
+}
+
+func (s *Service) OnPaidPlan(ctx context.Context, userID int64) (bool, error) {
+	name, err := s.planOf(ctx, userID)
+	return name != models.PlanNameFree && err == nil, err
+}
+
+func (s *Service) HelperAllowance(ctx context.Context, userID int64) (atOnce int, fullReports bool, err error) {
+	name, err := s.planOf(ctx, userID)
+	switch {
+	case err != nil || name == models.PlanNameFree:
+		return helpersFree, false, err
+	case name == models.PlanNamePlus:
+		return helpersPlus, true, nil
+	}
+	return helpersPro, true, nil
 }
 
 func (s *Service) FullQuality(ctx context.Context, userID int64) (bool, error) {

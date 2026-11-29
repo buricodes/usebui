@@ -51,6 +51,10 @@ func NewServiceContainer(d Deps) *Container {
 		d.Act.UseMemories(memories)
 		d.Act.UseHelpers(d.Agents)
 	}
+	plans := plan.NewService(d.Queries, d.PlanProducts, global.Config.Payments.Plans)
+	if d.Agents != nil {
+		d.Agents.UseAllowance(plans.HelperAllowance)
+	}
 	return &Container{
 		ActService:      d.Act,
 		AgentsService:   d.Agents,
@@ -62,6 +66,6 @@ func NewServiceContainer(d Deps) *Container {
 		ElevenLabs:      d.ElevenLabs,
 		UserService:     user.NewUserService(d.Queries),
 		PaymentService:  payment_service.NewPaymentService(d.Queries, dodo.NewDodoPaymentAdapter(d.Dodo), d.Pool),
-		PlanService:     plan.NewService(d.Queries, d.PlanProducts, global.Config.Payments.Plans),
+		PlanService:     plans,
 	}
 }

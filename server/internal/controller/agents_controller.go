@@ -171,7 +171,7 @@ func failAgent(c *gin.Context, err error) {
 	case errors.Is(err, agents.ErrNotFound):
 		response.Fail(c, http.StatusNotFound, "helper not found")
 	case errors.Is(err, agents.ErrTooMany):
-		response.Fail(c, http.StatusTooManyRequests, "three helpers are already working")
+		response.Fail(c, http.StatusTooManyRequests, "all your helpers are already working")
 	case errors.Is(err, agents.ErrUnavailable):
 		response.Fail(c, http.StatusServiceUnavailable, "helpers are not available right now")
 	default:

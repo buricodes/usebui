@@ -75,7 +75,7 @@ agents:
   webFetches: 5
   webFetchTokens: 8000
   answerWaitMinutes: 30
-  maxRunning: 3
+  maxRunning: 5
   timeoutSeconds: 240
 
 logging:

@@ -28,6 +28,7 @@ type state struct {
 	failure  string
 	history  []anthropic.Message
 	steps    int
+	short    bool
 }
 
 func stateFromRow(row repo.AgentJob) (*state, error) {

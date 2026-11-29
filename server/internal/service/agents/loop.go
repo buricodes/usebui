@@ -229,9 +229,15 @@ func (r *runner) nudgeOnce(note string, due bool) {
 }
 
 func (r *runner) finish(text string) {
+	var images []models.AgentImage
+	if r.st.short {
+		text = shortReport(text)
+	} else {
+		images = reportPictures(r.ctx, text)
+	}
 	r.st.result = text
 	r.st.question = nil
-	r.emit(models.AgentEvent{Kind: models.AgentEventKindAnswer, Text: text, Images: reportPictures(r.ctx, text)})
+	r.emit(models.AgentEvent{Kind: models.AgentEventKindAnswer, Text: text, Images: images})
 	r.setStatus(models.AgentStatusDone)
 }
 

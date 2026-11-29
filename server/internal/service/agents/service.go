@@ -44,20 +44,21 @@ type store interface {
 }
 
 type Service struct {
-	client     model
-	queries    store
-	cfg        setting.AgentsSettings
-	tools      []json.RawMessage
-	betas      []string
-	wall       time.Duration
-	answerWait time.Duration
-	timeout    time.Duration
-	hub        *hub
-	base       context.Context
-	shutdown   context.CancelFunc
-	mu         sync.Mutex
-	runners    map[string]*runner
-	briefs     map[string]tracked
+	client      model
+	queries     store
+	cfg         setting.AgentsSettings
+	tools       []json.RawMessage
+	betas       []string
+	wall        time.Duration
+	answerWait  time.Duration
+	timeout     time.Duration
+	hub         *hub
+	base        context.Context
+	shutdown    context.CancelFunc
+	mu          sync.Mutex
+	runners     map[string]*runner
+	briefs      map[string]tracked
+	allowanceOf Allowance
 }
 
 func NewService(apiKey string, queries *repo.Queries, cfg setting.AgentsSettings) *Service {
@@ -88,10 +89,11 @@ func (s *Service) Start(ctx context.Context, userID int64, req models.AgentStart
 	if !s.client.Available() {
 		return models.AgentJob{}, ErrUnavailable
 	}
-	if s.runningFor(userID) >= s.cfg.MaxRunning {
+	atOnce, full := s.allowance(ctx, userID)
+	if s.runningFor(userID) >= atOnce {
 		return models.AgentJob{}, ErrTooMany
 	}
-	st := &state{id: newJobID(), userID: userID, label: req.Label, task: req.Task, status: models.AgentStatusRunning}
+	st := &state{id: newJobID(), userID: userID, label: req.Label, task: req.Task, status: models.AgentStatusRunning, short: !full}
 	st.appendUser(anthropic.Text(prompt.ComposeAgentBrief(req.Task, req.Page, time.Now())))
 	history, err := json.Marshal(st.history)
 	if err != nil {
@@ -130,9 +132,11 @@ func (s *Service) Tell(ctx context.Context, userID int64, id, text string) error
 	if err != nil {
 		return err
 	}
-	if s.runningFor(userID) >= s.cfg.MaxRunning {
+	atOnce, full := s.allowance(ctx, userID)
+	if s.runningFor(userID) >= atOnce {
 		return ErrTooMany
 	}
+	st.short = !full
 	st.appendUser(anthropic.Text(prompt.AgentSteerNote(text)))
 	st.status, st.result, st.failure, st.question = models.AgentStatusRunning, "", "", nil
 	s.launch(st)
@@ -280,4 +284,21 @@ func newJobID() string {
 	raw := make([]byte, 8)
 	_, _ = rand.Read(raw)
 	return "a" + hex.EncodeToString(raw)
+}
+
+type Allowance func(ctx context.Context, userID int64) (atOnce int, fullReports bool, err error)
+
+func (s *Service) UseAllowance(allowance Allowance) {
+	s.allowanceOf = allowance
+}
+
+func (s *Service) allowance(ctx context.Context, userID int64) (int, bool) {
+	if s.allowanceOf == nil {
+		return s.cfg.MaxRunning, true
+	}
+	atOnce, full, err := s.allowanceOf(ctx, userID)
+	if err != nil {
+		global.Logger.Warn("agents: plan check failed, using the free allowance", "error", err.Error())
+	}
+	return min(atOnce, s.cfg.MaxRunning), full
 }

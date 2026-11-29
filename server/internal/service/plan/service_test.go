@@ -341,3 +341,15 @@ func TestOnlyAPaidPlanGetsTheFullActModel(t *testing.T) {
 		t.Fatalf("plus user paid=%v err=%v", paid, err)
 	}
 }
+
+func TestHelpersAtOnceGrowWithThePlan(t *testing.T) {
+	free, full, err := newTestService(&fakeStore{}).HelperAllowance(context.Background(), 1)
+	if err != nil || free != 1 || full {
+		t.Fatalf("free %d full %v err %v", free, full, err)
+	}
+	store := &fakeStore{subs: []repo.ActiveSubscriptionsRow{plusSubscription(now.AddDate(0, 0, -1))}}
+	plus, full, err := newTestService(store).HelperAllowance(context.Background(), 1)
+	if err != nil || plus != 3 || !full {
+		t.Fatalf("plus %d full %v err %v", plus, full, err)
+	}
+}
