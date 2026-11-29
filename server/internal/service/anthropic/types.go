@@ -139,7 +139,13 @@ type Usage struct {
 	OutputTokens             int            `json:"output_tokens"`
 	CacheCreationInputTokens int            `json:"cache_creation_input_tokens"`
 	CacheReadInputTokens     int            `json:"cache_read_input_tokens"`
+	CacheCreation            *CacheCreation `json:"cache_creation,omitempty"`
 	ServerToolUse            *ServerToolUse `json:"server_tool_use,omitempty"`
+}
+
+type CacheCreation struct {
+	FiveMinutes int `json:"ephemeral_5m_input_tokens"`
+	OneHour     int `json:"ephemeral_1h_input_tokens"`
 }
 
 type Result struct {
@@ -158,17 +164,22 @@ const (
 	StopCutOff    = "cut_off"
 )
 
+type streamDelta struct {
+	Type        string          `json:"type"`
+	Text        string          `json:"text"`
+	Thinking    string          `json:"thinking"`
+	Signature   string          `json:"signature"`
+	Citation    json.RawMessage `json:"citation"`
+	PartialJSON string          `json:"partial_json"`
+	StopReason  string          `json:"stop_reason"`
+}
+
 type streamEvent struct {
 	Type         string          `json:"type"`
 	Index        int             `json:"index"`
 	ContentBlock json.RawMessage `json:"content_block"`
-	Delta        *struct {
-		Type        string `json:"type"`
-		Text        string `json:"text"`
-		PartialJSON string `json:"partial_json"`
-		StopReason  string `json:"stop_reason"`
-	} `json:"delta"`
-	Error *struct {
+	Delta        *streamDelta    `json:"delta"`
+	Error        *struct {
 		Type    string `json:"type"`
 		Message string `json:"message"`
 	} `json:"error"`
@@ -214,6 +225,9 @@ func (u Usage) merge(final Usage) Usage {
 	u.CacheReadInputTokens = max(u.CacheReadInputTokens, final.CacheReadInputTokens)
 	if final.ServerToolUse != nil {
 		u.ServerToolUse = final.ServerToolUse
+	}
+	if final.CacheCreation != nil {
+		u.CacheCreation = final.CacheCreation
 	}
 	return u
 }

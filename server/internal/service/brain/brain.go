@@ -19,6 +19,8 @@ type Result struct {
 	ModelMs      int64
 	InputTokens  int
 	OutputTokens int
+	Model        string
+	CostUSD      float64
 	Warm         bool
 }
 

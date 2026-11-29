@@ -36,6 +36,7 @@ const (
 	listenPerDayFree     = 40
 	listenPerDayPaid     = 300
 	allowedFor           = 30 * time.Second
+	paidFor              = time.Minute
 	allowedUsers         = 10000
 )
 
@@ -52,6 +53,7 @@ type Service struct {
 	allowances setting.PlanAllowances
 	now        func() time.Time
 	allowed    *ttlcache.Cache[int64, bool]
+	paid       *ttlcache.Cache[int64, bool]
 	verdicts   *ttlcache.Cache[spendKey, verdict]
 	agents     *agentBudget
 	locks      userLocks
@@ -64,6 +66,7 @@ func NewService(store store, products map[string]models.PlanName, allowances set
 		allowances: allowances,
 		now:        time.Now,
 		allowed:    ttlcache.New[int64, bool](allowedFor, allowedUsers),
+		paid:       ttlcache.New[int64, bool](paidFor, allowedUsers),
 		verdicts:   ttlcache.New[spendKey, verdict](verdictFor, verdictEntries),
 		agents:     newAgentBudget(),
 	}
@@ -230,6 +233,19 @@ func (s *Service) canSpend(ctx context.Context, userID int64, kind string) error
 func (s *Service) Paid(ctx context.Context, userID int64) (bool, error) {
 	status, err := s.Status(ctx, userID)
 	return status.Paid(), err
+}
+
+func (s *Service) OnPaidPlan(ctx context.Context, userID int64) (bool, error) {
+	if paid, ok := s.paid.Get(userID); ok {
+		return paid, nil
+	}
+	p, err := s.period(ctx, userID)
+	if err != nil {
+		return false, err
+	}
+	paid := p.plan != models.PlanNameFree
+	s.paid.Put(userID, paid)
+	return paid, nil
 }
 
 func (s *Service) FullQuality(ctx context.Context, userID int64) (bool, error) {

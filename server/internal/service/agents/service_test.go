@@ -32,7 +32,7 @@ type fakeModel struct {
 
 func (f *fakeModel) Available() bool { return true }
 
-func (f *fakeModel) Create(ctx context.Context, _ string, req anthropic.Request) (anthropic.Result, error) {
+func (f *fakeModel) StreamBlocks(ctx context.Context, _ string, req anthropic.Request, _ func(string), onBlock func(anthropic.Block)) (anthropic.Result, error) {
 	if f.gate != nil {
 		select {
 		case <-f.gate:
@@ -48,7 +48,20 @@ func (f *fakeModel) Create(ctx context.Context, _ string, req anthropic.Request)
 	}
 	next := f.replies[0]
 	f.replies = f.replies[1:]
+	for _, block := range next.Blocks {
+		if block.Type != "text" && onBlock != nil {
+			onBlock(streamedBlock(block))
+		}
+	}
 	return next, nil
+}
+
+func streamedBlock(block anthropic.ContentBlock) anthropic.Block {
+	var fields struct {
+		Input json.RawMessage `json:"input"`
+	}
+	_ = json.Unmarshal(block.Raw, &fields)
+	return anthropic.Block{Type: block.Type, Start: block.Raw, Input: string(fields.Input)}
 }
 
 func (f *fakeModel) calls() [][]anthropic.Message {
@@ -101,7 +114,7 @@ func (s *fakeStore) GetAgentJob(_ context.Context, arg repo.GetAgentJobParams) (
 	return row, nil
 }
 
-func (s *fakeStore) ListAgentJobs(context.Context, repo.ListAgentJobsParams) ([]repo.AgentJob, error) {
+func (s *fakeStore) ListAgentJobs(context.Context, repo.ListAgentJobsParams) ([]repo.ListAgentJobsRow, error) {
 	return nil, nil
 }
 
@@ -204,6 +217,29 @@ func TestAJobPlansThenFinishesWithItsAnswer(t *testing.T) {
 	encoded, _ := json.Marshal(last.Content)
 	if last.Role != "user" || !strings.Contains(string(encoded), `"tool_use_id":"p1"`) || !strings.Contains(string(encoded), "cache_control") {
 		t.Fatalf("second call should end with the cached plan result: %s", encoded)
+	}
+}
+
+func TestAWebSearchShowsAsProgressWhileTheCallRuns(t *testing.T) {
+	model := &fakeModel{replies: []anthropic.Result{
+		reply("end_turn",
+			`{"type":"server_tool_use","id":"s1","name":"web_search","input":{"query":"dodo payments fees"}}`,
+			`{"type":"web_search_tool_result","tool_use_id":"s1","content":[]}`,
+			`{"type":"text","text":"Dodo takes 4% plus 40c."}`,
+		),
+	}}
+	st := newFakeStore()
+	svc := newService(model, st, testSettings())
+	job, err := svc.Start(context.Background(), 7, models.AgentStartRequest{Task: "dodo fees", Label: "Fees"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	row := waitForStatus(t, st, job.ID, "done")
+	if row.Result != "Dodo takes 4% plus 40c." {
+		t.Fatalf("result %q", row.Result)
+	}
+	if got := kinds(st, job.ID); got != "progress,answer,status" {
+		t.Fatalf("events %s", got)
 	}
 }
 

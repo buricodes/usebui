@@ -15,6 +15,7 @@ type streamRun struct {
 	onText  func(string)
 	onBlock func(Block)
 	blocks  map[int]*Block
+	parts   *assembler
 }
 
 func newStreamRun(onText func(string), onBlock func(Block)) *streamRun {
@@ -24,6 +25,7 @@ func newStreamRun(onText func(string), onBlock func(Block)) *streamRun {
 		onText:  onText,
 		onBlock: onBlock,
 		blocks:  map[int]*Block{},
+		parts:   newAssembler(),
 	}
 }
 
@@ -56,11 +58,13 @@ func (s *streamRun) messageStart(event streamEvent) error {
 		s.result.Usage.InputTokens = usage.InputTokens
 		s.result.Usage.CacheCreationInputTokens = usage.CacheCreationInputTokens
 		s.result.Usage.CacheReadInputTokens = usage.CacheReadInputTokens
+		s.result.Usage.CacheCreation = usage.CacheCreation
 	}
 	return nil
 }
 
 func (s *streamRun) blockStart(event streamEvent) error {
+	s.parts.start(event.Index, event.ContentBlock)
 	var head struct {
 		Type string `json:"type"`
 	}
@@ -75,6 +79,7 @@ func (s *streamRun) blockDelta(event streamEvent) error {
 	if event.Delta == nil {
 		return nil
 	}
+	s.parts.delta(event.Index, event.Delta)
 	if block, ok := s.blocks[event.Index]; ok && event.Delta.Type == "input_json_delta" {
 		block.Input += event.Delta.PartialJSON
 		return nil
@@ -93,6 +98,7 @@ func (s *streamRun) blockDelta(event streamEvent) error {
 }
 
 func (s *streamRun) blockStop(event streamEvent) error {
+	s.parts.stop(event.Index)
 	if block, ok := s.blocks[event.Index]; ok {
 		delete(s.blocks, event.Index)
 		s.onBlock(*block)

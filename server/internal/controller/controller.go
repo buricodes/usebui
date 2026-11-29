@@ -1,6 +1,9 @@
 package controller
 
-import "server-bui/internal/service"
+import (
+	"server-bui/global"
+	"server-bui/internal/service"
+)
 
 type Container struct {
 	*ActController
@@ -19,7 +22,7 @@ type Container struct {
 
 func NewContainer(services *service.Container, clerkWebhookSecret string) *Container {
 	return &Container{
-		ActController:           NewActController(services.ActService, services.PlanService),
+		ActController:           NewActController(services.ActService, services.PlanService, global.Config.Act.LiteModel),
 		AgentsController:        NewAgentsController(services.AgentsService, services.PlanService),
 		AnnotateController:      NewAnnotateController(services.AnnotateService, services.ElevenLabs),
 		HealthController:        NewHealthController(),

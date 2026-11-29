@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strconv"
@@ -161,8 +162,12 @@ func (ac *AgentsController) spendingUser(c *gin.Context) (repo.User, bool) {
 	return user, true
 }
 
+const statusClientClosed = 499
+
 func failAgent(c *gin.Context, err error) {
 	switch {
+	case errors.Is(err, context.Canceled):
+		c.Status(statusClientClosed)
 	case errors.Is(err, agents.ErrNotFound):
 		response.Fail(c, http.StatusNotFound, "helper not found")
 	case errors.Is(err, agents.ErrTooMany):

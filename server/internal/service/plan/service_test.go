@@ -329,3 +329,15 @@ func TestAHandedOffTurnIsNotASecondQuestion(t *testing.T) {
 		t.Fatalf("handed off turn refused: %v", err)
 	}
 }
+
+func TestOnlyAPaidPlanGetsTheFullActModel(t *testing.T) {
+	free, err := newTestService(&fakeStore{}).OnPaidPlan(context.Background(), 1)
+	if err != nil || free {
+		t.Fatalf("free user paid=%v err=%v", free, err)
+	}
+	store := &fakeStore{subs: []repo.ActiveSubscriptionsRow{plusSubscription(now.AddDate(0, 0, -1))}}
+	paid, err := newTestService(store).OnPaidPlan(context.Background(), 1)
+	if err != nil || !paid {
+		t.Fatalf("plus user paid=%v err=%v", paid, err)
+	}
+}

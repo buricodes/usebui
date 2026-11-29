@@ -30,13 +30,13 @@ const listLimit = 30
 
 type model interface {
 	Available() bool
-	Create(ctx context.Context, label string, req anthropic.Request) (anthropic.Result, error)
+	StreamBlocks(ctx context.Context, label string, req anthropic.Request, onText func(string), onBlock func(anthropic.Block)) (anthropic.Result, error)
 }
 
 type store interface {
 	CreateAgentJob(ctx context.Context, arg repo.CreateAgentJobParams) (repo.AgentJob, error)
 	GetAgentJob(ctx context.Context, arg repo.GetAgentJobParams) (repo.AgentJob, error)
-	ListAgentJobs(ctx context.Context, arg repo.ListAgentJobsParams) ([]repo.AgentJob, error)
+	ListAgentJobs(ctx context.Context, arg repo.ListAgentJobsParams) ([]repo.ListAgentJobsRow, error)
 	ListUnfinishedAgentJobs(ctx context.Context) ([]repo.AgentJob, error)
 	SaveAgentJob(ctx context.Context, arg repo.SaveAgentJobParams) error
 	AppendAgentEvent(ctx context.Context, arg repo.AppendAgentEventParams) (int32, error)
@@ -113,7 +113,10 @@ func (s *Service) List(ctx context.Context, userID int64) ([]models.AgentJob, er
 	}
 	jobs := make([]models.AgentJob, len(rows))
 	for i, row := range rows {
-		jobs[i] = publicJob(row)
+		jobs[i] = publicJob(repo.AgentJob{
+			ID: row.ID, Label: row.Label, Task: row.Task, Status: row.Status, Plan: row.Plan, Question: row.Question,
+			Result: row.Result, Error: row.Error, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
+		})
 	}
 	return jobs, nil
 }
@@ -190,7 +193,7 @@ func (s *Service) Close() {
 	s.shutdown()
 }
 
-func (s *Service) call(ctx context.Context, history []anthropic.Message) (anthropic.Result, error) {
+func (s *Service) call(ctx context.Context, history []anthropic.Message, onBlock func(anthropic.Block)) (anthropic.Result, error) {
 	callCtx, cancel := context.WithTimeout(ctx, s.timeout)
 	defer cancel()
 	req := anthropic.Request{
@@ -205,7 +208,9 @@ func (s *Service) call(ctx context.Context, history []anthropic.Message) (anthro
 	if s.cfg.Effort != "" && anthropic.SupportsEffort(s.cfg.Model) {
 		req.OutputConfig = &anthropic.OutputConfig{Effort: s.cfg.Effort}
 	}
-	return s.client.Create(callCtx, "agent", req)
+	result, err := s.client.StreamBlocks(callCtx, "agent", req, nil, onBlock)
+	result.Text = anthropic.FinalText(result.Blocks)
+	return result, err
 }
 
 func withRollingCache(history []anthropic.Message) []anthropic.Message {

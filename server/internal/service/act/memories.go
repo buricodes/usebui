@@ -59,6 +59,15 @@ func (b *memoryBook) cached(key, query string) ([]models.Memory, bool) {
 	return hit.memories, true
 }
 
+func (b *memoryBook) latest(key string) []models.Memory {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if hit, ok := b.byTask[key]; ok && time.Since(hit.at) <= recallKeep {
+		return hit.memories
+	}
+	return nil
+}
+
 func (b *memoryBook) keep(key, query string, memories []models.Memory) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -106,8 +115,9 @@ func (b *memoryBook) known(ctx context.Context, userID int64, req models.ActRequ
 		global.Logger.Info("act memories recalled", "count", len(found), "ms", time.Since(started).Milliseconds())
 		return found
 	case <-time.After(recallWait):
-		global.Logger.Info("act memories late, round goes on without them", "waitMs", recallWait.Milliseconds())
-		return nil
+		earlier := b.latest(key)
+		global.Logger.Info("act memories late, round uses the last recall", "waitMs", recallWait.Milliseconds(), "earlier", len(earlier))
+		return earlier
 	case <-ctx.Done():
 		return nil
 	}

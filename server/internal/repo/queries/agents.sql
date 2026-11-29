@@ -9,7 +9,7 @@ FROM agent_jobs
 WHERE id = $1 AND user_id = $2;
 
 -- name: ListAgentJobs :many
-SELECT *
+SELECT id, label, task, status, plan, question, result, error, created_at, updated_at
 FROM agent_jobs
 WHERE user_id = $1
 ORDER BY created_at DESC

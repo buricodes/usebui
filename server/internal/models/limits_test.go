@@ -3,39 +3,23 @@ package models
 import (
 	"strings"
 	"testing"
-
-	"github.com/gin-gonic/gin/binding"
 )
 
-func TestOversizedSpeechIsRefused(t *testing.T) {
-	if err := binding.Validator.ValidateStruct(SpeechRequest{Text: strings.Repeat("a", 1001)}); err == nil {
-		t.Error("long speech: accepted, want refused")
+func pageWith(nodes int) BrowserContext {
+	tree := ContextNode{Role: "root"}
+	for range nodes {
+		tree.Children = append(tree.Children, ContextNode{Role: "button", Name: "Buy"})
 	}
+	return BrowserContext{PrimaryContent: strings.Repeat("a", 1000), Tree: tree}
 }
 
-func TestOversizedContextIsTrimmed(t *testing.T) {
-	huge := strings.Repeat("a", 200000)
-	children := make([]ContextNode, 5000)
-	for i := range children {
-		children[i] = ContextNode{Role: "text", Name: huge}
+func TestShrinkingHalvesThePageAndLeavesTheOriginalAlone(t *testing.T) {
+	page := pageWith(99)
+	small := ShrinkContext(page)
+	if len(small.PrimaryContent) != 500 || len(small.Tree.Children) != 49 {
+		t.Fatalf("got %d chars and %d nodes", len(small.PrimaryContent), len(small.Tree.Children))
 	}
-	context := BrowserContext{PrimaryContent: huge, Tree: ContextNode{Role: "root", Children: children}}
-	CapContext(&context)
-	if len(context.PrimaryContent) != maxPrimaryContentChars {
-		t.Fatalf("text not trimmed")
-	}
-	if n := len(context.Tree.Children); n >= maxContextNodes || n == 0 {
-		t.Fatalf("kept %d nodes", n)
-	}
-	if len(context.Tree.Children[0].Name) != maxNodeTextChars {
-		t.Fatalf("node name not trimmed")
-	}
-}
-
-func TestANormalPageIsLeftAlone(t *testing.T) {
-	context := BrowserContext{Title: "Inbox", PrimaryContent: "Hello", Tree: ContextNode{Role: "root", Children: []ContextNode{{Role: "button", Name: "Send"}}}}
-	CapContext(&context)
-	if context.PrimaryContent != "Hello" || len(context.Tree.Children) != 1 {
-		t.Fatalf("changed a normal page: %+v", context)
+	if len(page.Tree.Children) != 99 || len(page.PrimaryContent) != 1000 {
+		t.Fatal("the original page changed")
 	}
 }

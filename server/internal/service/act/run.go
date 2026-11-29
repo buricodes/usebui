@@ -156,6 +156,8 @@ func (r *run) finish(result brain.Result) {
 		"warm", result.Warm,
 		"inputTokens", result.InputTokens,
 		"outputTokens", result.OutputTokens,
+		"model", result.Model,
+		"costUsd", result.CostUSD,
 	)
 	r.out.Emit(models.ActEventNameEnd, end)
 }

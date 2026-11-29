@@ -9,6 +9,7 @@ import (
 
 	"server-bui/global"
 	"server-bui/internal/models"
+	"server-bui/internal/panel"
 	"server-bui/internal/prompt"
 	"server-bui/internal/service/anthropic"
 )
@@ -90,7 +91,7 @@ func (r *runner) run() {
 }
 
 func (r *runner) round() bool {
-	result, err := r.svc.call(r.ctx, r.st.history)
+	result, err := r.svc.call(r.ctx, r.st.history, r.webProgress)
 	if err != nil {
 		if r.ctx.Err() != nil {
 			r.stopped()
@@ -118,6 +119,12 @@ func (r *runner) round() bool {
 		r.emit(models.AgentEvent{Kind: models.AgentEventKindProgress, Text: text})
 	}
 	return r.useTools(uses)
+}
+
+func (r *runner) webProgress(block anthropic.Block) {
+	if text, ok := panel.WebActivity(block.Type, block.Start, block.Input); ok {
+		r.emit(models.AgentEvent{Kind: models.AgentEventKindProgress, Text: text})
+	}
 }
 
 func (r *runner) useTools(uses []toolUse) bool {

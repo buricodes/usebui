@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"context"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -9,17 +10,31 @@ import (
 	"server-bui/internal/middlewares"
 	"server-bui/internal/models"
 	"server-bui/internal/service/act"
+	"server-bui/internal/service/anthropic"
 	"server-bui/internal/service/plan"
 	"server-bui/pkg/response"
 )
 
 type ActController struct {
-	acts  *act.Service
-	plans *plan.Service
+	acts      *act.Service
+	plans     *plan.Service
+	liteModel string
 }
 
-func NewActController(acts *act.Service, plans *plan.Service) *ActController {
-	return &ActController{acts: acts, plans: plans}
+func NewActController(acts *act.Service, plans *plan.Service, liteModel string) *ActController {
+	return &ActController{acts: acts, plans: plans, liteModel: liteModel}
+}
+
+func (ac *ActController) withPlanModel(c *gin.Context, userID int64) context.Context {
+	ctx := c.Request.Context()
+	paid, err := ac.plans.OnPaidPlan(ctx, userID)
+	if err != nil {
+		global.Logger.Warn("act: plan check failed, using the lite model", "error", err.Error())
+	}
+	if paid && err == nil {
+		return ctx
+	}
+	return anthropic.WithModel(ctx, ac.liteModel)
 }
 
 func (ac *ActController) spend(c *gin.Context, userID int64, req models.ActRequest) error {
@@ -58,5 +73,5 @@ func (ac *ActController) Act(c *gin.Context) {
 		return
 	}
 	startSSE(c)
-	ac.acts.Run(c.Request.Context(), user.ID, req, sseActEmitter{c: c})
+	ac.acts.Run(ac.withPlanModel(c, user.ID), user.ID, req, sseActEmitter{c: c})
 }

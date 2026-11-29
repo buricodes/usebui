@@ -31,6 +31,7 @@ func RegisterRoutes(services *service.Container, controllers *controller.Contain
 	registerPanelRoutes(v1, controllers, middlewares)
 	registerMemoryRoutes(v1, controllers, middlewares)
 	registerWebhookRoutes(v1, controllers)
+	registerOldTurnRoute(v1)
 
 	return router
 }

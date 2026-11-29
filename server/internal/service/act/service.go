@@ -16,6 +16,8 @@ import (
 const (
 	defaultImageType = "image/jpeg"
 	roundLimitLine   = "That's as many rounds as I get for one task, so I've stopped here."
+	maxMessageChars  = 120_000
+	maxShrinks       = 4
 )
 
 type Service struct {
@@ -89,12 +91,25 @@ func pageLine(ctx models.BrowserContext) string {
 
 func actContent(req models.ActRequest, extras prompt.ActExtras) []anthropic.ContentBlock {
 	mediaType, data := screenshotData(req.Screenshot)
-	blocks := []anthropic.ContentBlock{anthropic.Text(prompt.ComposeActMessage(req, data != "", extras))}
+	blocks := []anthropic.ContentBlock{anthropic.Text(messageWithin(req, data != "", extras))}
 	if data != "" {
 		blocks = append(blocks, anthropic.Base64Image(mediaType, data))
 	}
 	blocks = append(blocks, ai.GesturePictures(req.Gestures)...)
 	return blocks
+}
+
+func messageWithin(req models.ActRequest, hasScreenshot bool, extras prompt.ActExtras) string {
+	text := prompt.ComposeActMessage(req, hasScreenshot, extras)
+	before := len(text)
+	for shrinks := 0; len(text) > maxMessageChars && shrinks < maxShrinks; shrinks++ {
+		req.Context = models.ShrinkContext(req.Context)
+		text = prompt.ComposeActMessage(req, hasScreenshot, extras)
+	}
+	if len(text) != before {
+		global.Logger.Warn("act page too big, trimmed", "chars", before, "trimmedTo", len(text))
+	}
+	return text
 }
 
 func screenshotData(screenshot string) (mediaType, data string) {

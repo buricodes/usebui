@@ -10,7 +10,7 @@ import (
 	"server-bui/internal/models"
 )
 
-const ActPromptVersion = "v19"
+const ActPromptVersion = "v20"
 
 var ActSystemInstruction = text("act.md")
 

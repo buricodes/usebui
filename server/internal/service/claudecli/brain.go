@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"server-bui/global"
+	"server-bui/internal/service/anthropic"
 	"server-bui/internal/service/brain"
 	"server-bui/pkg/apperr"
 	"server-bui/pkg/setting"
@@ -71,7 +72,11 @@ func (b *Brain) Think(ctx context.Context, call brain.Call) (brain.Result, error
 		return brain.Result{}, err
 	}
 	start := time.Now()
-	proc, warm, err := b.start(call.UserID, arguments(call.System, b.model, b.effort))
+	model := b.model
+	if chosen, ok := anthropic.ChosenModel(ctx); ok {
+		model = chosen
+	}
+	proc, warm, err := b.start(call.UserID, arguments(call.System, model, b.effort))
 	if err != nil {
 		return brain.Result{}, fmt.Errorf("claude cli: starting: %v: %w", err, apperr.ErrUnavailable)
 	}
@@ -84,6 +89,13 @@ func (b *Brain) Think(ctx context.Context, call brain.Call) (brain.Result, error
 		ModelMs:      time.Since(start).Milliseconds(),
 		InputTokens:  reader.usage.InputTokens + reader.usage.CacheReadInputTokens + reader.usage.CacheCreationInputTokens,
 		OutputTokens: reader.usage.OutputTokens,
+		Model:        model,
+		CostUSD: anthropic.CostUSD(model, anthropic.Usage{
+			InputTokens:              reader.usage.InputTokens,
+			OutputTokens:             reader.usage.OutputTokens,
+			CacheReadInputTokens:     reader.usage.CacheReadInputTokens,
+			CacheCreationInputTokens: reader.usage.CacheCreationInputTokens,
+		}),
 	}
 	return result, failure(ctx, reader, stderr, runErr)
 }

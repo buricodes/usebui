@@ -68,6 +68,8 @@ type AnnotateSettings struct {
 type ActSettings struct {
 	Brain           string `yaml:"brain"`
 	Model           string `yaml:"model"`
+	LiteModel       string `yaml:"liteModel"`
+	CacheTTL        string `yaml:"cacheTtl"`
 	Effort          string `yaml:"effort"`
 	ClaudePath      string `yaml:"claudePath"`
 	ClaudeConfigDir string `yaml:"claudeConfigDir"`

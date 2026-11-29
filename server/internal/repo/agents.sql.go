@@ -7,6 +7,8 @@ package repo
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const appendAgentEvent = `-- name: AppendAgentEvent :one
@@ -142,7 +144,7 @@ func (q *Queries) ListAgentEvents(ctx context.Context, arg ListAgentEventsParams
 }
 
 const listAgentJobs = `-- name: ListAgentJobs :many
-SELECT id, user_id, label, task, status, plan, question, result, error, history, steps, created_at, updated_at
+SELECT id, label, task, status, plan, question, result, error, created_at, updated_at
 FROM agent_jobs
 WHERE user_id = $1
 ORDER BY created_at DESC
@@ -154,18 +156,30 @@ type ListAgentJobsParams struct {
 	Limit  int32
 }
 
-func (q *Queries) ListAgentJobs(ctx context.Context, arg ListAgentJobsParams) ([]AgentJob, error) {
+type ListAgentJobsRow struct {
+	ID        string
+	Label     string
+	Task      string
+	Status    string
+	Plan      []byte
+	Question  []byte
+	Result    string
+	Error     string
+	CreatedAt pgtype.Timestamptz
+	UpdatedAt pgtype.Timestamptz
+}
+
+func (q *Queries) ListAgentJobs(ctx context.Context, arg ListAgentJobsParams) ([]ListAgentJobsRow, error) {
 	rows, err := q.db.Query(ctx, listAgentJobs, arg.UserID, arg.Limit)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []AgentJob
+	var items []ListAgentJobsRow
 	for rows.Next() {
-		var i AgentJob
+		var i ListAgentJobsRow
 		if err := rows.Scan(
 			&i.ID,
-			&i.UserID,
 			&i.Label,
 			&i.Task,
 			&i.Status,
@@ -173,8 +187,6 @@ func (q *Queries) ListAgentJobs(ctx context.Context, arg ListAgentJobsParams) ([
 			&i.Question,
 			&i.Result,
 			&i.Error,
-			&i.History,
-			&i.Steps,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 		); err != nil {

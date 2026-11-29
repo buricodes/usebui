@@ -22,6 +22,10 @@ func Load(path string) (*Config, error) {
 		return nil, fmt.Errorf("parsing config file %s: %w", path, err)
 	}
 
+	if brain := os.Getenv("ACT_BRAIN"); brain != "" {
+		cfg.Act.Brain = brain
+	}
+
 	if err := cfg.Validate(); err != nil {
 		return nil, fmt.Errorf("invalid config file %s: %w", path, err)
 	}
@@ -80,6 +84,9 @@ func (a ActSettings) validate() []error {
 	}
 	if a.Model == "" {
 		problems = append(problems, errors.New("act.model is required"))
+	}
+	if a.LiteModel == "" {
+		problems = append(problems, errors.New("act.liteModel is required"))
 	}
 	for name, value := range map[string]int{
 		"act.maxRounds":      a.MaxRounds,

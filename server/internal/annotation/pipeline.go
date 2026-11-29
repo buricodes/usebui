@@ -255,11 +255,12 @@ func verifyRegions(ctx context.Context, svc *ai.AnnotateService, in PipelineInpu
 	}
 
 	content, err := svc.Call(ctx, ai.AnnotateCall{
-		Label:  "verify",
-		Model:  svc.ReaderModel(),
-		System: prompt.AnnotateVerifyInstruction,
-		Text:   prompt.ComposeAnnotateVerifyPrompt(promptRegions, in.Width, in.Height),
-		Image:  &ai.AnnotateImage{Data: overlay, MediaType: "image/jpeg"},
+		Label:   "verify",
+		Model:   svc.ReaderModel(),
+		System:  prompt.AnnotateVerifyInstruction,
+		Text:    prompt.ComposeAnnotateVerifyPrompt(promptRegions, in.Width, in.Height),
+		Image:   &ai.AnnotateImage{Data: overlay, MediaType: "image/jpeg"},
+		OneShot: true,
 	}, nil)
 	if err != nil {
 		global.Logger.Warn("annotate: placement check failed, keeping reader boxes", "error", err.Error())

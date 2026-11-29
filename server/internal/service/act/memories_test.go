@@ -86,6 +86,17 @@ func TestSlowRecallDoesNotHoldTheRound(t *testing.T) {
 	}
 }
 
+func TestALateRecallFallsBackToTheLastOneInTheConversation(t *testing.T) {
+	store := &fakeMemories{delay: recallWait + 300*time.Millisecond}
+	book := newMemoryBook(store)
+	book.known(context.Background(), 7, models.ActRequest{SessionID: "tab-1", Transcript: "hi"})
+	time.Sleep(400 * time.Millisecond)
+	got := book.known(context.Background(), 7, models.ActRequest{SessionID: "tab-1", Transcript: "what is a servlet"})
+	if len(got) != 1 || got[0].Title != "Home town" {
+		t.Fatalf("second round got %v", got)
+	}
+}
+
 func TestRememberAndForgetLinesRunInTheBackground(t *testing.T) {
 	store := &fakeMemories{done: make(chan struct{}, 2)}
 	book := newMemoryBook(store)
