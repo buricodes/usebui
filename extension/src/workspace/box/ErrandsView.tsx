@@ -222,7 +222,7 @@ function ErrandList({ cards, onPick }: { cards: TaskCard[]; onPick: (id: string)
       <Section label="Running" cards={cards.filter((card) => !isFinished(card))} onPick={onPick} />
       <Section label="Done today" cards={cards.filter(isFinished)} onPick={onPick} />
       <Text variant="meta" tone="faint" className="mt-auto px-2.5 pt-4">
-        Up to three errands run at once
+        Free runs 1 errand at a time, Plus 3 and Pro 5
       </Text>
     </div>
   )
