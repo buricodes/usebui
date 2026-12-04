@@ -52,7 +52,7 @@ export function Disclosure({ onAgree }: { onAgree: () => void }) {
 
 export function HowToUse() {
   const shortcuts = [
-    ['Talk to Bui', talkKeys()],
+    ['Talk to Bui', `hold ${talkKeys()} while you talk`],
     ['Point at something while talking', 'hold Shift and point or circle'],
     ['Open or close the panel', 'tap Space twice, outside a text field'],
     ['Close the panel or clear drawings', 'Escape'],

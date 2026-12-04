@@ -3,7 +3,6 @@ import { base64ToArrayBuffer } from '@/lib/audioEncoding'
 import { playChime } from '@/services/speech'
 
 import {
-  BUI_MIC_ACTIVITY_MESSAGE,
   BUI_MIC_RECORDED_MESSAGE,
   BUI_MIC_START_MESSAGE,
   BUI_MIC_STATE_MESSAGE,
@@ -15,40 +14,19 @@ import type { VoiceErrorReason, VoiceService } from './VoiceService'
 import { pageKeyterms } from './keyterms'
 import { createVoiceEvents } from './voiceEvents'
 
-const ACTIVITY_THROTTLE_MS = 500
-const ACTIVITY_EVENTS = ['pointerdown', 'pointermove', 'keydown', 'input', 'wheel'] as const
-
 function chimeIfVisible() {
   if (document.visibilityState === 'visible') void playChime('wake')
 }
 
 export function createOffscreenVoiceService(): VoiceService {
   const events = createVoiceEvents()
-  let lastActivityAt = 0
-
-  function noteActivity(event?: Event) {
-    if (event?.type === 'pointermove' && !(event as PointerEvent).shiftKey) return
-    const now = Date.now()
-    if (now - lastActivityAt < ACTIVITY_THROTTLE_MS) return
-    lastActivityAt = now
-    notify({ type: BUI_MIC_ACTIVITY_MESSAGE })
-  }
-
-  function watchActivity(on: boolean) {
-    for (const type of ACTIVITY_EVENTS) {
-      if (on) window.addEventListener(type, noteActivity, { capture: true, passive: true })
-      else window.removeEventListener(type, noteActivity, { capture: true })
-    }
-  }
 
   function setListening(listening: boolean) {
     if (listening === (events.current() === 'listening')) return
-    watchActivity(listening)
     events.setState(listening ? 'listening' : 'idle')
   }
 
   function handleRecorded(message: MicRecordedMessage) {
-    watchActivity(false)
     chimeIfVisible()
     if (!message.recording) {
       events.emitError('no-speech')
@@ -77,7 +55,6 @@ export function createOffscreenVoiceService(): VoiceService {
   void trySend({ type: BUI_MIC_STATUS_MESSAGE }).then((status) => {
     if (!status?.listening) return
     setListening(true)
-    noteActivity()
   })
 
   async function startListening() {

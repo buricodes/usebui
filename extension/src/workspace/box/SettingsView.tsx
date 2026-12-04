@@ -71,7 +71,7 @@ export function SettingsView(props: SettingsProps) {
         </Row>
       </Section>
       <Section label="Shortcuts">
-        <Row title="Talk to Bui">
+        <Row title="Hold to talk to Bui">
           <Keys keys={props.talkKeys} />
         </Row>
         <Row title="Open this panel">

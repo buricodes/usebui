@@ -1,5 +1,4 @@
 import {
-  BUI_MIC_ACTIVITY_MESSAGE,
   BUI_MIC_RECORDED_MESSAGE,
   BUI_MIC_START_MESSAGE,
   BUI_MIC_STATE_MESSAGE,
@@ -8,7 +7,6 @@ import {
   BUI_STT_TOKEN_MESSAGE,
 } from '@/services/voice/protocol'
 import {
-  BUI_OFFSCREEN_ACTIVITY_MESSAGE,
   BUI_OFFSCREEN_FINISHED_MESSAGE,
   BUI_OFFSCREEN_HEARTBEAT_MESSAGE,
   BUI_OFFSCREEN_START_MESSAGE,
@@ -121,9 +119,6 @@ export function registerMicHandlers() {
   listen(BUI_MIC_STATUS_MESSAGE, () =>
     toOffscreen({ type: BUI_OFFSCREEN_STATUS_MESSAGE }, { listening: false }),
   )
-  listen(BUI_MIC_ACTIVITY_MESSAGE, () => {
-    void toOffscreen({ type: BUI_OFFSCREEN_ACTIVITY_MESSAGE }, { listening: false })
-  })
   listen(BUI_OFFSCREEN_FINISHED_MESSAGE, (message) => {
     void deliver(message)
   })

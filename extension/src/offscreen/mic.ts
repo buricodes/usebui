@@ -7,7 +7,6 @@ import { startStreamingTranscriber } from '@/offscreen/streamingTranscriber'
 import type { StreamingTranscriber } from '@/offscreen/streamingTranscriber'
 import { BUI_STT_TOKEN_MESSAGE } from '@/services/voice/protocol'
 import {
-  BUI_OFFSCREEN_ACTIVITY_MESSAGE,
   BUI_OFFSCREEN_FINISHED_MESSAGE,
   BUI_OFFSCREEN_HEARTBEAT_MESSAGE,
   BUI_OFFSCREEN_START_MESSAGE,
@@ -56,7 +55,31 @@ async function refusal(error: unknown): Promise<MicStartReply> {
   return { ok: false, reason: (await micPermission()) === 'denied' ? 'mic-blocked' : 'needs-grant' }
 }
 
-async function start(tabId: number, keyterms: string[]): Promise<MicStartReply> {
+// A press, release and press again can all arrive while the microphone is still opening, so
+// one start is shared and a stop that lands mid start ends the recording once it exists.
+let starting: Promise<MicStartReply> | null = null
+let stopWhenStarted = false
+
+function start(tabId: number, keyterms: string[]): Promise<MicStartReply> {
+  if (starting) {
+    stopWhenStarted = false
+    return starting
+  }
+  starting = open(tabId, keyterms).finally(() => {
+    starting = null
+    if (stopWhenStarted) recorder?.stop()
+    stopWhenStarted = false
+  })
+  return starting
+}
+
+function stop(): MicStatus {
+  if (starting) stopWhenStarted = true
+  recorder?.stop()
+  return status()
+}
+
+async function open(tabId: number, keyterms: string[]): Promise<MicStartReply> {
   if (recorder) return { ok: true }
   if ((await micPermission()) === 'denied') return { ok: false, reason: 'mic-blocked' }
   let stream: MediaStream | null = null
@@ -80,12 +103,5 @@ function status(): MicStatus {
 }
 
 listen(BUI_OFFSCREEN_START_MESSAGE, (message) => start(message.tabId, message.keyterms))
-listen(BUI_OFFSCREEN_STOP_MESSAGE, () => {
-  recorder?.stop()
-  return status()
-})
-listen(BUI_OFFSCREEN_ACTIVITY_MESSAGE, () => {
-  recorder?.noteActivity()
-  return status()
-})
+listen(BUI_OFFSCREEN_STOP_MESSAGE, () => stop())
 listen(BUI_OFFSCREEN_STATUS_MESSAGE, () => status())

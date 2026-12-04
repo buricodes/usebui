@@ -10,6 +10,8 @@ import type { TaskCard } from '@/execution/fast/taskCards'
 import { notifyTab } from '@/messaging'
 import { BUI_ACT_CARDS_MESSAGE } from '@/services/act/protocol'
 
+import { inlineImage } from './inlineImage'
+
 const cards = new Map<string, TaskCard>()
 
 function prune(now: number) {
@@ -51,9 +53,20 @@ export function appendTrail(taskId: string, line: string): void {
   if (card) cards.set(taskId, { ...card, trail: withTrail(card.trail, line) })
 }
 
+function swapImageSource(taskId: string, from: string, to: string): void {
+  const card = cards.get(taskId)
+  if (!card?.images) return
+  const images = card.images.map((image) => (image.src === from ? { ...image, src: to } : image))
+  setCard({ ...card, images })
+}
+
 export function appendImage(taskId: string, image: CardImage): void {
   const card = cards.get(taskId)
-  if (card) cards.set(taskId, { ...card, images: withImage(card.images, image) })
+  if (!card) return
+  cards.set(taskId, { ...card, images: withImage(card.images, image) })
+  void inlineImage(image.src).then((inlined) => {
+    if (inlined) swapImageSource(taskId, image.src, inlined)
+  })
 }
 
 export function keepImages(taskId: string, keep: (image: CardImage) => boolean): void {

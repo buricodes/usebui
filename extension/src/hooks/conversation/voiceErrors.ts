@@ -16,7 +16,7 @@ export function describeVoiceError(reason: VoiceErrorReason): string | null {
     case 'aborted':
       return null
     default:
-      return `Something went wrong trying to listen. Press ${VOICE_SHORTCUT_WORDS} to try again.`
+      return `Something went wrong trying to listen. Hold ${VOICE_SHORTCUT_WORDS} and try again.`
   }
 }
 

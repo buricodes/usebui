@@ -137,7 +137,6 @@ import {
   type OffscreenStopAudioMessage,
 } from '@/offscreen/protocol'
 import {
-  BUI_MIC_ACTIVITY_MESSAGE,
   BUI_MIC_RECORDED_MESSAGE,
   BUI_MIC_START_MESSAGE,
   BUI_MIC_STATE_MESSAGE,
@@ -151,7 +150,6 @@ import {
   type MicStatus,
 } from '@/services/voice/protocol'
 import {
-  BUI_OFFSCREEN_ACTIVITY_MESSAGE,
   BUI_OFFSCREEN_FINISHED_MESSAGE,
   BUI_OFFSCREEN_HEARTBEAT_MESSAGE,
   BUI_OFFSCREEN_START_MESSAGE,
@@ -216,7 +214,6 @@ interface MessageMap {
   [BUI_MIC_START_MESSAGE]: Entry<MicStartMessage, MicStartReply>
   [BUI_MIC_STOP_MESSAGE]: Entry<Bare<typeof BUI_MIC_STOP_MESSAGE>, MicStatus>
   [BUI_MIC_STATUS_MESSAGE]: Entry<Bare<typeof BUI_MIC_STATUS_MESSAGE>, MicStatus>
-  [BUI_MIC_ACTIVITY_MESSAGE]: Entry<Bare<typeof BUI_MIC_ACTIVITY_MESSAGE>>
   [BUI_MIC_STATE_MESSAGE]: Entry<MicStateMessage>
   [BUI_MIC_RECORDED_MESSAGE]: Entry<MicRecordedMessage>
   [BUI_STT_TOKEN_MESSAGE]: Entry<
@@ -226,7 +223,6 @@ interface MessageMap {
   [BUI_OFFSCREEN_START_MESSAGE]: Entry<OffscreenStartMessage, MicStartReply>
   [BUI_OFFSCREEN_STOP_MESSAGE]: Entry<Bare<typeof BUI_OFFSCREEN_STOP_MESSAGE>, MicStatus>
   [BUI_OFFSCREEN_STATUS_MESSAGE]: Entry<Bare<typeof BUI_OFFSCREEN_STATUS_MESSAGE>, MicStatus>
-  [BUI_OFFSCREEN_ACTIVITY_MESSAGE]: Entry<Bare<typeof BUI_OFFSCREEN_ACTIVITY_MESSAGE>, MicStatus>
   [BUI_OFFSCREEN_FINISHED_MESSAGE]: Entry<OffscreenFinishedMessage>
   [BUI_OFFSCREEN_HEARTBEAT_MESSAGE]: Entry<Bare<typeof BUI_OFFSCREEN_HEARTBEAT_MESSAGE>>
 

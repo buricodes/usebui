@@ -2,7 +2,9 @@ import { Annotator } from '@/annotation/Annotator'
 import type { AnnotatorAnchor } from '@/annotation/Annotator'
 import { loadHandFont } from '@/annotation/handFont'
 import { inkFor } from '@/annotation/ink'
+import { isFullyOnScreen } from '@/lib/geometry'
 import type { Point } from '@/lib/geometry'
+import { wait } from '@/lib/timing'
 import type { ShotSize } from '@/services/act/protocol'
 import type { ActShape, ActStep } from '@/types/api/models.generated'
 
@@ -21,6 +23,7 @@ const CONTROL_SELECTOR =
 const NOTE_FONT_PX = 22
 const NOTE_CHARS_PER_SECOND = 22
 const NOTE_AFTER_MARK_MS = 450
+const SCROLL_SETTLE_MS = 400
 
 const SHAPES: Record<ActShape, Draw> = {
   underline: (sheet, target, pen) => sheet.underline(target, pen),
@@ -106,11 +109,26 @@ function rectOfTarget(target: Target): DOMRect | null {
   return target instanceof Element ? target.getBoundingClientRect() : target.rect()
 }
 
+/** A mark on an element below or above the fold is useless, so the page scrolls to it first. */
+async function bringIntoView(found: StepTarget): Promise<boolean> {
+  const element = found.ref ? found.element : null
+  if (!element) return false
+  const rect = element.getBoundingClientRect()
+  if (isFullyOnScreen(rect)) return false
+  const fits = rect.height <= window.innerHeight
+  const visible = rect.bottom > 0 && rect.top < window.innerHeight
+  if (!fits && visible) return false
+  element.scrollIntoView({ behavior: 'smooth', block: fits ? 'center' : 'start' })
+  await wait(SCROLL_SETTLE_MS)
+  return true
+}
+
 export async function drawMark(step: ActStep, shot: ShotSize | undefined): Promise<string> {
   const shape = step.text
   if (!isShape(shape)) return 'unknown mark'
   const found = targetOf(step, shot)
   if (typeof found === 'string') return found
+  const scrolled = await bringIntoView(found)
   const target = markTarget(found)
   const rect = rectOfTarget(target)
   if (!rect) return 'nothing to draw on'
@@ -119,5 +137,6 @@ export async function drawMark(step: ActStep, shot: ShotSize | undefined): Promi
   SHAPES[shape](openSheet(), target, { colour: ink.colour })
   const text = step.value?.trim()
   if (text) writeNote(target, text, ink.colour, ink.busy ? ink.halo : undefined)
-  return text ? `ok, drew a ${shape} with "${text}"` : `ok, drew a ${shape}`
+  const done = text ? `ok, drew a ${shape} with "${text}"` : `ok, drew a ${shape}`
+  return scrolled ? `${done}, after scrolling it into view` : done
 }

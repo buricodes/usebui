@@ -166,19 +166,18 @@ no copy-paste, no breaking your flow.
   `~/Downloads/bui-corpus/<name>/`, and `pnpm page-audit` reruns the map and
   audit headless on every saved page against its `expect.json` list
   ([`src/devtools`](src/devtools), [`scripts/page-audit`](scripts/page-audit)).
-- **Voice input**: hold **Cmd** then press **Ctrl** to start recording;
-  there's no mic button, that's the only way in. The combo lives in
+- **Voice input**: hold **Cmd** and **Ctrl** together while you talk and let
+  go to send; there's no mic button, that's the only way in. The combo lives in
   [`src/hooks/shortcuts/useVoiceShortcut.ts`](src/hooks/shortcuts/useVoiceShortcut.ts)
   and relies on the Meta key, so it's only verified on Mac. Recording happens
   in a hidden offscreen extension page
   ([`src/offscreen`](src/offscreen), [`src/background/handlers/mic.ts`](src/background/handlers/mic.ts)),
   not inside the website, so it works on sites that block the microphone
   (`Permissions-Policy: microphone=()`, for example tambo.co and rive.app) and
-  keeps going when you change page, site or tab; the combo stops it from any
-  page. The mic permission is granted once for Bui, on the options page, which
+  keeps going when you change page, site or tab; letting go of the keys stops
+  it from any page. The mic permission is granted once for Bui, on the options page, which
   opens by itself the first time (choose "Allow while visiting the site").
-  Silence stops it after 1.7 s of quiet and 3 s without clicks, keys, typing
-  or scrolling; the limit is 120 s. Bui's voice and chimes play from the same
+  Recording ends when you let go; the limit is 120 s. Bui's voice and chimes play from the same
   offscreen page, so a site cannot mute them
   ([`src/services/speech/clipPlayer.ts`](src/services/speech/clipPlayer.ts)); the
   in page recorder and player stay as a fallback. The audio goes to
@@ -312,9 +311,9 @@ like YouTube, Discord, or any HTTPS site. For testing on real websites, always u
    most UI updates automatically via HMR, but background/manifest changes and any
    `dist/` production rebuild need a manual reload
 
-Once loaded, open any page and hold **Cmd** then press **Ctrl** — this starts listening
-immediately, no visible UI involved. Say any of the following out loud and stop talking; Bui
-notices the silence and sends it itself. Watch the page's console for debug logs if you want to
+Once loaded, open any page and hold **Cmd** and **Ctrl** together — this starts listening
+immediately, no visible UI involved. Say any of the following out loud while holding them, then
+let go and Bui sends it. Watch the page's console for debug logs if you want to
 see what's happening. First use on a given site will prompt for microphone permission (per-site,
 a known limitation — see below).
 

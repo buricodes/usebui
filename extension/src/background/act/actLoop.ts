@@ -1,7 +1,7 @@
 import { makeBackendError } from '@/lib/backendError'
 import type { BackendError } from '@/lib/backendError'
 import { endedUnchanged } from '@/execution/fast/doneLog'
-import { buildActRequest, nextGoal, nextMove } from '@/execution/fast/rounds'
+import { buildActRequest, nextGoal, nextMove, withSteer } from '@/execution/fast/rounds'
 import type { RoundInput } from '@/execution/fast/rounds'
 import { OPEN_MS, openMove, waitsForUser } from '@/execution/fast/steering'
 import type { Wake } from '@/execution/fast/steering'
@@ -61,6 +61,7 @@ async function lookAgain(task: ActTask): Promise<RoundInput | null> {
   const steer = task.steer
   task.steer = undefined
   const base = { ...task, context: capture.context, lastResult: capture.lastResult, steer }
+  task.goal = withSteer(task.goal || task.transcript, steer)
   return { ...base, screenshot: screenshot?.b64, shot: task.shot, tabs: await windowTabs(task) }
 }
 

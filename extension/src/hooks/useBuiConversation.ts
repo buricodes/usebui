@@ -102,6 +102,7 @@ export function useBuiConversation(handlers: BuiConversationHandlers) {
   const [isUnauthenticated, setIsUnauthenticated] = useState(false)
   const voiceFinishRef = useRef<(() => void) | null>(null)
   const isRecordingJourneyRef = useRef(false)
+  const talkKeysHeldRef = useRef(false)
   const lastSignedOutNoticeRef = useRef(0)
 
   const speech = useSpeechOutput(handlers)
@@ -153,19 +154,30 @@ export function useBuiConversation(handlers: BuiConversationHandlers) {
     voiceFinishRef.current = voice.finishTurn
   }, [voice.finishTurn])
 
-  async function toggleVoiceInput() {
+  async function startListening() {
     unlockAudioContext()
-    if (voice.state === 'listening') return voice.stop()
+    if (voice.state === 'listening') return
     if (!(await hasSession())) return onSignedOut()
     setIsUnauthenticated(false)
     speech.stopAllAudio()
     onSpeakingChange?.(false)
     fast.hush()
     drawing.abort()
-    voice.start()
+    if (!talkKeysHeldRef.current) return
+    await voice.start()
+    if (!talkKeysHeldRef.current) voice.stop()
   }
 
-  useVoiceShortcut({ onTrigger: () => withConsent(toggleVoiceInput)() })
+  useVoiceShortcut({
+    onPress: () => {
+      talkKeysHeldRef.current = true
+      withConsent(startListening)()
+    },
+    onRelease: () => {
+      talkKeysHeldRef.current = false
+      voice.stop()
+    },
+  })
 
   return {
     isUnauthenticated,

@@ -45,8 +45,8 @@ export function useVoiceInput({ onRecording, onError, onStateChange }: UseVoiceI
     }
   }, [service])
 
-  function start() {
-    void service.startListening()
+  async function start() {
+    await service.startListening()
   }
 
   function stop() {

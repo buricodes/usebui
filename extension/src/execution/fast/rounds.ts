@@ -29,6 +29,27 @@ export function nextMove(outcome: RoundOutcome, round: number): NextMove {
   return round + 1 >= MAX_ROUNDS ? 'capped' : 'continue'
 }
 
+const STEER_PREFIX = 'Then the user said: '
+const KEPT_STEERS = 3
+// The server takes goals up to 2000 characters; these keep the first request and three steers
+// under that with room to spare.
+const FIRST_REQUEST_CHARS = 700
+const STEER_CHARS = 380
+
+function clip(text: string, limit: number): string {
+  return text.length > limit ? `${text.slice(0, limit - 1)}…` : text
+}
+
+export function withSteer(goal: string, steer: string | undefined): string {
+  const words = steer?.replace(/\[[^\]]*\]/g, '').trim()
+  if (!words) return goal
+  const [first = '', ...steers] = goal.split('\n')
+  const latest = `${STEER_PREFIX}${clip(words, STEER_CHARS)}`
+  return [clip(first, FIRST_REQUEST_CHARS), ...steers.slice(1 - KEPT_STEERS), latest]
+    .filter(Boolean)
+    .join('\n')
+}
+
 export function nextGoal(current: string, end: ActEnd | null, next: ActStep | null): string {
   return end?.goal || current || next?.text || ''
 }

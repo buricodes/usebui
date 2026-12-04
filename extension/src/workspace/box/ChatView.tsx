@@ -75,7 +75,7 @@ export function ChatView({ lines, talkKeys }: ChatViewProps) {
             Nothing said today
           </Text>
           <Text variant="small" tone="muted">
-            Press {talkKeys} and talk. Today's chat shows up here and clears tomorrow.
+            Hold {talkKeys} while you talk. Today's chat shows up here and clears tomorrow.
           </Text>
         </div>
       ) : (
@@ -84,7 +84,7 @@ export function ChatView({ lines, talkKeys }: ChatViewProps) {
       <div className="flex flex-none items-center justify-center gap-2 py-2.5 text-white/55">
         <MicIcon size={14} />
         <Text variant="small" tone="muted">
-          Press {talkKeys} and just talk
+          Hold {talkKeys} while you talk, let go when you're done
         </Text>
       </div>
     </div>

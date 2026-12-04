@@ -6,7 +6,6 @@ export const BUI_OFFSCREEN_ENSURE_MESSAGE = 'bui/offscreen-ensure'
 export const BUI_OFFSCREEN_START_MESSAGE = 'bui/offscreen-mic-start'
 export const BUI_OFFSCREEN_STOP_MESSAGE = 'bui/offscreen-mic-stop'
 export const BUI_OFFSCREEN_STATUS_MESSAGE = 'bui/offscreen-mic-status'
-export const BUI_OFFSCREEN_ACTIVITY_MESSAGE = 'bui/offscreen-mic-activity'
 export const BUI_OFFSCREEN_FINISHED_MESSAGE = 'bui/offscreen-mic-finished'
 export const BUI_OFFSCREEN_HEARTBEAT_MESSAGE = 'bui/offscreen-mic-heartbeat'
 
