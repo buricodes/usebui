@@ -71,7 +71,7 @@ agents:
   maxTokens: 16000
   maxSteps: 30
   wallMinutes: 15
-  webSearches: 5
+  webSearches: 8
   webFetches: 5
   webFetchTokens: 8000
   answerWaitMinutes: 30

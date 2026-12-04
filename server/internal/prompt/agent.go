@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-const AgentPromptVersion = "v5"
+const AgentPromptVersion = "v6"
 
 var AgentSystemInstruction = text("agent.md")
 

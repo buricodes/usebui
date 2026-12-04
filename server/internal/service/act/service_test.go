@@ -13,6 +13,8 @@ import (
 
 type scriptedBrain struct {
 	reply    string
+	replies  []string
+	calls    int
 	err      error
 	call     brain.Call
 	prepared []int64
@@ -30,10 +32,15 @@ func (b *scriptedBrain) Name() string { return "scripted" }
 
 func (b *scriptedBrain) Think(_ context.Context, call brain.Call) (brain.Result, error) {
 	b.call = call
-	for _, r := range b.reply {
+	reply := b.reply
+	if b.calls < len(b.replies) {
+		reply = b.replies[b.calls]
+	}
+	b.calls++
+	for _, r := range reply {
 		call.OnText(string(r))
 	}
-	return brain.Result{Text: b.reply}, b.err
+	return brain.Result{Text: reply}, b.err
 }
 
 type echoSpeaker struct{}
@@ -47,6 +54,7 @@ type recorder struct {
 	events []models.ActEventName
 	last   map[models.ActEventName]any
 	audio  []models.ActAudio
+	steps  []models.ActStep
 }
 
 func (r *recorder) Emit(event models.ActEventName, payload any) {
@@ -59,6 +67,9 @@ func (r *recorder) Emit(event models.ActEventName, payload any) {
 	r.last[event] = payload
 	if audio, ok := payload.(models.ActAudio); ok {
 		r.audio = append(r.audio, audio)
+	}
+	if step, ok := payload.(models.ActStep); ok {
+		r.steps = append(r.steps, step)
 	}
 }
 
@@ -183,5 +194,28 @@ func TestOnlyTheFirstRoundOfAForegroundTaskIsAQuestion(t *testing.T) {
 		if got := CountsAsQuestion(tc.req); got != tc.want {
 			t.Errorf("round %d: got %v", tc.req.Round, got)
 		}
+	}
+}
+
+func TestRunAsksAgainOnceWhenTheReplyHasNoSteps(t *testing.T) {
+	thinker := &scriptedBrain{replies: []string{
+		"Let me switch on exact matching.\n<invoke name=\"click\">#64</invoke>",
+		"{\"say\":\"Switching on exact matching.\"}\n{\"done\":\"ticked exact match\"}",
+	}}
+	out := runScripted(t, thinker, models.ActRequest{SessionID: "s1", Transcript: "count my leaves"})
+
+	end := out.last[models.ActEventNameEnd].(models.ActEnd)
+	if thinker.calls != 2 || end.Steps != 2 || len(thinker.call.Content) < 2 {
+		t.Fatalf("calls %d, steps %d, blocks %d", thinker.calls, end.Steps, len(thinker.call.Content))
+	}
+}
+
+func TestRunAsksAgainOnlyOnce(t *testing.T) {
+	thinker := &scriptedBrain{reply: "just prose"}
+	out := runScripted(t, thinker, models.ActRequest{SessionID: "s1", Transcript: "hi"})
+
+	end := out.last[models.ActEventNameEnd].(models.ActEnd)
+	if thinker.calls != 2 || end.Steps != 0 {
+		t.Fatalf("calls %d, steps %d", thinker.calls, end.Steps)
 	}
 }

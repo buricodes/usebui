@@ -1,6 +1,7 @@
 package act
 
 import (
+	"math/rand/v2"
 	"time"
 
 	"server-bui/global"
@@ -20,6 +21,8 @@ type run struct {
 	sawNext      bool
 	sawDone      bool
 	sawTarget    bool
+	saidAnything bool
+	lines        int
 	newGoal      string
 	summary      string
 	memo         memoryActions
@@ -64,6 +67,7 @@ func (r *run) onText(parser *lineParser) func(string) {
 }
 
 func (r *run) onObject(object fields) {
+	r.lines++
 	goal := object.text("goal")
 	if goal != "" {
 		r.newGoal = goal
@@ -82,6 +86,26 @@ func (r *run) onObject(object fields) {
 	if !ok {
 		return
 	}
+	if step.Kind == models.ActKindHelper && step.Value != "" && !r.saidAnything {
+		r.emit(models.ActStep{Kind: models.ActKindSay, Text: helperStartLine()})
+		global.Logger.Info("act helper started without a say, said a line for it")
+	}
+	r.emit(step)
+}
+
+// Helpers take a while, so the user always hears that one started. Bui is asked to say it in
+// its own words; these cover the rounds where it forgets.
+var helperStartLines = []string{
+	"Let me dig into that properly. I'll tell you what I find.",
+	"Good one, let me look into it. I'll shout when I have it.",
+	"Give me a moment to dig into that. I'll tell you when I know.",
+}
+
+func helperStartLine() string {
+	return helperStartLines[rand.IntN(len(helperStartLines))]
+}
+
+func (r *run) emit(step models.ActStep) {
 	step.Index = r.steps
 	r.steps++
 	if r.firstStepMs < 0 {
@@ -121,6 +145,8 @@ func (r *run) track(step models.ActStep) {
 		r.summary = step.Text
 	case models.ActKindTarget:
 		r.sawTarget = true
+	case models.ActKindSay:
+		r.saidAnything = true
 	}
 }
 

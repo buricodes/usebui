@@ -51,7 +51,7 @@ func (s *Service) Helpers(userID int64) []prompt.HelperBrief {
 }
 
 func (s *Service) track(st *state) {
-	brief := prompt.HelperBrief{ID: st.id, Label: st.label, Status: st.status, Now: currentStep(st.plan), Result: firstLine(st.result), Failure: st.failure}
+	brief := prompt.HelperBrief{ID: st.id, Label: st.label, Status: st.status, Now: currentStep(st.plan), Result: firstLine(st.result), Report: afterFirstLine(st.result), Failure: st.failure}
 	if st.question != nil {
 		brief.Question = st.question.Text
 	}
@@ -76,6 +76,11 @@ func currentStep(plan []models.AgentPlanStep) string {
 		}
 	}
 	return ""
+}
+
+func afterFirstLine(text string) string {
+	_, rest, _ := strings.Cut(strings.TrimSpace(text), "\n")
+	return strings.TrimSpace(rest)
 }
 
 func firstLine(text string) string {

@@ -2,6 +2,7 @@ package prompt
 
 import (
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 
@@ -15,8 +16,10 @@ type HelperBrief struct {
 	Now      string
 	Question string
 	Result   string
-	Failure  string
-	Since    time.Duration
+	// Report is the full result after its first line, kept so Bui can read it out when asked.
+	Report  string
+	Failure string
+	Since   time.Duration
 }
 
 type ActExtras struct {
@@ -24,12 +27,46 @@ type ActExtras struct {
 	Helpers  []HelperBrief
 }
 
-const helperResultRunes = 240
+const (
+	helperResultRunes = 240
+	// Only the newest finished reports go in whole: enough for "read me what it found" without
+	// paying for every old report on every round.
+	helperReportsInFull = 2
+	helperReportRunes   = 3000
+)
 
 func formatHelpers(helpers []HelperBrief) string {
 	lines := []string{"Your helpers, oldest first (tell one something with its id):"}
-	for _, helper := range helpers {
+	inFull := newestReports(helpers)
+	for i, helper := range helpers {
 		lines = append(lines, fmt.Sprintf("- [%s] %s: %s", helper.ID, helper.Label, helperState(helper)))
+		if inFull[i] {
+			lines = append(lines, "  Its full report:", indent(clipRunes(helper.Report, helperReportRunes)))
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
+// newestReports picks the reports that finished last, which is not the order helpers started in.
+func newestReports(helpers []HelperBrief) map[int]bool {
+	var done []int
+	for i, helper := range helpers {
+		if helper.Status == models.AgentStatusDone && strings.TrimSpace(helper.Report) != "" {
+			done = append(done, i)
+		}
+	}
+	sort.SliceStable(done, func(a, b int) bool { return helpers[done[a]].Since < helpers[done[b]].Since })
+	chosen := map[int]bool{}
+	for _, i := range done[:min(len(done), helperReportsInFull)] {
+		chosen[i] = true
+	}
+	return chosen
+}
+
+func indent(text string) string {
+	lines := strings.Split(strings.TrimSpace(text), "\n")
+	for i, line := range lines {
+		lines[i] = "    " + line
 	}
 	return strings.Join(lines, "\n")
 }

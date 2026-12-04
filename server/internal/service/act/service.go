@@ -66,6 +66,35 @@ func (s *Service) Run(ctx context.Context, userID int64, req models.ActRequest, 
 	r.helpers = helperActions{helpers: s.helpers, userID: userID, page: pageLine(req.Context)}
 	content := actContent(req, prompt.ActExtras{Memories: known, Helpers: r.helpers.briefs(req)})
 	r.logStart(s.brain.Name(), len(content))
+	result, err := s.think(ctx, r, userID, content)
+	if err == nil && r.lines == 0 && ctx.Err() == nil {
+		global.Logger.Warn("act reply had no steps, asking again", global.UserPreview("reply", result.Text, 300))
+		first := result
+		result, err = s.think(ctx, r, userID, append(content, anthropic.Text(noStepsReminder(first.Text))))
+		result.InputTokens += first.InputTokens
+		result.OutputTokens += first.OutputTokens
+		result.CostUSD += first.CostUSD
+	}
+	if err != nil {
+		r.failed(err)
+		return
+	}
+	r.voice.wait()
+	r.finish(result)
+}
+
+const reminderReplyRunes = 600
+
+// noStepsReminder shows the model the reply that held no lines, since a retry starts afresh.
+func noStepsReminder(reply string) string {
+	shown := []rune(strings.TrimSpace(reply))
+	if len(shown) > reminderReplyRunes {
+		shown = append(shown[:reminderReplyRunes], '…')
+	}
+	return "Your last reply was:\n" + string(shown) + "\n\nIt had no step lines, so nothing happened. Reply again with one JSON object per line, exactly as your instructions show."
+}
+
+func (s *Service) think(ctx context.Context, r *run, userID int64, content []anthropic.ContentBlock) (brain.Result, error) {
 	parser := newLineParser(r.onObject)
 	result, err := s.brain.Think(ctx, brain.Call{
 		UserID:  userID,
@@ -74,12 +103,7 @@ func (s *Service) Run(ctx context.Context, userID int64, req models.ActRequest, 
 		OnText:  r.onText(parser),
 	})
 	parser.Flush()
-	if err != nil {
-		r.failed(err)
-		return
-	}
-	r.voice.wait()
-	r.finish(result)
+	return result, err
 }
 
 func pageLine(ctx models.BrowserContext) string {

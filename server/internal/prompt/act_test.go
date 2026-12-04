@@ -116,17 +116,32 @@ func TestComposeActMessageSpokenActivity(t *testing.T) {
 	}
 }
 
+func TestFormatHelpersGivesOnlyTheNewestReportsInFull(t *testing.T) {
+	helpers := []HelperBrief{
+		{ID: "a", Label: "A", Status: models.AgentStatusDone, Result: "a", Report: "first started, finished last", Since: time.Second},
+		{ID: "b", Label: "B", Status: models.AgentStatusDone, Result: "b", Report: "finished long ago", Since: 20 * time.Minute},
+		{ID: "c", Label: "C", Status: models.AgentStatusRunning},
+		{ID: "d", Label: "D", Status: models.AgentStatusDone, Result: "d", Report: "finished a while ago", Since: 5 * time.Minute},
+	}
+	text := formatHelpers(helpers)
+	if strings.Contains(text, "finished long ago") || !strings.Contains(text, "first started, finished last") || !strings.Contains(text, "finished a while ago") {
+		t.Fatalf("want the two reports that finished last:\n%s", text)
+	}
+}
+
 func TestComposeActMessageHelpers(t *testing.T) {
 	helpers := []HelperBrief{
 		{ID: "a1", Label: "Desks", Status: models.AgentStatusRunning, Now: "Compare prices"},
 		{ID: "b2", Label: "Pi price", Status: models.AgentStatusWaiting, Question: "Which shop?"},
 		{ID: "c3", Label: "Flights", Status: models.AgentStatusDone, Result: "Tuesday is cheapest.", Since: 3 * time.Minute},
+		{ID: "d4", Label: "Hotels", Status: models.AgentStatusDone, Result: "The Ivy wins.", Report: "1. The Ivy, £120\n2. Park Inn, £90"},
 	}
 	message := ComposeActMessage(models.ActRequest{Transcript: "how's it going"}, true, ActExtras{Helpers: helpers})
 	for _, want := range []string{
 		"- [a1] Desks: working, now: Compare prices",
 		`- [b2] Pi price: waiting for the user to answer "Which shop?"`,
 		"- [c3] Flights: finished 3 min ago: Tuesday is cheapest.",
+		"  Its full report:\n    1. The Ivy, £120\n    2. Park Inn, £90",
 	} {
 		if !strings.Contains(message, want) {
 			t.Errorf("missing %q in:\n%s", want, message)
