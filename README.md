@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="extension/.github/assets/banner.png" alt="Bui" width="100%" />
+<img src="extension/brand/logo.png" alt="Bui logo" width="96" />
 
 ### Bui
 
