@@ -1,5 +1,5 @@
 packages:
-  - path: "server/internal/models"
+  - path: "server-bui/internal/models"
     output_path: "../extension/src/types/api/models.generated.ts"
     enum_style: "union"
     fallback_type: "unknown"
