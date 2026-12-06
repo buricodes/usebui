@@ -25,6 +25,10 @@ func Load(path string) (*Config, error) {
 	if brain := os.Getenv("ACT_BRAIN"); brain != "" {
 		cfg.Act.Brain = brain
 	}
+	// The CLI brain only works on a laptop signed in to Claude Code: on the live server every question would fail.
+	if os.Getenv("APP_ENV") == EnvProduction && cfg.Act.Brain == ActBrainClaudeCLI {
+		return nil, errors.New("act.brain is claude-cli on the live server: set ACT_BRAIN=api")
+	}
 
 	if err := cfg.Validate(); err != nil {
 		return nil, fmt.Errorf("invalid config file %s: %w", path, err)
