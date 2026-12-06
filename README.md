@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="extension/brand/logo.png" alt="Bui logo" width="96" />
+<img src="extension/public/icons/icon-128.png" alt="Bui" width="96" />
 
 ### Bui
 
