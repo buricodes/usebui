@@ -1,0 +1,94 @@
+server:
+  port: 8787
+
+anthropic:
+  model: claude-sonnet-5
+  fastModel: claude-haiku-5-5
+  effort: low
+  cacheTtl: 1h
+  maxTokens: 4096
+  timeoutSeconds: 90
+  maxConcurrent: 5
+
+elevenlabs:
+  defaultVoiceId: g14YnDYCsy3k7XLlcKlO
+  modelId: eleven_turbo_v2_5
+  timeoutSeconds: 30
+  maxConcurrent: 4
+
+stt:
+  elevenlabs:
+    modelId: scribe_v1
+    timeoutSeconds: 30
+    maxConcurrent: 4
+
+db:
+  maxConns: 10
+
+panel:
+  model: claude-sonnet-5
+  disableThinking: true
+  cacheTtl: 1h
+  webSearches: 5
+  webFetches: 5
+  webFetchTokens: 6000
+  maxTokens: 12000
+  timeoutSeconds: 120
+  maxConcurrent: 20
+
+annotate:
+  model: claude-sonnet-5
+  explainerModel: claude-sonnet-5
+  frameModel: claude-sonnet-5
+  frames: true
+  freehand: true
+  explainerThinking: true
+  effort: low
+  disableThinking: true
+  verifyPlacement: true
+  maxTokens: 4096
+  timeoutSeconds: 45
+  maxConcurrent: 8
+
+act:
+  brain: claude-cli
+  model: claude-sonnet-5-5
+  liteModel: claude-sonnet-5-5
+  cacheTtl: 1h
+  effort: low
+  claudePath: ""
+  claudeConfigDir: ""
+  maxRounds: 15
+  maxTokens: 2048
+  ttsModel: eleven_flash_v2_5
+  ttsConcurrency: 3
+  timeoutSeconds: 60
+  maxConcurrent: 4
+
+agents:
+  model: claude-haiku-5-5
+  effort: low
+  maxTokens: 16000
+  maxSteps: 30
+  wallMinutes: 15
+  webSearches: 8
+  webFetches: 5
+  webFetchTokens: 8000
+  answerWaitMinutes: 30
+  maxRunning: 5
+  timeoutSeconds: 240
+
+logging:
+  dir: logs
+
+payments:
+  returnUrl: https://usebui.com/?checkout=done
+  plans:
+    free:
+      questions: 20
+      perDay: 10
+      fullQuality: 5
+    plus:
+      questions: 500
+    pro:
+      questions: 1000

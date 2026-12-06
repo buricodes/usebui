@@ -1,0 +1,38 @@
+{
+  "request": {
+    "header": {
+      "anthropic-version": "2023-06-01",
+      "content-type": "application/json",
+      "x-api-key": "key"
+    },
+    "body": {
+      "max_tokens": 200,
+      "messages": [
+        {
+          "content": [
+            {
+              "text": "question",
+              "type": "text"
+            }
+          ],
+          "role": "user"
+        }
+      ],
+      "model": "explainer",
+      "output_config": {
+        "effort": "low"
+      },
+      "stream": true,
+      "system": [
+        {
+          "cache_control": {
+            "type": "ephemeral"
+          },
+          "text": "SYSTEM",
+          "type": "text"
+        }
+      ]
+    }
+  },
+  "text": "Hello"
+}

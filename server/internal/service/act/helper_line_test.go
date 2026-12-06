@@ -1,0 +1,78 @@
+package act
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+
+	"server-bui/internal/models"
+	"server-bui/internal/prompt"
+)
+
+type startingHelpers struct{ err error }
+
+func (f startingHelpers) StartHelper(context.Context, int64, models.AgentStartRequest) (string, error) {
+	return "job1", f.err
+}
+
+func (startingHelpers) TellHelper(context.Context, int64, string, string) error { return nil }
+
+func (startingHelpers) Helpers(int64) []prompt.HelperBrief { return nil }
+
+func runWithHelpers(t *testing.T, helpers Helpers, reply string) *recorder {
+	t.Helper()
+	out := &recorder{}
+	service := NewService(&scriptedBrain{reply: reply}, echoSpeaker{}, 25, 2)
+	service.UseHelpers(helpers)
+	service.Run(context.Background(), 7, models.ActRequest{SessionID: "s", Transcript: "is A better than B?"}, out)
+	return out
+}
+
+const silentHelper = "{\"helper\":{\"task\":\"Compare A and B\",\"label\":\"A vs B\"}}\n{\"done\":\"started a helper\"}"
+
+func TestRunSaysALineWhenAHelperStartsSilently(t *testing.T) {
+	out := runWithHelpers(t, startingHelpers{}, silentHelper)
+
+	if len(out.steps) < 2 || out.steps[0].Kind != models.ActKindSay || out.steps[1].Kind != models.ActKindHelper {
+		t.Fatalf("want a say before the helper, got %+v", out.steps)
+	}
+	if !slices.Contains(helperStartLines, out.steps[0].Text) || len(out.audio) != 1 || out.audio[0].Index != 0 {
+		t.Fatalf("the line must be spoken: %+v %+v", out.steps[0], out.audio)
+	}
+}
+
+func TestRunPromisesNothingWhenTheHelperDidNotStart(t *testing.T) {
+	out := runWithHelpers(t, startingHelpers{err: errors.New("limit reached")}, silentHelper)
+
+	for _, step := range out.steps {
+		if step.Kind == models.ActKindSay {
+			t.Fatalf("no 'I'll tell you' line for a helper that never started: %+v", out.steps)
+		}
+	}
+}
+
+func TestRunKeepsBuisOwnLineBeforeAHelper(t *testing.T) {
+	out := runWithHelpers(t, startingHelpers{}, "{\"say\":\"Let me check both.\"}\n{\"helper\":{\"task\":\"Compare\",\"label\":\"A vs B\"}}\n{\"done\":\"started\"}")
+
+	if len(out.steps) != 3 || out.steps[0].Text != "Let me check both." {
+		t.Fatalf("no extra line when Bui spoke: %+v", out.steps)
+	}
+}
+
+func TestRunDoesNotAskAgainWhenALineParsedWithoutASteps(t *testing.T) {
+	thinker := &scriptedBrain{reply: "{\"goal\":\"compare desks\"}"}
+	runScripted(t, thinker, models.ActRequest{SessionID: "s", Transcript: "compare"})
+
+	if thinker.calls != 1 {
+		t.Fatalf("a reply with a parsed line must not be asked again, calls = %d", thinker.calls)
+	}
+}
+
+func TestNoStepsReminderShowsTheReply(t *testing.T) {
+	text := noStepsReminder("Sure! Here is what I would do.")
+	if !strings.Contains(text, "Sure! Here is what I would do.") || !strings.Contains(text, "no step lines") {
+		t.Fatalf("reminder: %q", text)
+	}
+}

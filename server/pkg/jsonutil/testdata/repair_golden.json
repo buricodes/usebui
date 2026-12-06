@@ -1,0 +1,47 @@
+[
+  {
+    "prematureClose": "{\"type\":\"reply\",\"text\":\"ok\"}",
+    "firstObject": "{\"type\":\"reply\",\"text\":\"ok\"}",
+    "decoded": "{\"text\":\"ok\",\"type\":\"reply\"}"
+  },
+  {
+    "prematureClose": "{\"type\":\"reply\",\"text\":\"ok\", \"extra\":1}",
+    "firstObject": "{\"type\":\"reply\",\"text\":\"ok\"}",
+    "decoded": "{\"extra\":1,\"text\":\"ok\",\"type\":\"reply\"}"
+  },
+  {
+    "prematureClose": "{\"a\":{\"b\":1}, \"c\":[1,2]}",
+    "firstObject": "{\"a\":{\"b\":1}}",
+    "decoded": "{\"a\":{\"b\":1},\"c\":[1,2]}"
+  },
+  {
+    "prematureClose": "{\"a\":\"has } and ] inside\", \"b\":[{\"c\":\"\\\"}\"}]}",
+    "firstObject": "{\"a\":\"has } and ] inside\", \"b\":[{\"c\":\"\\\"}\"}]}",
+    "decoded": "{\"a\":\"has } and ] inside\",\"b\":[{\"c\":\"\\\"}\"}]}"
+  },
+  {
+    "prematureClose": "prose {\"first\":{\"x\":1}} then {\"second\":2}",
+    "firstObject": "{\"first\":{\"x\":1}}",
+    "decoded": "{\"first\":{\"x\":1}}"
+  },
+  {
+    "prematureClose": "{\"unclosed\":{\"x\":1}",
+    "firstObject": "",
+    "decoded": "error"
+  },
+  {
+    "prematureClose": "{\"text\":\"She said \"hi\" to me\",\"type\":\"reply\"}",
+    "firstObject": "{\"text\":\"She said \"hi\" to me\",\"type\":\"reply\"}",
+    "decoded": "{\"text\":\"She said \\\"hi\\\" to me\",\"type\":\"reply\"}"
+  },
+  {
+    "prematureClose": "no braces at all",
+    "firstObject": "",
+    "decoded": "error"
+  },
+  {
+    "prematureClose": "{\"esc\":\"back\\\\slash \\\"q\\\" end\"}",
+    "firstObject": "{\"esc\":\"back\\\\slash \\\"q\\\" end\"}",
+    "decoded": "{\"esc\":\"back\\\\slash \\\"q\\\" end\"}"
+  }
+]
