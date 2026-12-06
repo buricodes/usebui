@@ -1,0 +1,40 @@
+node_modules
+dist
+dist-dev
+dist-store
+bui-store.zip
+dist-ssr
+*.local
+
+# env
+.env
+.env.*
+!.env.example
+
+# generated dev signing key (only the public half is committed, in manifest.config.ts)
+.secrets/
+
+# logs
+*.log
+
+# editor
+.vscode/*
+!.vscode/extensions.json
+.idea
+
+# os
+.DS_Store
+
+# build info
+*.tsbuildinfo
+
+# internal working notes, not shipped
+approach.md
+
+# local design/animation scratch pages, not shipped or reviewed
+
+# local Claude Code session state
+.claude/
+
+/docs/*
+.vitest

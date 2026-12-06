@@ -1,0 +1,30 @@
+import path from 'node:path'
+
+import tailwindcss from '@tailwindcss/vite'
+import { crx } from '@crxjs/vite-plugin'
+import react from '@vitejs/plugin-react'
+import { defineConfig } from 'vite'
+
+import manifest from './manifest.config'
+
+export default defineConfig(({ command, mode }) => ({
+  plugins: [react(), tailwindcss(), crx({ manifest })],
+  resolve: {
+    alias: {
+      '@': path.resolve(__dirname, './src'),
+    },
+  },
+  server: {
+    port: 5173,
+    strictPort: true,
+    hmr: {
+      port: 5173,
+    },
+  },
+  build: {
+    outDir: command === 'serve' ? 'dist-dev' : mode === 'store' ? 'dist-store' : 'dist',
+    rollupOptions: {
+      input: { offscreen: path.resolve(__dirname, 'src/offscreen/index.html') },
+    },
+  },
+}))

@@ -1,0 +1,2 @@
+export const ANNOTATE_IMAGE_MAX_EDGE = 1568
+export const ANNOTATE_IMAGE_QUALITY = 0.85

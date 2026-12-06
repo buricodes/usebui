@@ -1,0 +1,155 @@
+import { useRef, useState } from 'react'
+
+import { centreOf, isFullyOnScreen } from '@/lib/geometry'
+import type { Point } from '@/lib/geometry'
+import { CURSOR_ANTICIPATE_DURATION_MS, wait } from '@/lib/timing'
+import { dispatchHover } from '@/browser/actions/elementFiller'
+import { fillInto } from '@/browser/actions/fieldFill'
+import type { FillResult } from '@/browser/actions/fieldFill'
+import { isQuickPace } from '@/lib/pace'
+import { revealOnHover } from '@/browser/actions/reveal'
+import { resolveActionTarget } from '@/browser/actions/actionTarget'
+import { clickUntilToggled } from '@/browser/actions/toggle'
+
+const MAX_SCROLL_SETTLE_MS = 450
+const SCROLL_POLL_MS = 50
+const CLICK_PRESS_DURATION = 80
+const RIPPLE_DURATION = 500
+
+export type { FillResult } from '@/browser/actions/fieldFill'
+export type ElementClick = (element: HTMLElement) => Promise<void>
+
+type LocateResult =
+  | { status: 'found'; requestId: number; element: HTMLElement; rect: DOMRect }
+  | { status: 'stale' }
+  | { status: 'not-found' }
+
+type FoundElement = Extract<LocateResult, { status: 'found' }>
+
+async function waitForScrollToStop(element: HTMLElement) {
+  let last = element.getBoundingClientRect().top
+  for (let waited = 0; waited < MAX_SCROLL_SETTLE_MS; waited += SCROLL_POLL_MS) {
+    await wait(SCROLL_POLL_MS)
+    const top = element.getBoundingClientRect().top
+    if (Math.abs(top - last) < 1) return
+    last = top
+  }
+}
+
+async function bringOnScreen(element: HTMLElement) {
+  if (isFullyOnScreen(element.getBoundingClientRect())) return
+  const quick = isQuickPace()
+  element.scrollIntoView({ behavior: quick ? 'instant' : 'smooth', block: 'center' })
+  if (!quick) await waitForScrollToStop(element)
+}
+
+async function holdFor(set: (on: boolean) => void, ms: number) {
+  set(true)
+  await wait(ms)
+  set(false)
+}
+
+export function useElementActions(moveTo: (x: number, y: number) => number) {
+  const [ripple, setRipple] = useState<Point | null>(null)
+  const [cursorPressed, setCursorPressed] = useState(false)
+  const [isAnticipating, setIsAnticipating] = useState(false)
+  const latestRequest = useRef(0)
+
+  const anticipate = () => holdFor(setIsAnticipating, CURSOR_ANTICIPATE_DURATION_MS)
+
+  function triggerRipple(point: Point) {
+    setRipple(point)
+    window.setTimeout(() => setRipple(null), RIPPLE_DURATION)
+  }
+
+  async function settleOnElement(
+    element: HTMLElement,
+    requestId: number,
+  ): Promise<{ status: 'settled'; rect: DOMRect } | { status: 'stale' } | { status: 'not-found' }> {
+    await bringOnScreen(element)
+
+    if (latestRequest.current !== requestId) return { status: 'stale' }
+    if (!(await revealOnHover(element))) return { status: 'not-found' }
+    if (latestRequest.current !== requestId) return { status: 'stale' }
+
+    const rect = element.getBoundingClientRect()
+
+    return { status: 'settled', rect }
+  }
+
+  async function locateAndSettle(target: string): Promise<LocateResult> {
+    const requestId = ++latestRequest.current
+
+    const element = resolveActionTarget(target)
+    if (!element) return { status: 'not-found' }
+
+    const settled = await settleOnElement(element, requestId)
+    if (settled.status !== 'settled') return settled
+
+    return { status: 'found', requestId, element, rect: settled.rect }
+  }
+
+  async function moveCursorTo(located: FoundElement): Promise<number> {
+    if (!isQuickPace()) await anticipate()
+    if (latestRequest.current !== located.requestId) return 0
+    const point = centreOf(located.rect)
+    const glideMs = moveTo(point.x, point.y)
+    return isQuickPace() ? 0 : glideMs
+  }
+
+  async function pointToElement(target: string): Promise<boolean> {
+    const located = await locateAndSettle(target)
+    if (located.status !== 'found') return located.status === 'stale'
+    await wait(await moveCursorTo(located))
+    if (latestRequest.current !== located.requestId) return true
+    const point = centreOf(located.element.getBoundingClientRect())
+    dispatchHover(located.element, point.x, point.y)
+    return true
+  }
+
+  async function scrollToElement(target: string): Promise<boolean> {
+    const located = await locateAndSettle(target)
+    return located.status !== 'not-found'
+  }
+
+  async function pressOn(located: FoundElement): Promise<boolean> {
+    await wait(await moveCursorTo(located))
+    if (latestRequest.current !== located.requestId) return false
+    if (!isQuickPace()) await holdFor(setCursorPressed, CLICK_PRESS_DURATION)
+    return latestRequest.current === located.requestId
+  }
+
+  async function clickElement(target: string, click?: ElementClick): Promise<boolean> {
+    const located = await locateAndSettle(target)
+    if (located.status !== 'found') return located.status === 'stale'
+    if (!(await pressOn(located))) return true
+    triggerRipple(centreOf(located.rect))
+    await clickUntilToggled(located.element, click && (() => click(located.element)))
+    return true
+  }
+
+  async function approachField(target: string): Promise<FoundElement | FillResult> {
+    const located = await locateAndSettle(target)
+    if (located.status !== 'found') {
+      return { found: located.status === 'stale', valueConfirmed: false }
+    }
+    return (await pressOn(located)) ? located : { found: true, valueConfirmed: false }
+  }
+
+  async function fillElement(target: string, value: string): Promise<FillResult> {
+    const ready = await approachField(target)
+    if (!('element' in ready)) return ready
+    triggerRipple(centreOf(ready.rect))
+    return fillInto(ready.element, value)
+  }
+
+  return {
+    ripple,
+    cursorPressed,
+    isAnticipating,
+    pointToElement,
+    scrollToElement,
+    clickElement,
+    fillElement,
+  }
+}
