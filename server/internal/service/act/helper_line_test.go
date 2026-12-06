@@ -76,3 +76,22 @@ func TestNoStepsReminderShowsTheReply(t *testing.T) {
 		t.Fatalf("reminder: %q", text)
 	}
 }
+
+type recordingHelpers struct {
+	startingHelpers
+	started *[]models.AgentStartRequest
+}
+
+func (f recordingHelpers) StartHelper(_ context.Context, _ int64, req models.AgentStartRequest) (string, error) {
+	*f.started = append(*f.started, req)
+	return "job1", nil
+}
+
+func TestRunPassesTheHelpersDepth(t *testing.T) {
+	var started []models.AgentStartRequest
+	runWithHelpers(t, recordingHelpers{started: &started}, "{\"say\":\"I'll write you a full report.\"}\n{\"helper\":{\"task\":\"Report on grid storage\",\"label\":\"Grid storage\",\"depth\":\"deep\"}}\n{\"done\":\"started\"}")
+
+	if len(started) != 1 || started[0].Depth != models.AgentDepthDeep {
+		t.Fatalf("started %+v", started)
+	}
+}

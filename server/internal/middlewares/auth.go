@@ -15,6 +15,7 @@ import (
 
 	"server-bui/global"
 	"server-bui/internal/repo"
+	"server-bui/pkg/analytics"
 	"server-bui/pkg/response"
 )
 
@@ -50,6 +51,7 @@ func ClerkAuth(lookup, syncFromClerk userLookup, keys *jwkCache, authorizedParti
 
 		global.Logger.Debug("request authenticated via clerk session", "clerkId", claims.Subject)
 		c.Set(ContextUserKey, dbUser)
+		c.Request = c.Request.WithContext(analytics.WithUser(c.Request.Context(), dbUser.ClerkID))
 		if limit(c); c.IsAborted() {
 			return
 		}

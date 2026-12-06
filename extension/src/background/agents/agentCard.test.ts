@@ -53,9 +53,9 @@ describe('agentCardPatch', () => {
 
 describe('pictures from cited pages', () => {
   it('matches a short product link to the long address the helper visited', () => {
-    const visited = 'https://www.amazon.in/Overlord-Albedo-Figure/dp/B0F47ZK2PP/ref=sr_1_1?k=x'
-    expect(samePage('https://amazon.in/dp/B0F47ZK2PP', visited)).toBe(true)
-    expect(samePage('https://amazon.in/dp/B0F47ZK2PP', 'https://www.amazon.in/s?k=albedo')).toBe(
+    const visited = 'https://www.shop.test/Desk-Lamp/dp/A000000001/ref=sr_1_1?k=x'
+    expect(samePage('https://shop.test/dp/A000000001', visited)).toBe(true)
+    expect(samePage('https://shop.test/dp/A000000001', 'https://www.shop.test/s?k=lamp')).toBe(
       false,
     )
     expect(samePage('https://shop.test/a', 'https://other.test/a')).toBe(false)

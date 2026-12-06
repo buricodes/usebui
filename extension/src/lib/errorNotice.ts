@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react'
 
 import type { BackendError } from '@/lib/backendError'
+import { track } from '@/services/analytics/track'
 
 export type ErrorNotice = {
   id: string
@@ -33,6 +34,11 @@ export function showErrorNotice(error: BackendError, spokenText?: string) {
     return
   }
   publish({ id: crypto.randomUUID(), error, unspokenText })
+  track('error_shown', {
+    reason: error.reason,
+    retryable: error.retryable,
+    provider: error.provider ?? '',
+  })
 }
 
 export function dismissErrorNotice(id?: string) {

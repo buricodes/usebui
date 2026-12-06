@@ -1,4 +1,5 @@
 import { deviceOf } from '@/lib/device'
+import { track } from '@/services/analytics/track'
 
 const PRIVACY_URL = 'https://usebui.com/privacy'
 const SIGN_IN_URL = 'https://usebui.com/sign-in'
@@ -36,10 +37,17 @@ export function Disclosure({ onAgree }: { onAgree: () => void }) {
       <p>
         This goes to Bui&apos;s servers and the AI and speech services Bui uses, only to answer you.
         It is never sold or used for ads. Things you ask Bui to remember stay in your account until
-        you delete them.
+        you delete them. Bui also counts how its features are used (which ones, how fast, what went
+        wrong, and the site&apos;s name), never what you say or what is on the page.
       </p>
       <div className="flex items-center gap-4">
-        <button className="rounded-md bg-black px-3 py-1.5 text-white" onClick={onAgree}>
+        <button
+          className="rounded-md bg-black px-3 py-1.5 text-white"
+          onClick={() => {
+            track('consent_agreed')
+            onAgree()
+          }}
+        >
           Agree and continue
         </button>
         <a className="underline" href={PRIVACY_URL} target="_blank" rel="noreferrer">
@@ -61,7 +69,13 @@ export function HowToUse() {
     <section className="flex flex-col gap-3 text-sm">
       <h2 className="text-base font-semibold">How to use Bui</h2>
       <p>
-        <a className="underline" href={SIGN_IN_URL} target="_blank" rel="noreferrer">
+        <a
+          className="underline"
+          href={SIGN_IN_URL}
+          target="_blank"
+          rel="noreferrer"
+          onClick={() => track('sign_in_clicked', { where: 'welcome' })}
+        >
           Sign in at usebui.com
         </a>
         , then on any page:

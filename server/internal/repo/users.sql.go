@@ -53,6 +53,17 @@ func (q *Queries) GetUserByClerkID(ctx context.Context, clerkID string) (User, e
 	return i, err
 }
 
+const getUserClerkID = `-- name: GetUserClerkID :one
+SELECT clerk_id FROM users WHERE id = $1
+`
+
+func (q *Queries) GetUserClerkID(ctx context.Context, id int64) (string, error) {
+	row := q.db.QueryRow(ctx, getUserClerkID, id)
+	var clerk_id string
+	err := row.Scan(&clerk_id)
+	return clerk_id, err
+}
+
 const relinkUser = `-- name: RelinkUser :one
 UPDATE users SET clerk_id = $2, updated_at = now() WHERE id = $1 RETURNING id, clerk_id, email, first_name, last_name, image_url, created_at, updated_at, payment_provider_customer_id
 `

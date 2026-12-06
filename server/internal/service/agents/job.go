@@ -21,6 +21,7 @@ type state struct {
 	userID   int64
 	label    string
 	task     string
+	depth    models.AgentDepth
 	status   models.AgentStatus
 	plan     []models.AgentPlanStep
 	question *storedQuestion
@@ -29,6 +30,8 @@ type state struct {
 	history  []anthropic.Message
 	steps    int
 	short    bool
+
+	analyticsID string
 }
 
 func stateFromRow(row repo.AgentJob) (*state, error) {
@@ -37,6 +40,7 @@ func stateFromRow(row repo.AgentJob) (*state, error) {
 		userID:  row.UserID,
 		label:   row.Label,
 		task:    row.Task,
+		depth:   models.AgentDepth(row.Depth),
 		status:  models.AgentStatus(row.Status),
 		result:  row.Result,
 		failure: row.Error,
@@ -94,6 +98,7 @@ func publicJob(row repo.AgentJob) models.AgentJob {
 		ID:        row.ID,
 		Label:     row.Label,
 		Task:      row.Task,
+		Depth:     models.AgentDepth(row.Depth),
 		Status:    models.AgentStatus(row.Status),
 		Result:    row.Result,
 		Error:     row.Error,

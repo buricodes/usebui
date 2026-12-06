@@ -10,6 +10,7 @@ import (
 	"server-bui/global"
 	"server-bui/internal/service/anthropic"
 	"server-bui/internal/service/plan"
+	"server-bui/pkg/analytics"
 	"server-bui/pkg/apperr"
 	"server-bui/pkg/response"
 )
@@ -45,7 +46,24 @@ func PlanGate(check func(ctx context.Context, userID int64) error) gin.HandlerFu
 	}
 }
 
+var limitNames = map[error]string{
+	plan.ErrLimitReached:  "questions",
+	plan.ErrTaskStepsUsed: "task_steps",
+	plan.ErrDailyVoice:    "daily_voice",
+	plan.ErrTooMany:       "usage_cap",
+}
+
+func reportLimit(c *gin.Context, err error) {
+	for known, name := range limitNames {
+		if errors.Is(err, known) {
+			analytics.Capture(c.Request.Context(), "plan_limit_hit", analytics.Props{"limit": name, "path": c.FullPath()})
+			return
+		}
+	}
+}
+
 func RefusePlan(c *gin.Context, err error) {
+	reportLimit(c, err)
 	switch {
 	case errors.Is(err, plan.ErrLimitReached):
 		response.Fail(c, http.StatusPaymentRequired, "no questions left on this plan")

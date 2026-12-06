@@ -26,10 +26,14 @@ import {
   samePage,
 } from './agentCard'
 import { finishJobTabs, showJobWindow } from './agentTabs'
+import { capture } from '../analytics/posthog'
 import { runBrowserOp } from './browserOps'
 import type { BrowserArgs } from './browserOps'
+import { checkInDue, checkInLine, newCheckIn, noteToldCheckIn, noteWaiting } from './checkIn'
+import type { CheckIn } from './checkIn'
 
 const RETRY_MS = 3000
+const CHECK_IN_TICK_MS = 15_000
 const MAX_FAILURES = 5
 const SEEN_KEY = 'bui-agent-seen'
 const EVENT_NAME = 'agent.event'
@@ -39,6 +43,8 @@ type StreamEnd = 'finished' | 'dropped'
 const watched = new Map<string, AbortController>()
 const labels = new Map<string, string>()
 const handledCalls = new Set<string>()
+const checkIns = new Map<string, CheckIn>()
+let checkInTimer: ReturnType<typeof setInterval> | null = null
 
 async function seenSeqs(): Promise<Record<string, number>> {
   const stored = await chrome.storage.session.get(SEEN_KEY).catch(() => ({}))
@@ -68,6 +74,36 @@ function say(line: string) {
   void speakPolitely(line, activeTabRelay)
 }
 
+function checkInOnHelpers() {
+  const now = Date.now()
+  for (const checkIn of checkIns.values()) {
+    if (!checkInDue(checkIn, now)) continue
+    noteToldCheckIn(checkIn, now)
+    say(checkInLine(checkIn, now))
+  }
+}
+
+function trackCheckIn(jobId: string, label: string, startedAt: number, waiting = false) {
+  if (!checkIns.has(jobId)) checkIns.set(jobId, newCheckIn(label, startedAt, Date.now(), waiting))
+  checkInTimer ??= setInterval(checkInOnHelpers, CHECK_IN_TICK_MS)
+}
+
+function forgetCheckIn(jobId: string) {
+  checkIns.delete(jobId)
+  if (checkIns.size > 0 || !checkInTimer) return
+  clearInterval(checkInTimer)
+  checkInTimer = null
+}
+
+function noteForCheckIn(jobId: string, event: AgentEvent) {
+  const checkIn = checkIns.get(jobId)
+  if (!checkIn) return
+  if (event.kind === 'plan') checkIn.plan = event.plan ?? []
+  if (event.kind === 'question') noteWaiting(checkIn, true, Date.now())
+  if (event.kind === 'status') noteWaiting(checkIn, event.status === 'waiting', Date.now())
+  if (isFinishedStatus(event)) forgetCheckIn(jobId)
+}
+
 async function answerCall(jobId: string, call: AgentCall, signal: AbortSignal) {
   if (handledCalls.has(call.id)) return
   handledCalls.add(call.id)
@@ -91,6 +127,7 @@ function onEvent(jobId: string, event: AgentEvent, signal: AbortSignal) {
   if (event.kind === 'browser' && event.call) void answerCall(jobId, event.call, signal)
   if (event.kind === 'browser') return void markSeen(jobId, event.seq)
   if (event.kind === 'answer') keepCitedImages(jobId, event.text ?? '')
+  noteForCheckIn(jobId, event)
   patchCard(jobId, agentCardPatch(event, Date.now()))
   void markSeen(jobId, event.seq)
   if (isFinishedStatus(event)) void finishJobTabs(jobId)
@@ -130,6 +167,7 @@ async function follow(jobId: string, controller: AbortController) {
   } finally {
     controller.abort()
     watched.delete(jobId)
+    forgetCheckIn(jobId)
     keepAwake('agents', watched.size > 0)
   }
 }
@@ -144,11 +182,13 @@ function startFollowing(jobId: string) {
 export function watchAgent(jobId: string, label: string): void {
   labels.set(jobId, label)
   setCard(newAgentCard(jobId, label, Date.now()))
+  trackCheckIn(jobId, label, Date.now())
   startFollowing(jobId)
 }
 
 export function wakeAgent(jobId: string): void {
   patchCard(jobId, { activity: 'acting', endedAt: undefined })
+  trackCheckIn(jobId, labels.get(jobId) ?? 'your helper', Date.now())
   startFollowing(jobId)
 }
 
@@ -166,6 +206,8 @@ export async function resumeAgents(): Promise<void> {
   for (const job of result.data.jobs) {
     if (job.status !== 'running' && job.status !== 'waiting') continue
     showJob(job)
+    const startedAt = Date.parse(String(job.createdAt)) || Date.now()
+    trackCheckIn(job.id, job.label, startedAt, job.status === 'waiting')
     startFollowing(job.id)
   }
 }
@@ -175,6 +217,7 @@ export function isAgentCard(taskId: string): boolean {
 }
 
 export function agentCardAction(jobId: string, action: string, text?: string): void {
+  void capture('helper_action', { action })
   if (action === 'stop') void backendResponse(`/api/v1/agents/${jobId}/cancel`, { method: 'POST' })
   if (action === 'show') void showJobWindow(jobId)
   if (action === 'answer' && text) {

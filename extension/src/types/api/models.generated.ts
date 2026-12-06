@@ -67,6 +67,7 @@ export interface AgentStartRequest {
   task: string
   label: string
   page?: string
+  depth?: AgentDepth
 }
 export interface AgentTellRequest {
   text: string
@@ -83,6 +84,7 @@ export interface AgentJob {
   id: string
   label: string
   task: string
+  depth: AgentDepth
   status: AgentStatus
   plan: AgentPlanStep[]
   question?: AgentQuestion
@@ -474,6 +476,10 @@ export type AgentStatus =
   | typeof AgentStatusDone
   | typeof AgentStatusFailed
   | typeof AgentStatusCancelled
+export const AgentDepthQuick = 'quick'
+export const AgentDepthCompare = 'compare'
+export const AgentDepthDeep = 'deep'
+export type AgentDepth = typeof AgentDepthQuick | typeof AgentDepthCompare | typeof AgentDepthDeep
 export const AgentStepStatusPending = 'pending'
 export const AgentStepStatusInProgress = 'in_progress'
 export const AgentStepStatusCompleted = 'completed'

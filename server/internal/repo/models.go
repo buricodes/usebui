@@ -30,6 +30,7 @@ type AgentJob struct {
 	Steps     int32
 	CreatedAt pgtype.Timestamptz
 	UpdatedAt pgtype.Timestamptz
+	Depth     string
 }
 
 type Job struct {

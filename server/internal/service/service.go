@@ -65,7 +65,7 @@ func NewServiceContainer(d Deps) *Container {
 		TraceService:    trace.NewService(global.Config.Logging.Traces, global.Config.Logging.Dir),
 		ElevenLabs:      d.ElevenLabs,
 		UserService:     user.NewUserService(d.Queries),
-		PaymentService:  payment_service.NewPaymentService(d.Queries, dodo.NewDodoPaymentAdapter(d.Dodo), d.Pool),
+		PaymentService:  payment_service.NewPaymentService(d.Queries, dodo.NewDodoPaymentAdapter(d.Dodo), d.Pool, d.PlanProducts),
 		PlanService:     plans,
 	}
 }

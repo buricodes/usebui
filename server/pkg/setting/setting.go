@@ -98,6 +98,20 @@ type AgentsSettings struct {
 	AnswerWaitMinutes int    `yaml:"answerWaitMinutes"`
 	MaxRunning        int    `yaml:"maxRunning"`
 	TimeoutSeconds    int    `yaml:"timeoutSeconds"`
+
+	Depths     map[string]AgentDepthSettings `yaml:"depths"`
+	Researcher AgentDepthSettings            `yaml:"researcher"`
+}
+
+type AgentDepthSettings struct {
+	Model       string `yaml:"model"`
+	Effort      string `yaml:"effort"`
+	MaxTokens   int    `yaml:"maxTokens"`
+	MaxSteps    int    `yaml:"maxSteps"`
+	WallMinutes int    `yaml:"wallMinutes"`
+	WebSearches int    `yaml:"webSearches"`
+	WebFetches  int    `yaml:"webFetches"`
+	Researchers int    `yaml:"researchers"`
 }
 
 type LoggingSettings struct {

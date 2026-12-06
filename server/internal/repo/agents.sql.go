@@ -33,9 +33,9 @@ func (q *Queries) AppendAgentEvent(ctx context.Context, arg AppendAgentEventPara
 }
 
 const createAgentJob = `-- name: CreateAgentJob :one
-INSERT INTO agent_jobs (id, user_id, label, task, history)
-VALUES ($1, $2, $3, $4, $5)
-RETURNING id, user_id, label, task, status, plan, question, result, error, history, steps, created_at, updated_at
+INSERT INTO agent_jobs (id, user_id, label, task, history, depth)
+VALUES ($1, $2, $3, $4, $5, $6)
+RETURNING id, user_id, label, task, status, plan, question, result, error, history, steps, created_at, updated_at, depth
 `
 
 type CreateAgentJobParams struct {
@@ -44,6 +44,7 @@ type CreateAgentJobParams struct {
 	Label   string
 	Task    string
 	History []byte
+	Depth   string
 }
 
 func (q *Queries) CreateAgentJob(ctx context.Context, arg CreateAgentJobParams) (AgentJob, error) {
@@ -53,6 +54,7 @@ func (q *Queries) CreateAgentJob(ctx context.Context, arg CreateAgentJobParams) 
 		arg.Label,
 		arg.Task,
 		arg.History,
+		arg.Depth,
 	)
 	var i AgentJob
 	err := row.Scan(
@@ -69,12 +71,13 @@ func (q *Queries) CreateAgentJob(ctx context.Context, arg CreateAgentJobParams) 
 		&i.Steps,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Depth,
 	)
 	return i, err
 }
 
 const getAgentJob = `-- name: GetAgentJob :one
-SELECT id, user_id, label, task, status, plan, question, result, error, history, steps, created_at, updated_at
+SELECT id, user_id, label, task, status, plan, question, result, error, history, steps, created_at, updated_at, depth
 FROM agent_jobs
 WHERE id = $1 AND user_id = $2
 `
@@ -101,6 +104,7 @@ func (q *Queries) GetAgentJob(ctx context.Context, arg GetAgentJobParams) (Agent
 		&i.Steps,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Depth,
 	)
 	return i, err
 }
@@ -144,7 +148,7 @@ func (q *Queries) ListAgentEvents(ctx context.Context, arg ListAgentEventsParams
 }
 
 const listAgentJobs = `-- name: ListAgentJobs :many
-SELECT id, label, task, status, plan, question, result, error, created_at, updated_at
+SELECT id, label, task, depth, status, plan, question, result, error, created_at, updated_at
 FROM agent_jobs
 WHERE user_id = $1
 ORDER BY created_at DESC
@@ -160,6 +164,7 @@ type ListAgentJobsRow struct {
 	ID        string
 	Label     string
 	Task      string
+	Depth     string
 	Status    string
 	Plan      []byte
 	Question  []byte
@@ -182,6 +187,7 @@ func (q *Queries) ListAgentJobs(ctx context.Context, arg ListAgentJobsParams) ([
 			&i.ID,
 			&i.Label,
 			&i.Task,
+			&i.Depth,
 			&i.Status,
 			&i.Plan,
 			&i.Question,
@@ -201,7 +207,7 @@ func (q *Queries) ListAgentJobs(ctx context.Context, arg ListAgentJobsParams) ([
 }
 
 const listUnfinishedAgentJobs = `-- name: ListUnfinishedAgentJobs :many
-SELECT id, user_id, label, task, status, plan, question, result, error, history, steps, created_at, updated_at
+SELECT id, user_id, label, task, status, plan, question, result, error, history, steps, created_at, updated_at, depth
 FROM agent_jobs
 WHERE status IN ('running', 'waiting')
 ORDER BY created_at
@@ -230,6 +236,7 @@ func (q *Queries) ListUnfinishedAgentJobs(ctx context.Context) ([]AgentJob, erro
 			&i.Steps,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.Depth,
 		); err != nil {
 			return nil, err
 		}

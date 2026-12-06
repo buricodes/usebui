@@ -1,5 +1,6 @@
 import { useState } from 'react'
 
+import { track } from '@/services/analytics/track'
 import type { BoxTab } from '@/workspace/box/boxText'
 
 export type BoxState = {
@@ -17,12 +18,22 @@ export function useBoxState(): BoxState {
   return {
     open,
     tab,
-    setTab,
-    toggle: () => setOpen((was) => !was),
+    setTab: (next) => {
+      track('box_tab_viewed', { tab: next })
+      setTab(next)
+    },
+    toggle: () => {
+      track(open ? 'box_closed' : 'box_opened', { how: 'keys', tab })
+      setOpen(!open)
+    },
     show: (next) => {
+      if (!open) track('box_opened', { how: 'bui', tab: next })
       setTab(next)
       setOpen(true)
     },
-    close: () => setOpen(false),
+    close: () => {
+      if (open) track('box_closed', { how: 'close', tab })
+      setOpen(false)
+    },
   }
 }

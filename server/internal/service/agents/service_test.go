@@ -27,6 +27,7 @@ type fakeModel struct {
 	mu      sync.Mutex
 	replies []anthropic.Result
 	seen    [][]anthropic.Message
+	asked   []anthropic.Request
 	gate    chan struct{}
 }
 
@@ -43,6 +44,7 @@ func (f *fakeModel) StreamBlocks(ctx context.Context, _ string, req anthropic.Re
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.seen = append(f.seen, req.Messages)
+	f.asked = append(f.asked, req)
 	if len(f.replies) == 0 {
 		return reply("end_turn", `{"type":"text","text":"Done."}`), nil
 	}
@@ -99,7 +101,7 @@ func newFakeStore() *fakeStore {
 func (s *fakeStore) CreateAgentJob(_ context.Context, arg repo.CreateAgentJobParams) (repo.AgentJob, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	row := repo.AgentJob{ID: arg.ID, UserID: arg.UserID, Label: arg.Label, Task: arg.Task, Status: "running", History: arg.History, Plan: []byte("[]")}
+	row := repo.AgentJob{ID: arg.ID, UserID: arg.UserID, Label: arg.Label, Task: arg.Task, Depth: arg.Depth, Status: "running", History: arg.History, Plan: []byte("[]")}
 	s.jobs[arg.ID] = row
 	return row, nil
 }

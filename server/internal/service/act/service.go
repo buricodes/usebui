@@ -58,6 +58,7 @@ func (s *Service) Run(ctx context.Context, userID int64, req models.ActRequest, 
 	if !s.RoundAllowed(req.Round) {
 		global.Logger.Warn("act round limit reached", "round", req.Round)
 		serial.Emit(models.ActEventNameError, models.ActError{Stage: models.ErrorStageLLM, Message: roundLimitLine})
+		r.reportRound(ctx, s.brain.Name(), brain.Result{}, outcomeRoundLimit, nil)
 		return
 	}
 	defer s.prepare(ctx, userID)
@@ -66,6 +67,7 @@ func (s *Service) Run(ctx context.Context, userID int64, req models.ActRequest, 
 	r.helpers = helperActions{helpers: s.helpers, userID: userID, page: pageLine(req.Context)}
 	content := actContent(req, prompt.ActExtras{Memories: known, Helpers: r.helpers.briefs(req)})
 	r.logStart(s.brain.Name(), len(content))
+	r.reportQuestion(ctx)
 	result, err := s.think(ctx, r, userID, content)
 	if err == nil && r.lines == 0 && ctx.Err() == nil {
 		global.Logger.Warn("act reply had no steps, asking again", global.UserPreview("reply", result.Text, 300))
@@ -77,10 +79,12 @@ func (s *Service) Run(ctx context.Context, userID int64, req models.ActRequest, 
 	}
 	if err != nil {
 		r.failed(err)
+		r.reportRound(ctx, s.brain.Name(), result, failureOutcome(err), err)
 		return
 	}
 	r.voice.wait()
-	r.finish(result)
+	next := r.finish(result)
+	r.reportRound(ctx, s.brain.Name(), result, roundOutcome(next), nil)
 }
 
 const reminderReplyRunes = 600

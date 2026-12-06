@@ -3,6 +3,7 @@ import { IS_DEVELOPMENT } from '@/lib/env'
 import { warmClerkClient } from './clerkAuth'
 import { registerAnnotateHandler } from './annotateCapture'
 import { registerActHandlers } from './handlers/act'
+import { registerAnalyticsHandlers } from './handlers/analytics'
 import { registerChatHandlers } from './handlers/chat'
 import { registerBackendHandlers } from './handlers/backend'
 import { registerDevtoolsHandlers } from './handlers/devtools'
@@ -23,6 +24,7 @@ warmClerkClient()
 registerMemoryTabCleanup()
 registerConversationTabCleanup()
 chrome.runtime.onInstalled.addListener(() => void dropSavedSpeech())
+registerAnalyticsHandlers()
 registerAnnotateHandler()
 registerPanelHandler()
 registerGesturePictureHandler()

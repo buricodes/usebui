@@ -20,6 +20,7 @@ import (
 	"server-bui/internal/repo"
 	"server-bui/internal/routers"
 	"server-bui/internal/service"
+	"server-bui/pkg/analytics"
 	"server-bui/pkg/utils"
 )
 
@@ -35,6 +36,8 @@ func main() {
 	initialize.LoadConfig("config/config.yaml")
 	initialize.LoadLogger()
 	configureRuntime(loadedEnv)
+	initialize.Analytics()
+	defer analytics.Close()
 
 	clerkWebhookSecret := initialize.ClerkWebhookSecret()
 	payments := initialize.LoadPayments()

@@ -120,3 +120,12 @@ export async function getSignedInProfile(): Promise<SignedInProfile | null> {
     return null
   }
 }
+
+export async function signedInUserId(): Promise<string | null> {
+  if (!CLERK_PUBLISHABLE_KEY) return null
+  try {
+    return (await readySessionClerk())?.user?.id ?? null
+  } catch {
+    return null
+  }
+}

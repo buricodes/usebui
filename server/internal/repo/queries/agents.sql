@@ -1,6 +1,6 @@
 -- name: CreateAgentJob :one
-INSERT INTO agent_jobs (id, user_id, label, task, history)
-VALUES ($1, $2, $3, $4, $5)
+INSERT INTO agent_jobs (id, user_id, label, task, history, depth)
+VALUES ($1, $2, $3, $4, $5, $6)
 RETURNING *;
 
 -- name: GetAgentJob :one
@@ -9,7 +9,7 @@ FROM agent_jobs
 WHERE id = $1 AND user_id = $2;
 
 -- name: ListAgentJobs :many
-SELECT id, label, task, status, plan, question, result, error, created_at, updated_at
+SELECT id, label, task, depth, status, plan, question, result, error, created_at, updated_at
 FROM agent_jobs
 WHERE user_id = $1
 ORDER BY created_at DESC

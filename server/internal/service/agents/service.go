@@ -13,10 +13,10 @@ import (
 
 	"server-bui/global"
 	"server-bui/internal/models"
-	"server-bui/internal/panel"
 	"server-bui/internal/prompt"
 	"server-bui/internal/repo"
 	"server-bui/internal/service/anthropic"
+	"server-bui/pkg/analytics"
 	"server-bui/pkg/setting"
 )
 
@@ -47,9 +47,7 @@ type Service struct {
 	client      model
 	queries     store
 	cfg         setting.AgentsSettings
-	tools       []json.RawMessage
-	betas       []string
-	wall        time.Duration
+	profiles    map[models.AgentDepth]profile
 	answerWait  time.Duration
 	timeout     time.Duration
 	hub         *hub
@@ -66,15 +64,12 @@ func NewService(apiKey string, queries *repo.Queries, cfg setting.AgentsSettings
 }
 
 func newService(client model, queries store, cfg setting.AgentsSettings) *Service {
-	tools, betas := buildTools(panel.WebLimits{Searches: cfg.WebSearches, Fetches: cfg.WebFetches, FetchTokens: cfg.WebFetchTokens})
 	base, shutdown := context.WithCancel(context.Background())
 	return &Service{
 		client:     client,
 		queries:    queries,
 		cfg:        cfg,
-		tools:      tools,
-		betas:      betas,
-		wall:       time.Duration(cfg.WallMinutes) * time.Minute,
+		profiles:   profilesFrom(cfg),
 		answerWait: time.Duration(cfg.AnswerWaitMinutes) * time.Minute,
 		timeout:    time.Duration(cfg.TimeoutSeconds) * time.Second,
 		hub:        newHub(queries),
@@ -93,17 +88,19 @@ func (s *Service) Start(ctx context.Context, userID int64, req models.AgentStart
 	if s.runningFor(userID) >= atOnce {
 		return models.AgentJob{}, ErrTooMany
 	}
-	st := &state{id: newJobID(), userID: userID, label: req.Label, task: req.Task, status: models.AgentStatusRunning, short: !full}
-	st.appendUser(anthropic.Text(prompt.ComposeAgentBrief(req.Task, req.Page, time.Now())))
+	depth := allowedDepth(req.Depth, full)
+	st := &state{id: newJobID(), userID: userID, label: req.Label, task: req.Task, depth: depth, status: models.AgentStatusRunning, short: !full, analyticsID: analytics.UserOf(ctx)}
+	st.appendUser(anthropic.Text(prompt.ComposeAgentBrief(req.Task, req.Page, depth, time.Now())))
 	history, err := json.Marshal(st.history)
 	if err != nil {
 		return models.AgentJob{}, err
 	}
-	row, err := s.queries.CreateAgentJob(ctx, repo.CreateAgentJobParams{ID: st.id, UserID: userID, Label: req.Label, Task: req.Task, History: history})
+	row, err := s.queries.CreateAgentJob(ctx, repo.CreateAgentJobParams{ID: st.id, UserID: userID, Label: req.Label, Task: req.Task, History: history, Depth: string(depth)})
 	if err != nil {
 		return models.AgentJob{}, err
 	}
-	global.Logger.Info("agent started", "job", st.id, "label", req.Label, global.UserText("task", req.Task))
+	global.Logger.Info("agent started", "job", st.id, "label", req.Label, "depth", depth, global.UserText("task", req.Task))
+	reportStarted(ctx, st, req.Depth)
 	s.launch(st)
 	return publicJob(row), nil
 }
@@ -116,7 +113,7 @@ func (s *Service) List(ctx context.Context, userID int64) ([]models.AgentJob, er
 	jobs := make([]models.AgentJob, len(rows))
 	for i, row := range rows {
 		jobs[i] = publicJob(repo.AgentJob{
-			ID: row.ID, Label: row.Label, Task: row.Task, Status: row.Status, Plan: row.Plan, Question: row.Question,
+			ID: row.ID, Label: row.Label, Task: row.Task, Depth: row.Depth, Status: row.Status, Plan: row.Plan, Question: row.Question,
 			Result: row.Result, Error: row.Error, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
 		})
 	}
@@ -137,6 +134,7 @@ func (s *Service) Tell(ctx context.Context, userID int64, id, text string) error
 		return ErrTooMany
 	}
 	st.short = !full
+	st.analyticsID = analytics.UserOf(ctx)
 	st.appendUser(anthropic.Text(prompt.AgentSteerNote(text)))
 	st.status, st.result, st.failure, st.question = models.AgentStatusRunning, "", "", nil
 	s.launch(st)
@@ -197,20 +195,21 @@ func (s *Service) Close() {
 	s.shutdown()
 }
 
-func (s *Service) call(ctx context.Context, history []anthropic.Message, onBlock func(anthropic.Block)) (anthropic.Result, error) {
+func (s *Service) call(ctx context.Context, depth models.AgentDepth, history []anthropic.Message, onBlock func(anthropic.Block)) (anthropic.Result, error) {
 	callCtx, cancel := context.WithTimeout(ctx, s.timeout)
 	defer cancel()
+	p := s.profileFor(depth)
 	req := anthropic.Request{
-		Model:     s.cfg.Model,
-		MaxTokens: s.cfg.MaxTokens,
+		Model:     p.model,
+		MaxTokens: p.maxTokens,
 		System:    []anthropic.ContentBlock{anthropic.CachedText(prompt.AgentSystemInstruction)},
 		Messages:  withRollingCache(history),
 		Thinking:  &anthropic.Thinking{Type: "adaptive"},
-		Tools:     s.tools,
-		Betas:     s.betas,
+		Tools:     p.tools,
+		Betas:     p.betas,
 	}
-	if s.cfg.Effort != "" && anthropic.SupportsEffort(s.cfg.Model) {
-		req.OutputConfig = &anthropic.OutputConfig{Effort: s.cfg.Effort}
+	if p.effort != "" && anthropic.SupportsEffort(p.model) {
+		req.OutputConfig = &anthropic.OutputConfig{Effort: p.effort}
 	}
 	result, err := s.client.StreamBlocks(callCtx, "agent", req, nil, onBlock)
 	result.Text = anthropic.FinalText(result.Blocks)

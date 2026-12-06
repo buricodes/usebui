@@ -42,8 +42,8 @@ describe('report sections', () => {
       'Recommendation: take the Focus at ₹3,799.',
       '',
       'Links',
-      'Focus: https://www.amazon.in/dp/B0DZHLGQ9D',
-      'Glow: https://www.amazon.in/dp/B0H3P5CQTR',
+      'Focus: https://shop.test/dp/A000000002',
+      'Glow: https://shop.test/dp/A000000003',
     ].join('\n')
     const parts = reportParts(report)
     expect(parts.map((part) => part.kind)).toEqual([

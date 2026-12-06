@@ -14,7 +14,7 @@ const card: TaskCard = {
   background: true,
   startedAt: 1,
   summary: 'Light bars compared\n\n| | Focus |\n|---|---|\n| Price | ₹3,799 |',
-  page: { title: 'Amazon.in', host: 'amazon.in' },
+  page: { title: 'Shop', host: 'shop.test' },
 }
 
 describe('errandPanel', () => {
@@ -22,7 +22,7 @@ describe('errandPanel', () => {
     const view = errandPanel(card)
     expect(view?.goal).toBe('Compare the two light bars')
     expect(view?.parts.map((part) => part.kind)).toEqual(['heading', 'table'])
-    expect(view?.source.host).toBe('amazon.in')
+    expect(view?.source.host).toBe('shop.test')
   })
 
   it('has nothing to keep without a report', () => {

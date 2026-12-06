@@ -246,6 +246,14 @@ const (
 	AgentStatusCancelled AgentStatus = "cancelled"
 )
 
+type AgentDepth string
+
+const (
+	AgentDepthQuick   AgentDepth = "quick"
+	AgentDepthCompare AgentDepth = "compare"
+	AgentDepthDeep    AgentDepth = "deep"
+)
+
 type AgentStepStatus string
 
 const (

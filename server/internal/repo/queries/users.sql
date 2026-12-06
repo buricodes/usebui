@@ -17,3 +17,6 @@ SELECT * FROM users WHERE lower(email) = lower($1) ORDER BY id LIMIT 1;
 
 -- name: RelinkUser :one
 UPDATE users SET clerk_id = $2, updated_at = now() WHERE id = $1 RETURNING *;
+
+-- name: GetUserClerkID :one
+SELECT clerk_id FROM users WHERE id = $1;

@@ -1,5 +1,6 @@
 import type { BackendResult } from '@/lib/backendError'
 import { BUI_OPEN_WELCOME_MESSAGE, type OpenWelcomeRequest } from '@/services/consent/protocol'
+import { BUI_TRACK_MESSAGE, type TrackRequest } from '@/services/analytics/protocol'
 import {
   BUI_CHAT_MESSAGE,
   BUI_CHAT_REQUEST_MESSAGE,
@@ -177,6 +178,7 @@ interface MessageMap {
   [BUI_RESEARCH_MESSAGE]: Entry<ResearchRequest, ResearchedPage[]>
   [BUI_SIGNED_OUT_NOTICE_MESSAGE]: Entry<SignedOutNoticeRequest, BackendResult<SpeechPayload>>
   [BUI_OPEN_WELCOME_MESSAGE]: Entry<OpenWelcomeRequest>
+  [BUI_TRACK_MESSAGE]: Entry<TrackRequest>
 
   [BUI_ACT_START_MESSAGE]: Entry<ActStartRequest, boolean>
   [BUI_ACT_ABORT_MESSAGE]: Entry<ActAbortRequest>

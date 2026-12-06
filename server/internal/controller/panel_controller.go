@@ -14,6 +14,7 @@ import (
 	"server-bui/internal/models"
 	"server-bui/internal/prompt"
 	"server-bui/internal/service/panel"
+	"server-bui/pkg/analytics"
 	"server-bui/pkg/response"
 )
 
@@ -75,6 +76,17 @@ func (pc *PanelController) Panel(c *gin.Context) {
 		"links", len(payload.Page.Links),
 		global.UserText("goal", payload.Goal),
 	)
+	analytics.Capture(c.Request.Context(), "panel_made", analytics.Props{
+		"ok":            err == nil,
+		"ms":            time.Since(start).Milliseconds(),
+		"first_part_ms": stats.FirstPartMs,
+		"parts":         stats.Parts,
+		"kinds":         stats.Kinds,
+		"web_searches":  stats.Searches,
+		"web_fetches":   stats.Fetches,
+		"input_tokens":  stats.InputTokens,
+		"output_tokens": stats.OutputTokens,
+	})
 	if err != nil {
 		emitError(c, models.ErrorStageLLM, err)
 		return

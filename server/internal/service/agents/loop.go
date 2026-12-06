@@ -33,6 +33,7 @@ type runner struct {
 	waited    time.Duration
 	nudgedFor map[string]bool
 	calls     sync.Map
+	costUSD   float64
 }
 
 func newRunner(svc *Service, st *state) *runner {
@@ -91,7 +92,7 @@ func (r *runner) run() {
 }
 
 func (r *runner) round() bool {
-	result, err := r.svc.call(r.ctx, r.st.history, r.webProgress)
+	result, err := r.svc.call(r.ctx, r.st.depth, r.st.history, r.webProgress)
 	if err != nil {
 		if r.ctx.Err() != nil {
 			r.stopped()
@@ -101,6 +102,7 @@ func (r *runner) round() bool {
 		}
 		return true
 	}
+	r.addCost(result)
 	r.st.history = append(r.st.history, anthropic.Message{Role: "assistant", Content: result.Blocks})
 	r.st.steps++
 	if result.StopReason == stopPauseTurn {
@@ -141,6 +143,8 @@ func (r *runner) useTools(uses []toolUse) bool {
 			ask = parseQuestion(use)
 		case toolBrowser:
 			results = append(results, r.browse(use))
+		case toolResearch:
+			results = append(results, r.research(use))
 		default:
 			results = append(results, anthropic.ToolResult(use.ID, "There is no tool named "+use.Name+".", true))
 		}
@@ -206,17 +210,17 @@ func (r *runner) active() time.Duration {
 
 func (r *runner) overLimit() string {
 	switch {
-	case r.st.steps >= r.svc.cfg.MaxSteps:
+	case r.st.steps >= r.profile().maxSteps:
 		return "It ran out of steps before finishing."
-	case r.active() >= r.svc.wall:
+	case r.active() >= r.profile().wall:
 		return "It ran out of time before finishing."
 	}
 	return ""
 }
 
 func (r *runner) nudge() {
-	stepsUsed := float64(r.st.steps) >= wrapUpShare*float64(r.svc.cfg.MaxSteps)
-	timeUsed := r.active().Seconds() >= wrapUpShare*r.svc.wall.Seconds()
+	stepsUsed := float64(r.st.steps) >= wrapUpShare*float64(r.profile().maxSteps)
+	timeUsed := r.active().Seconds() >= wrapUpShare*r.profile().wall.Seconds()
 	r.nudgeOnce(prompt.AgentWrapUpSteps, stepsUsed)
 	r.nudgeOnce(prompt.AgentWrapUpTime, timeUsed)
 }
@@ -260,6 +264,7 @@ func (r *runner) setStatus(status models.AgentStatus) {
 	r.st.status = status
 	r.save()
 	r.svc.track(r.st)
+	r.reportFinished()
 	r.emit(models.AgentEvent{Kind: models.AgentEventKindStatus, Status: status})
 }
 
@@ -271,4 +276,8 @@ func (r *runner) save() {
 	if err := r.st.save(r.ctx, r.svc.queries); err != nil && !errors.Is(err, context.Canceled) {
 		global.Logger.Warn("agent job not saved", "job", r.st.id, "error", err)
 	}
+}
+
+func (r *runner) profile() profile {
+	return r.svc.profileFor(r.st.depth)
 }

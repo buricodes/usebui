@@ -31,10 +31,11 @@ type helperActions struct {
 }
 
 type helperLine struct {
-	Task   string `json:"task"`
-	Label  string `json:"label"`
-	Helper string `json:"helper"`
-	Text   string `json:"text"`
+	Task   string            `json:"task"`
+	Label  string            `json:"label"`
+	Depth  models.AgentDepth `json:"depth"`
+	Helper string            `json:"helper"`
+	Text   string            `json:"text"`
 }
 
 func (h helperActions) step(object fields) (models.ActStep, bool) {
@@ -58,7 +59,7 @@ func (h helperActions) start(raw json.RawMessage) models.ActStep {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), helperTimeout)
 	defer cancel()
-	id, err := h.helpers.StartHelper(ctx, h.userID, models.AgentStartRequest{Task: line.Task, Label: label, Page: h.page})
+	id, err := h.helpers.StartHelper(ctx, h.userID, models.AgentStartRequest{Task: line.Task, Label: label, Page: h.page, Depth: line.Depth})
 	if err != nil {
 		global.Logger.Warn("act helper not started", "error", err.Error())
 		step.Text = notStartedLabel + err.Error()

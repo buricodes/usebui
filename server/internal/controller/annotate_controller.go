@@ -17,6 +17,7 @@ import (
 	"server-bui/internal/prompt"
 	"server-bui/internal/service/ai"
 	"server-bui/internal/service/elevenlabs"
+	"server-bui/pkg/analytics"
 	"server-bui/pkg/response"
 )
 
@@ -108,6 +109,13 @@ func (ac *AnnotateController) Annotate(c *gin.Context) {
 	})
 	close(steps)
 	<-spoken
+	analytics.Capture(c.Request.Context(), "drawing_made", analytics.Props{
+		"ok":            err == nil,
+		"ms":            time.Since(start).Milliseconds(),
+		"first_step_ms": stats.FirstStepMs,
+		"steps":         assembler.Steps(),
+		"level":         annotation.DrawingLevel(drawn),
+	})
 	if err != nil {
 		global.Logger.Error("annotate failed", "elapsedMs", time.Since(start).Milliseconds(), "error", err.Error())
 		emitError(c, "llm", err)

@@ -11,6 +11,7 @@ import (
 	"server-bui/internal/models"
 	"server-bui/internal/service/payment_service"
 	"server-bui/internal/service/user"
+	"server-bui/pkg/analytics"
 	"server-bui/pkg/response"
 	"server-bui/pkg/svix"
 )
@@ -51,6 +52,9 @@ func (wc *WebhookController) ClerkWebhook(c *gin.Context) {
 			response.Fail(c, http.StatusInternalServerError, "failed to sync user")
 			return
 		}
+	}
+	if event.Type == "user.created" {
+		analytics.CaptureFor(event.Data.ID, "user_signed_up", nil)
 	}
 
 	response.OK(c, nil)

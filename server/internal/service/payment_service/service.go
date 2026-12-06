@@ -10,17 +10,21 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"server-bui/internal/models"
 	"server-bui/internal/repo"
+	"server-bui/pkg/analytics"
 )
 
 type PaymentService struct {
 	q         *repo.Queries
 	providers PaymentGatewayProviders
 	pool      *pgxpool.Pool
+	products  map[string]models.PlanName
 }
 
-func NewPaymentService(q *repo.Queries, providers PaymentGatewayProviders, pool *pgxpool.Pool) *PaymentService {
+func NewPaymentService(q *repo.Queries, providers PaymentGatewayProviders, pool *pgxpool.Pool, products map[string]models.PlanName) *PaymentService {
 	return &PaymentService{
+		products:  products,
 		q:         q,
 		providers: providers,
 		pool:      pool,
@@ -39,7 +43,28 @@ func (s *PaymentService) HandleWebhook(ctx context.Context, body []byte, headers
 	if event == nil {
 		return nil
 	}
-	return s.syncSubscription(ctx, event)
+	if err := s.syncSubscription(ctx, event); err != nil {
+		return err
+	}
+	s.reportSubscription(ctx, event)
+	return nil
+}
+
+func (s *PaymentService) reportSubscription(ctx context.Context, event *SubscriptionEvent) {
+	sub := event.Subscription
+	clerkID, err := s.q.GetUserClerkID(ctx, sub.UserID)
+	if err != nil {
+		return
+	}
+	analytics.CaptureFor(clerkID, "subscription_changed", analytics.Props{
+		"event_type": event.EventType,
+		"status":     sub.Status,
+		"plan":       s.products[sub.ProductID],
+		"amount":     sub.RecurringPreTaxAmount,
+		"currency":   sub.Currency,
+		"interval":   sub.PeriodInterval,
+		"cancelling": sub.CancelAtNextBillingDate,
+	})
 }
 
 func (s *PaymentService) syncSubscription(ctx context.Context, event *SubscriptionEvent) error {

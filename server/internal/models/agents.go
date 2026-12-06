@@ -6,9 +6,10 @@ import (
 )
 
 type AgentStartRequest struct {
-	Task  string `json:"task" binding:"required,max=6000"`
-	Label string `json:"label" binding:"required,max=80"`
-	Page  string `json:"page,omitempty" binding:"max=600"`
+	Task  string     `json:"task" binding:"required,max=6000"`
+	Label string     `json:"label" binding:"required,max=80"`
+	Page  string     `json:"page,omitempty" binding:"max=600"`
+	Depth AgentDepth `json:"depth,omitempty" binding:"omitempty,oneof=quick compare deep"`
 }
 
 type AgentTellRequest struct {
@@ -29,6 +30,7 @@ type AgentJob struct {
 	ID        string          `json:"id"`
 	Label     string          `json:"label"`
 	Task      string          `json:"task"`
+	Depth     AgentDepth      `json:"depth"`
 	Status    AgentStatus     `json:"status"`
 	Plan      []AgentPlanStep `json:"plan"`
 	Question  *AgentQuestion  `json:"question,omitempty"`

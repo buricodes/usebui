@@ -117,7 +117,9 @@ CREATE TABLE agent_jobs (
     history JSONB NOT NULL DEFAULT '[]',
     steps INTEGER NOT NULL DEFAULT 0,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    depth TEXT NOT NULL DEFAULT 'compare'
+        CHECK (depth IN ('quick','compare','deep'))
 );
 CREATE INDEX agent_jobs_user_idx ON agent_jobs (user_id, created_at DESC);
 CREATE INDEX agent_jobs_status_idx ON agent_jobs (status);

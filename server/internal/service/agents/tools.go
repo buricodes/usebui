@@ -2,6 +2,7 @@ package agents
 
 import (
 	"encoding/json"
+	"strconv"
 	"strings"
 
 	"server-bui/internal/models"
@@ -14,6 +15,7 @@ const (
 	toolUpdatePlan = "update_plan"
 	toolAskUser    = "ask_user"
 	toolBrowser    = "browser"
+	toolResearch   = "research"
 	maxPlanSteps   = 12
 	maxStepRunes   = 120
 	maxChoices     = 4
@@ -94,10 +96,40 @@ var clientTools = []map[string]any{
 	},
 }
 
-func buildTools(limits panel.WebLimits) ([]json.RawMessage, []string) {
+func researchTool(most int) map[string]any {
+	return map[string]any{
+		"name": toolResearch,
+		"description": "Send up to " + strconv.Itoa(most) + " research questions out at once. Each goes to its own researcher, who searches the web, reads the best pages in full and reports findings with a source link for each fact. " +
+			"Use it for the parts of a big report: one clear question each, with what to find (figures, dates, comparisons). All findings come back together in one result.",
+		"input_schema": map[string]any{
+			"type":     "object",
+			"required": []string{"questions"},
+			"properties": map[string]any{
+				"questions": map[string]any{
+					"type":     "array",
+					"maxItems": most,
+					"items": map[string]any{
+						"type":     "object",
+						"required": []string{"question"},
+						"properties": map[string]any{
+							"question": map[string]any{"type": "string"},
+							"focus":    map[string]any{"type": "string", "description": "What to find: figures, dates, comparisons, sources"},
+						},
+					},
+				},
+			},
+		},
+	}
+}
+
+func buildTools(limits panel.WebLimits, researchers int) ([]json.RawMessage, []string) {
 	tools, betas := panel.WebTools(limits)
-	for i, tool := range clientTools {
-		if i == len(clientTools)-1 {
+	client := clientTools
+	if researchers > 0 {
+		client = append(append([]map[string]any(nil), clientTools...), researchTool(researchers))
+	}
+	for i, tool := range client {
+		if i == len(client)-1 {
 			tool = withCache(tool)
 		}
 		encoded, err := json.Marshal(tool)

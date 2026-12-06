@@ -77,6 +77,30 @@ agents:
   answerWaitMinutes: 30
   maxRunning: 5
   timeoutSeconds: 240
+  depths:
+    quick:
+      maxSteps: 12
+      wallMinutes: 4
+      webSearches: 3
+      webFetches: 2
+    compare:
+      webSearches: 6
+      webFetches: 6
+    deep:
+      model: claude-sonnet-5-5
+      effort: medium
+      maxTokens: 32000
+      maxSteps: 45
+      wallMinutes: 10
+      webSearches: 6
+      webFetches: 8
+      researchers: 5
+  researcher:
+    model: claude-haiku-5-5
+    effort: low
+    maxTokens: 8000
+    webSearches: 4
+    webFetches: 4
 
 logging:
   dir: logs

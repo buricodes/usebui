@@ -32,6 +32,7 @@ import { hasSession } from '@/services/auth/authClient'
 import { withConsent } from '@/services/consent/consent'
 import { unlockAudioContext } from '@/services/speech'
 import type { VoiceRecordingEvent, VoiceState, VoiceErrorReason } from '@/services/voice'
+import { track } from '@/services/analytics/track'
 
 type BuiConversationHandlers = {
   actions: ActionHandlers
@@ -84,6 +85,7 @@ function failTurn(speech: Speech, error: BackendError) {
 }
 
 function sayNoWords(speech: Speech, finishVoice: (() => void) | null) {
+  track('no_words_heard')
   finishVoice?.()
   speech.speakAndClearOnFinish(narrateNoWords())
 }
@@ -131,6 +133,7 @@ export function useBuiConversation(handlers: BuiConversationHandlers) {
   }
 
   function onSignedOut() {
+    track('signed_out_prompt')
     announceSignedOut({
       lastSpokenAt: lastSignedOutNoticeRef,
       markSignedOut: () => setIsUnauthenticated(true),
@@ -170,6 +173,7 @@ export function useBuiConversation(handlers: BuiConversationHandlers) {
 
   useVoiceShortcut({
     onPress: () => {
+      track('talk_pressed')
       talkKeysHeldRef.current = true
       withConsent(startListening)()
     },
@@ -184,7 +188,10 @@ export function useBuiConversation(handlers: BuiConversationHandlers) {
     fastCursorLook: fast.cursorLook,
     panel,
     memories,
-    askFromPanel: (text: string) => withConsent(() => startTurn({ kind: 'typed', text }))(),
+    askFromPanel: (text: string) => {
+      track('typed_question')
+      withConsent(() => startTurn({ kind: 'typed', text }))()
+    },
     speakText: speech.speakAndClearOnFinish,
   }
 }

@@ -29,6 +29,7 @@ type run struct {
 	helpers      helperActions
 	firstTokenMs int64
 	firstStepMs  int64
+	kinds        map[models.ActKind]int
 }
 
 func (r *run) elapsedMs() int64 {
@@ -137,6 +138,10 @@ func (r *run) emit(step models.ActStep) {
 }
 
 func (r *run) track(step models.ActStep) {
+	if r.kinds == nil {
+		r.kinds = map[models.ActKind]int{}
+	}
+	r.kinds[step.Kind]++
 	switch step.Kind {
 	case models.ActKindNext:
 		r.sawNext = true
@@ -160,7 +165,7 @@ func (r *run) failed(err error) {
 	r.out.Emit(models.ActEventNameError, models.ActError{Stage: models.ErrorStageLLM, Message: e.Message})
 }
 
-func (r *run) finish(result brain.Result) {
+func (r *run) finish(result brain.Result) bool {
 	end := models.ActEnd{
 		Next:         r.sawNext && !r.sawDone,
 		Goal:         r.goal(),
@@ -186,6 +191,7 @@ func (r *run) finish(result brain.Result) {
 		"costUsd", result.CostUSD,
 	)
 	r.out.Emit(models.ActEventNameEnd, end)
+	return end.Next
 }
 
 func (r *run) goal() string {
