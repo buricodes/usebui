@@ -113,6 +113,6 @@ payments:
       perDay: 10
       fullQuality: 5
     plus:
-      questions: 300
-    pro:
       questions: 500
+    pro:
+      questions: 700
