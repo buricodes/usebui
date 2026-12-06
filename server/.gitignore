@@ -5,3 +5,7 @@
 .env*
 !.env.example
 .DS_Store
+.claude/
+.betterreview/
+# Personal working notes, kept local
+/docs/

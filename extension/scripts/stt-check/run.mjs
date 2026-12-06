@@ -12,7 +12,7 @@ const SENTENCE =
 const EXPECTED_WORDS = ['billing', 'march', 'invoices', 'february']
 
 function elevenLabsKey() {
-  const env = readFileSync(path.join(repoRoot, '../server-bui/.env'), 'utf8')
+  const env = readFileSync(path.join(repoRoot, '../server/.env'), 'utf8')
   const line = env.split('\n').find((entry) => entry.startsWith('ELEVENLABS_API_KEY='))
   return line
     ?.slice('ELEVENLABS_API_KEY='.length)

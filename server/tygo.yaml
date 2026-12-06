@@ -1,6 +1,6 @@
 packages:
-  - path: "server-bui/internal/models"
-    output_path: "../Bui/src/types/api/models.generated.ts"
+  - path: "server/internal/models"
+    output_path: "../extension/src/types/api/models.generated.ts"
     enum_style: "union"
     fallback_type: "unknown"
     exclude_files:
@@ -13,12 +13,12 @@ packages:
     frontmatter: |
       import type { Info } from './apperr.generated'
   - path: "server-bui/pkg/apperr"
-    output_path: "../Bui/src/types/api/apperr.generated.ts"
+    output_path: "../extension/src/types/api/apperr.generated.ts"
     enum_style: "union"
     include_files:
       - "wire.go"
   - path: "server-bui/pkg/response"
-    output_path: "../Bui/src/types/api/response.generated.ts"
+    output_path: "../extension/src/types/api/response.generated.ts"
     fallback_type: "unknown"
     type_mappings:
       apperr.Info: "Info"

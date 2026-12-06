@@ -29,7 +29,7 @@ so nobody has to clean it up again.
   client, an entry in `src/messaging/messageMap.ts`, and a `listen` or `listenFromTab` handler. Lint enforces the
   boundary.
 - API types in `src/types/api/*.generated.ts` come from the Go structs (`pnpm gen:api`); never edit them. Shared string
-  values are typed constants in `server-bui/internal/models/enums.go`.
+  values are typed constants in `server/internal/models/enums.go`.
 - Page actions in `src/browser/actions/`, the doing loop in `src/execution/`, spoken lines in `src/narration/`.
 - Every line Bui speaks is in Bui's voice: playful, short, UK English, no dashes; use `oneOf` for lines heard often.
 

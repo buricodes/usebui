@@ -38,3 +38,8 @@ approach.md
 
 /docs/*
 .vitest
+
+# Paid fonts: licensed for the store build, not for sharing. Keep them locally in public/fonts.
+/public/fonts/haasGrotTextWeb55Roman.woff2
+/public/fonts/haasGrotTextWeb55RomanBold.woff2
+/public/fonts/ppNeueMontrealMonoMedium.woff2

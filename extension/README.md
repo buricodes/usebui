@@ -101,7 +101,7 @@ no copy-paste, no breaking your flow.
   request as `annotate` (also for questions about a video, canvas or large
   image, which the page snapshot now lists), the background worker screenshots
   the tab (a follow-up on an unchanged page reuses it, never while a video
-  plays) and streams [`server-bui`](../server-bui)'s `POST /api/v1/annotate`:
+  plays) and streams [`server`](../server)'s `POST /api/v1/annotate`:
   a fast opener speaks at once while Claude Sonnet reads the screenshot and any
   chart frames, then the explanation continues with the marks. Ink colour
   follows the actual pixels under each mark. Annotate turns are remembered in
@@ -156,7 +156,7 @@ no copy-paste, no breaking your flow.
   choices, the scores, what changed, earlier steps and the spoken ending
   ([`src/content/panels/JevPanel.tsx`](src/content/panels/JevPanel.tsx)). Every
   task is also written to a trace file on the server
-  (`server-bui/logs/jev-traces/latest.log`).
+  (`server/logs/jev-traces/latest.log`).
 - **Page map dev tools** (development builds only): press **Ctrl+Shift** to
   draw the page map over any page, with a box and label per element (red
   unnamed, dashed grey not sent, light blue dotted page text). The panel's
@@ -181,7 +181,7 @@ no copy-paste, no breaking your flow.
   offscreen page, so a site cannot mute them
   ([`src/services/speech/clipPlayer.ts`](src/services/speech/clipPlayer.ts)); the
   in page recorder and player stay as a fallback. The audio goes to
-  [`server-bui`](../server-bui)'s `POST /api/v1/turn`, one streaming (SSE)
+  [`server`](../server)'s `POST /api/v1/turn`, one streaming (SSE)
   call that does speech to text, the model call and per sentence text to
   speech, so playback starts on the first sentence
   ([`src/services/speech/speechQueue.ts`](src/services/speech/speechQueue.ts) keeps
@@ -223,7 +223,7 @@ no copy-paste, no breaking your flow.
 - **"Search X"** — _"search for react hooks"_ opens a web search in a new tab;
   a domain shaped query navigates straight there.
 - **Understanding requests, on the backend** — every turn goes to
-  [`server-bui`](../server-bui)'s `/api/v1/turn` on Claude Sonnet 5 (low
+  [`server`](../server)'s `/api/v1/turn` on Claude Sonnet 5 (low
   effort), which decides the type (reply, annotate, discover, doing, a
   background task) and writes the goal; Claude Haiku speaks the quick
   acknowledgement and writes field values; Jev (TypeSafe, through OpenRouter)
@@ -352,7 +352,7 @@ google google.com
 | ------------------- | ----------------------------------------------------------------- |
 | `pnpm dev`          | Start dev build with HMR                                          |
 | `pnpm build`        | Regenerate the API types, type-check and build (load `dist/`)     |
-| `pnpm gen:api`      | Regenerate `src/types/api` from the Go structs in `../server-bui` |
+| `pnpm gen:api`      | Regenerate `src/types/api` from the Go structs in `../server` |
 | `pnpm page-audit`   | Rerun the page map and audit on saved pages (`--only <name>`)     |
 | `pnpm page-changes` | Headless tests for what Bui records while the user talks          |
 | `pnpm preview`      | Preview the production build                                      |
@@ -366,10 +366,10 @@ The Jev replay suite lives in server-bui: `go run ./cmd/decide-eval` (see
 ## API types
 
 `src/types/api/*.generated.ts` are generated from the Go structs in
-[`server-bui`](../server-bui) with `tygo` (`server-bui/tygo.yaml`), so the
+[`server`](../server) with `tygo` (`server/tygo.yaml`), so the
 extension and the server cannot drift apart. Never edit them: change the Go
 struct, then run `pnpm gen:api` (or `pnpm build`, which does it first when
-`../server-bui` is next to this repo) and fix what tsc reports. `/turn` and
+`../server` is next to this repo) and fix what tsc reports. `/turn` and
 `/annotate` send one JSON `payload` (`TurnPayload`, `AnnotatePayload`) plus the
 audio or image.
 
@@ -463,7 +463,7 @@ npx shadcn@latest add button
 
 Copy `.env.example` to `.env`. Only variables prefixed with `VITE_` are exposed to client code via `import.meta.env`.
 
-Set `VITE_BUI_BACKEND_URL` to where [`server-bui`](../server-bui) is running
+Set `VITE_BUI_BACKEND_URL` to where [`server`](../server) is running
 (`http://localhost:8787` in development) to enable real language understanding
 and speech. Without it, or if the backend is unreachable, Bui still runs but
 just replies that it can't reach its backend instead of resolving an action.

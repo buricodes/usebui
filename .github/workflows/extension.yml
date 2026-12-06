@@ -1,12 +1,19 @@
-name: check
+name: extension
 
 on:
   push:
+    branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
-  check:
+  extension:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: extension
     env:
       VITE_ENVIRONMENT: production
       VITE_BUI_BACKEND_URL: https://api.example.com
@@ -16,10 +23,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: extension/package.json
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: pnpm
+          cache-dependency-path: extension/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec tsc -b
       - run: pnpm exec eslint src scripts

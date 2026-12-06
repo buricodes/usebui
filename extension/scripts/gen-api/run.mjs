@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 
 const TYGO = 'github.com/gzuidhof/tygo@v0.2.21'
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
-const server = resolve(root, '../server-bui')
+const server = resolve(root, '../server')
 const output = join(root, 'src/types/api')
 
 function hasGo() {
@@ -18,7 +18,7 @@ function hasGo() {
 }
 
 if (!existsSync(join(server, 'tygo.yaml'))) {
-  console.log('gen:api skipped: ../server-bui not found, keeping the committed API types')
+  console.log('gen:api skipped: ../server not found, keeping the committed API types')
   process.exit(0)
 }
 if (!hasGo()) {
@@ -43,4 +43,4 @@ execFileSync('pnpm', ['exec', 'prettier', '--write', '--log-level', 'warn', outp
   cwd: root,
   stdio: 'inherit',
 })
-console.log('gen:api: src/types/api regenerated from ../server-bui')
+console.log('gen:api: src/types/api regenerated from ../server')

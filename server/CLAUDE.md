@@ -1,14 +1,14 @@
 # server-bui
 
-Before any work, read `../Bui/CODING-POLICY.md`: how code is written in both repos.
+Before any work, read `../extension/CODING-POLICY.md`: how code is written in both repos.
 
 ## The extension's API types are generated from this repo
 
-The Bui extension (`../Bui`) gets its TypeScript API types from the Go structs here, with `tygo`
+The Bui extension (`../extension`) gets its TypeScript API types from the Go structs here, with `tygo`
 (`tygo.yaml`): `internal/models` (except `server_only.go`, `clerk.go` and `payment.go`),
 `pkg/apperr/wire.go` and `pkg/response`.
 
-- After changing any of those structs, regenerate in `../Bui` with `pnpm gen:api` (or `pnpm build`) and fix
+- After changing any of those structs, regenerate in `../extension` with `pnpm gen:api` (or `pnpm build`) and fix
   what tsc reports there. Commit the regenerated `Bui/src/types/api/*.generated.ts` with the change.
 - Types the extension never sees go in `internal/models/server_only.go` or stay in their own package.
 - String values the extension reads (error stages, SSE event names, act kinds, annotation kinds) are typed
