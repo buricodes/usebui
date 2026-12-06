@@ -32,6 +32,8 @@ type state struct {
 	short    bool
 
 	analyticsID string
+	// followUp marks a run started by the user steering a finished job: its stats are added to the first run's.
+	followUp bool
 }
 
 func stateFromRow(row repo.AgentJob) (*state, error) {

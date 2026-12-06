@@ -135,6 +135,7 @@ func (s *Service) Tell(ctx context.Context, userID int64, id, text string) error
 	}
 	st.short = !full
 	st.analyticsID = analytics.UserOf(ctx)
+	st.followUp = true
 	st.appendUser(anthropic.Text(prompt.AgentSteerNote(text)))
 	st.status, st.result, st.failure, st.question = models.AgentStatusRunning, "", "", nil
 	s.launch(st)

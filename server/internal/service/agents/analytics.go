@@ -30,7 +30,10 @@ func (r *runner) reportFinished() {
 	if !finishedStatuses[r.st.status] {
 		return
 	}
+	// cost_usd and active_s cover this run only; sum them per job_id to get a steered job's total.
 	analytics.CaptureFor(r.st.analyticsID, "helper_finished", analytics.Props{
+		"job_id":       r.st.id,
+		"follow_up":    r.st.followUp,
 		"depth":        r.st.depth,
 		"status":       r.st.status,
 		"steps":        r.st.steps,
