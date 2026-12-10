@@ -69,3 +69,14 @@ describe('splitLinks', () => {
     expect(splitLinks('no links [s1]')).toEqual([{ text: 'no links [s1]' }])
   })
 })
+
+describe('splitLinks with bare addresses', () => {
+  it('makes a bare address clickable without its trailing full stop', () => {
+    const url = 'https://docs.google.com/spreadsheets/d/11IBBy/edit'
+    expect(splitLinks(`The sheet: ${url}.`)).toEqual([
+      { text: 'The sheet: ' },
+      { label: url, url },
+      { text: '.' },
+    ])
+  })
+})

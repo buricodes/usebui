@@ -117,9 +117,7 @@ export function isFinished(card: TaskCard): boolean {
 }
 
 export function glanceCards(cards: TaskCard[]): TaskCard[] {
-  const running = cards.filter((card) => !isFinished(card))
-  if (running.some((card) => !card.background)) return []
-  return running
+  return cards.filter((card) => card.background && !isFinished(card))
 }
 
 export function visibleCards(cards: TaskCard[], now: number): TaskCard[] {

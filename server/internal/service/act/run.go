@@ -91,7 +91,25 @@ func (r *run) onObject(object fields) {
 		r.emit(models.ActStep{Kind: models.ActKindSay, Text: helperStartLine()})
 		global.Logger.Info("act helper started without a say, said a line for it")
 	}
+	if r.endsUnheard(step) {
+		r.emit(models.ActStep{Kind: models.ActKindSay, Text: unheardLine()})
+		global.Logger.Warn("act done without a say after the user spoke, said a line for it", global.UserText("summary", step.Text))
+	}
 	r.emit(step)
+}
+
+func (r *run) endsUnheard(step models.ActStep) bool {
+	userSpoke := r.req.Transcript != "" || r.req.Steer != ""
+	return step.Kind == models.ActKindDone && userSpoke && !r.saidAnything && r.kinds[models.ActKindHelper] == 0
+}
+
+var unheardLines = []string{
+	"Sorry, my words got lost there. Could you say that once more?",
+	"Oops, I didn't get that out. Say it again for me?",
+}
+
+func unheardLine() string {
+	return unheardLines[rand.IntN(len(unheardLines))]
 }
 
 // Helpers take a while, so the user always hears that one started. Bui is asked to say it in

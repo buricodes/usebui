@@ -84,3 +84,7 @@ export function insertAtCaret(element: HTMLElement, text: string): boolean {
   if (!element.isContentEditable) return false
   return document.execCommand('insertText', false, text)
 }
+
+export function syntheticWheel(element: Element, point: Point, dy: number) {
+  element.dispatchEvent(new WheelEvent('wheel', { ...mouseAt(point), deltaX: 0, deltaY: dy }))
+}

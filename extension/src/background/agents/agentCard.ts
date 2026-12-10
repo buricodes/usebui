@@ -1,5 +1,12 @@
 import type { CardActivity, TaskCard } from '@/execution/fast/taskCards'
-import type { AgentEvent, AgentPlanStep, AgentStatus } from '@/types/api/models.generated'
+import { hostOf } from '@/lib/hostOf'
+import type {
+  AgentBrowserOp,
+  AgentCall,
+  AgentEvent,
+  AgentPlanStep,
+  AgentStatus,
+} from '@/types/api/models.generated'
 
 const ACTIVITIES: Record<AgentStatus, CardActivity> = {
   running: 'acting',
@@ -32,6 +39,30 @@ function currentStep(plan: AgentPlanStep[]): string {
   return plan.find((step) => step.status === 'in_progress')?.step ?? ''
 }
 
+const BROWSER_STEPS: Record<AgentBrowserOp, string> = {
+  open: 'Opening a page',
+  tabs: 'Checking your tabs',
+  snapshot: 'Reading the page',
+  click: 'Clicking',
+  fill: 'Filling in a field',
+  press: 'Pressing a key',
+  type: 'Typing',
+  paste: 'Pasting in the content',
+  scroll: 'Scrolling',
+  back: 'Going back',
+  batch: 'Working on the page',
+  wait_for: 'Waiting for the page',
+  screenshot: 'Looking at the page',
+  keep: 'Keeping a tab open',
+  close: 'Closing a tab',
+}
+
+function browserStep(call: AgentCall | undefined): string {
+  if (!call) return ''
+  const host = call.op === 'open' ? hostOf(String(call.args.url ?? '')) : ''
+  return host ? `Opening ${host}` : (BROWSER_STEPS[call.op] ?? '')
+}
+
 function statusPatch(status: AgentStatus, now: number): Partial<TaskCard> {
   const patch: Partial<TaskCard> = { activity: ACTIVITIES[status] }
   if (status !== 'waiting') patch.question = undefined
@@ -52,7 +83,10 @@ const PATCHES: Record<AgentEvent['kind'], (event: AgentEvent, now: number) => Pa
   }),
   answer: (event) => ({ summary: event.text ?? '', step: firstLine(event.text ?? '') }),
   error: (event) => ({ step: event.text ?? '' }),
-  browser: () => ({}),
+  browser: (event) => {
+    const step = browserStep(event.call)
+    return step ? { step } : {}
+  },
   status: (event, now) => (event.status ? statusPatch(event.status, now) : {}),
 }
 

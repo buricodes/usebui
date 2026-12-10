@@ -1,9 +1,11 @@
-import { webAddress } from '@/execution/fast/stepPlan'
+import { stepWorked } from '@/execution/fast/doneLog'
+import { needsRealInput, webAddress } from '@/execution/fast/stepPlan'
 import { wait } from '@/lib/timing'
 import type { ActStep, AgentBrowserOp, BrowserContext } from '@/types/api/models.generated'
 
 import { isHelperWindow } from './helperWindows'
 import { captureScreenshot } from '../act/screenshot'
+import { holdDebugger } from '../trustedInput/session'
 import { captureTab, runStepInTab } from '../act/tabBridge'
 import { appendImage } from '../act/cards'
 import { pageHas } from './pageText'
@@ -15,6 +17,7 @@ export type BrowserArgs = {
   url?: string
   ref?: string
   text?: string
+  html?: string
   key?: string
   direction?: 'up' | 'down'
   gone?: boolean
@@ -40,6 +43,9 @@ const STEP_KINDS: Record<string, (args: BrowserArgs) => ActStep | null> = {
   fill: (args) =>
     args.ref ? { index: 0, kind: 'fill', ref: args.ref, value: args.text ?? '' } : null,
   press: (args) => (args.key ? { index: 0, kind: 'press', key: args.key, ref: args.ref } : null),
+  type: (args) => (args.text ? { index: 0, kind: 'type', value: args.text, ref: args.ref } : null),
+  paste: (args) =>
+    args.html ? { index: 0, kind: 'paste', value: args.html, ref: args.ref } : null,
   scroll: (args) => ({
     index: 0,
     kind: 'scroll',
@@ -79,7 +85,8 @@ async function runOne(job: OpJob, tabId: number, args: BrowserArgs): Promise<str
   if (args.op === 'wait_for') return waitFor(job, tabId, args)
   const step = STEP_KINDS[args.op ?? '']?.(args)
   if (!step) return `${args.op ?? 'that step'} needs its ref, key or text`
-  return runStepInTab(tabId, { step, trusted: false, quiet: true }, job.signal)
+  const trusted = needsRealInput(step.kind) && (await holdDebugger(tabId))
+  return runStepInTab(tabId, { step, trusted, quiet: true }, job.signal)
 }
 
 type OwnedOp = (job: OpJob, tabId: number, args: BrowserArgs) => Promise<OpResult>
@@ -106,7 +113,7 @@ async function batch(job: OpJob, tabId: number, args: BrowserArgs): Promise<OpRe
   for (const [index, step] of steps.entries()) {
     const outcome = await runOne(job, tabId, step)
     lines.push(`Step ${index + 1} (${step.op}): ${outcome}`)
-    if (!outcome.startsWith('ok') && !outcome.startsWith('Found')) {
+    if (!stepWorked(outcome)) {
       if (index + 1 < steps.length) lines.push(`Steps ${index + 2} to ${steps.length} did not run.`)
       break
     }
@@ -201,6 +208,8 @@ const OPS: Record<AgentBrowserOp, Op> = {
   click: owned(act),
   fill: owned(act),
   press: owned(act),
+  type: owned(act),
+  paste: owned(act),
   scroll: owned(act),
   back: owned(act),
   wait_for: owned(act),

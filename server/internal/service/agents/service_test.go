@@ -287,6 +287,36 @@ func TestAMessageWhileWorkingReachesTheNextCall(t *testing.T) {
 	}
 }
 
+func TestAMessageWhileTheReportIsMadeKeepsTheJobGoing(t *testing.T) {
+	gate := make(chan struct{})
+	model := &fakeModel{gate: gate, replies: []anthropic.Result{
+		reply("end_turn", `{"type":"text","text":"Sony WH-CH720N wins."}`),
+		reply("end_turn", `{"type":"text","text":"Sheet made."}`),
+	}}
+	st := newFakeStore()
+	svc := newService(model, st, testSettings())
+	var id string
+	told := false
+	svc.pictures = func(ctx context.Context, _ string) []models.AgentImage {
+		if !told {
+			told = true
+			_ = svc.Tell(ctx, 7, id, "put it in a Google Sheet")
+		}
+		return nil
+	}
+	job, _ := svc.Start(context.Background(), 7, models.AgentStartRequest{Task: "headphones", Label: "Headphones"})
+	id = job.ID
+	close(gate)
+	row := waitForStatus(t, st, job.ID, "done")
+	if row.Result != "Sheet made." {
+		t.Fatalf("the late message should run before the job ends, result %q", row.Result)
+	}
+	encoded, _ := json.Marshal(model.calls()[1])
+	if !strings.Contains(string(encoded), "put it in a Google Sheet") {
+		t.Fatalf("second call misses the late message: %s", encoded)
+	}
+}
+
 func TestAJobStopsAtItsStepLimit(t *testing.T) {
 	var replies []anthropic.Result
 	for i := 0; i < 5; i++ {

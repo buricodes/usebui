@@ -50,6 +50,13 @@ function mouse(
   }
 }
 
+function wheel(point: ScreenPoint, dy: number): DebuggerCommand {
+  return {
+    method: 'Input.dispatchMouseEvent',
+    params: { type: 'mouseWheel', x: point.x, y: point.y, deltaX: 0, deltaY: dy },
+  }
+}
+
 function pause(ms: number): DebuggerCommand {
   return { method: WAIT_METHOD, params: { ms } }
 }
@@ -153,6 +160,8 @@ export function debuggerCommands(step: PlainStep, mac: boolean): DebuggerCommand
       return click(step.point, step.count, step.button)
     case 'move':
       return [mouse('mouseMoved', step.point, 0)]
+    case 'wheel':
+      return [wheel(step.point, step.dy)]
     case 'key':
       return key(step.key, mac)
   }

@@ -11,7 +11,7 @@ function LinkedText({ text }: { text: string }) {
             href={run.url}
             target="_blank"
             rel="noreferrer"
-            className="text-inherit underline decoration-white/30 underline-offset-2 hover:decoration-white"
+            className="[overflow-wrap:anywhere] text-inherit underline decoration-white/30 underline-offset-2 hover:decoration-white"
           >
             {run.label}
           </a>

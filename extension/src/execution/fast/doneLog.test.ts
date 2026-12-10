@@ -8,6 +8,7 @@ import {
   noteLine,
   observedChange,
   outcomeLine,
+  stepWorked,
   trimDoneLog,
 } from './doneLog'
 
@@ -30,6 +31,14 @@ describe('outcomeLine', () => {
     )
     expect(outcomeLine(step({ kind: 'scroll', text: 'down' }), 'ok')).toBe('scroll down: ok')
     expect(outcomeLine(step({ kind: 'say', text: 'On it' }), '')).toBe('said "On it"')
+  })
+
+  it('keeps the question at the end of a long spoken line', () => {
+    const text =
+      'So the gist is that cookieless gets you behaviour data, but it comes with trade-offs. Want me to dig into the bottom part?'
+    expect(outcomeLine(step({ kind: 'say', text }), '')).toMatch(
+      /Want me to dig into the bottom part\?"$/,
+    )
   })
 })
 
@@ -95,5 +104,26 @@ describe('draw lines', () => {
     expect(drew).toBe('draw circle #9 "free on Mac": ok, drew a circle')
     expect(isActionLine(drew)).toBe(false)
     expect(endedUnchanged(['click #4: ok, no visible change', drew])).toBe(true)
+  })
+})
+
+describe('stepWorked', () => {
+  it.each(['ok', 'ok, scrolled down', 'value set', 'typed', 'Found: Saved'])(
+    '%s worked',
+    (outcome) => {
+      expect(stepWorked(outcome)).toBe(true)
+    },
+  )
+
+  it.each([
+    'ref not found',
+    'value did not stick',
+    'refused: secret field',
+    'unknown key',
+    'could not scroll down any further',
+    'page did not answer',
+    'fill needs its ref, key or text',
+  ])('%s failed', (outcome) => {
+    expect(stepWorked(outcome)).toBe(false)
   })
 })

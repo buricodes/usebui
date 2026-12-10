@@ -37,30 +37,33 @@ function GlanceRow({ card }: { card: TaskCard }) {
   )
 }
 
+const CHIP_MOTION = {
+  initial: { opacity: 0, scale: 0.9, x: -6 },
+  animate: { opacity: 1, scale: 1, x: 0 },
+  exit: { opacity: 0, scale: 0.9, x: -6 },
+  transition: { duration: 0.18 },
+}
+
 export function CursorGlance({ cards, x, y }: CursorPoint & { cards: TaskCard[] }) {
   const running = glanceCards(cards)
   const left = useTransform(x, (value) => value + BESIDE_CURSOR.x)
   const top = useTransform(y, (value) => value + BESIDE_CURSOR.y)
   return (
     <motion.div
-      className="pointer-events-none fixed top-0 left-0 z-[2147483646]"
+      className="pointer-events-none fixed top-0 left-0 z-[2147483646] flex flex-col items-start gap-1"
       style={{ x: left, y: top, fontFamily: BUI_SANS_FONT }}
     >
-      <AnimatePresence>
-        {running.length > 0 && (
+      <AnimatePresence initial={false}>
+        {running.map((card) => (
           <motion.div
-            key="glance"
-            initial={{ opacity: 0, scale: 0.9, x: -6 }}
-            animate={{ opacity: 1, scale: 1, x: 0 }}
-            exit={{ opacity: 0, scale: 0.9, x: -6 }}
-            transition={{ duration: 0.18 }}
-            className="flex origin-left flex-col gap-1 rounded-[12px] bg-black px-2.5 py-1.5 text-white shadow-[0_8px_20px_rgba(0,0,0,0.25)]"
+            key={card.taskId}
+            layout
+            {...CHIP_MOTION}
+            className="origin-left rounded-[12px] border border-solid border-white/15 bg-black px-2.5 py-1.5 text-white shadow-[0_8px_20px_rgba(0,0,0,0.25)]"
           >
-            {running.map((card) => (
-              <GlanceRow key={card.taskId} card={card} />
-            ))}
+            <GlanceRow card={card} />
           </motion.div>
-        )}
+        ))}
       </AnimatePresence>
     </motion.div>
   )

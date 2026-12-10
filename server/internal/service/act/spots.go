@@ -81,6 +81,20 @@ func locate(f fields, key, refKey string, shot view) (spot, bool) {
 	return spot{x: x, y: y}, true
 }
 
+type area struct {
+	left, top, right, bottom float64
+}
+
+func locateArea(raw json.RawMessage, shot view) (area, bool) {
+	var corners []float64
+	if json.Unmarshal(raw, &corners) != nil || len(corners) != 4 {
+		return area{}, false
+	}
+	box := area{left: min(corners[0], corners[2]), top: min(corners[1], corners[3]), right: max(corners[0], corners[2]), bottom: max(corners[1], corners[3])}
+	fits := shot.holds(box.left, box.top) && shot.holds(box.right, box.bottom)
+	return box, fits && box.right > box.left && box.bottom > box.top
+}
+
 func refFrom(raw json.RawMessage) string {
 	var text string
 	if json.Unmarshal(raw, &text) == nil {

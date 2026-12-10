@@ -28,6 +28,10 @@ func (s *Service) TellHelper(ctx context.Context, userID int64, id, text string)
 	return s.Tell(ctx, userID, id, text)
 }
 
+func (s *Service) StopHelper(ctx context.Context, userID int64, id string) error {
+	return s.Cancel(ctx, userID, id)
+}
+
 func (s *Service) Helpers(userID int64) []prompt.HelperBrief {
 	s.mu.Lock()
 	defer s.mu.Unlock()

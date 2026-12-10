@@ -1,12 +1,14 @@
 import { arrayBufferToBase64 } from '@/lib/audioEncoding'
 import { scaledToWidth } from '@/lib/geometry'
 import { isBlankShot, PROBE_SIZE } from '@/execution/fast/blankShot'
+import { TIMED_OUT, withTimeout } from '@/lib/timing'
 import type { ShotSize } from '@/services/act/protocol'
 
 import { whileBuiHidden } from './tabBridge'
 
 const MAX_WIDTH = 1280
 const QUALITY = 0.7
+const SHOT_TIMEOUT_MS = 5000
 
 type Screenshot = { b64: string } & ShotSize
 
@@ -43,13 +45,14 @@ export async function captureScreenshot(tabId: number): Promise<Screenshot | und
   try {
     const tab = await chrome.tabs.get(tabId)
     if (!tab.active) return undefined
-    const dataUrl = await whileBuiHidden(tabId, () =>
+    const capture = whileBuiHidden(tabId, () =>
       chrome.tabs.captureVisibleTab(tab.windowId, {
         format: 'jpeg',
         quality: Math.round(QUALITY * 100),
       }),
     )
-    return await downscaled(dataUrl)
+    const dataUrl = await withTimeout(capture, SHOT_TIMEOUT_MS)
+    return dataUrl === TIMED_OUT ? undefined : await downscaled(dataUrl)
   } catch {
     return undefined
   }

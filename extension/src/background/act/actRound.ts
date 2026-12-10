@@ -26,7 +26,7 @@ import { holdDebugger } from '../trustedInput/session'
 import { runStepInTab } from './tabBridge'
 import { addChatLine } from '../chat/chatLog'
 import { appendTrail, patchCard } from './cards'
-import { closeTab, openNewTab, startAgent, switchTab, tellAgent } from './tabSteps'
+import { closeTab, openNewTab, startAgent, stopAgent, switchTab, tellAgent } from './tabSteps'
 
 type Performer = (task: ActTask, step: ActStep) => Promise<string>
 
@@ -70,6 +70,7 @@ const TAB_STEPS: Partial<Record<ActKind, Performer>> = {
   closetab: closeTab,
   helper: startAgent,
   tell: tellAgent,
+  stophelper: stopAgent,
 }
 
 const PERFORMERS: Record<StepPlace, Performer> = {

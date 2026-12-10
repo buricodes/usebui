@@ -104,9 +104,9 @@ describe('glanceCards', () => {
     expect(glanceCards([errand, finished])).toEqual([errand])
   })
 
-  it('stays quiet while Bui drives the page itself', () => {
+  it('keeps showing errands while Bui hears or drives a new request', () => {
     const errand = card({ taskId: 'a', background: true, activity: 'acting' })
     const main = card({ taskId: 'b', background: false, activity: 'thinking' })
-    expect(glanceCards([errand, main])).toEqual([])
+    expect(glanceCards([errand, main])).toEqual([errand])
   })
 })

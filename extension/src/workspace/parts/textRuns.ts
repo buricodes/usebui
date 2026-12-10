@@ -4,6 +4,8 @@ type CitedRun = { text: string } | { cite: string[] }
 
 const CITATION_MARKER = /\s?\[(s\d+(?:\s*,\s*s\d+)*)\]/g
 const MARKDOWN_LINK = /\[([^\]\n]+)\]\((https?:\/\/[^)\s]+)\)/g
+const LINK_OR_URL =
+  /\[([^\]\n]+)\]\((https?:\/\/[^)\s]+)\)|(https?:\/\/[^\s<>()[\]]*[^\s<>()[\].,;:!?'"])/g
 
 export type LinkedRun = { text: string } | { label: string; url: string }
 
@@ -33,9 +35,10 @@ export function splitCitations(text: string): CitedRun[] {
 export function splitLinks(text: string): LinkedRun[] {
   const runs: LinkedRun[] = []
   let from = 0
-  for (const match of text.matchAll(MARKDOWN_LINK)) {
+  for (const match of text.matchAll(LINK_OR_URL)) {
     if (match.index > from) runs.push({ text: text.slice(from, match.index) })
-    runs.push({ label: match[1] ?? '', url: match[2] ?? '' })
+    const bare = match[3]
+    runs.push(bare ? { label: bare, url: bare } : { label: match[1] ?? '', url: match[2] ?? '' })
     from = match.index + match[0].length
   }
   if (from < text.length) runs.push({ text: text.slice(from) })

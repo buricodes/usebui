@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -98,8 +99,22 @@ func (f fields) flag(key string) bool {
 	return json.Unmarshal(f[key], &on) == nil && on
 }
 
+var (
+	userCalledBuiAtEnd   = regexp.MustCompile(`,\s*(?i:bui|boo-ee)\s*([.!?])`)
+	userCalledBuiAtStart = regexp.MustCompile(`^(?i:bui|boo-ee),\s*`)
+)
+
+func withoutCallingUserBui(text string) string {
+	text = userCalledBuiAtEnd.ReplaceAllString(text, "$1")
+	text = userCalledBuiAtStart.ReplaceAllString(text, "")
+	if text == "" {
+		return text
+	}
+	return strings.ToUpper(text[:1]) + text[1:]
+}
+
 func sayStep(f fields) (models.ActStep, bool) {
-	text := f.text("say")
+	text := withoutCallingUserBui(f.text("say"))
 	return models.ActStep{Kind: models.ActKindSay, Text: text, Value: f.text("jot")}, text != ""
 }
 
@@ -226,8 +241,14 @@ func handOffStep(f fields) (models.ActStep, bool) {
 func drawStep(f fields, shot view) (models.ActStep, bool) {
 	name := strings.ToLower(f.text("draw"))
 	shape := cmp.Or(shapeAliases[name], models.ActShape(name))
-	at, ok := locate(f, "on", "ref", shot)
 	note := f.text("text")
-	step := models.ActStep{Kind: models.ActKindDraw, Text: string(shape), Ref: at.ref, X: at.x, Y: at.y, Value: note}
-	return step, ok && drawShapes[shape] && (shape != models.ActShapeNote || note != "")
+	step := models.ActStep{Kind: models.ActKindDraw, Text: string(shape), Value: note}
+	fits := drawShapes[shape] && (shape != models.ActShapeNote || note != "")
+	if box, ok := locateArea(f["on"], shot); ok {
+		step.X, step.Y, step.ToX, step.ToY = box.left, box.top, box.right, box.bottom
+		return step, fits
+	}
+	at, ok := locate(f, "on", "ref", shot)
+	step.Ref, step.X, step.Y = at.ref, at.x, at.y
+	return step, ok && fits
 }

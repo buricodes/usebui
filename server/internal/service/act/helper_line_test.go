@@ -18,6 +18,7 @@ func (f startingHelpers) StartHelper(context.Context, int64, models.AgentStartRe
 }
 
 func (startingHelpers) TellHelper(context.Context, int64, string, string) error { return nil }
+func (startingHelpers) StopHelper(context.Context, int64, string) error         { return nil }
 
 func (startingHelpers) Helpers(int64) []prompt.HelperBrief { return nil }
 
@@ -93,5 +94,26 @@ func TestRunPassesTheHelpersDepth(t *testing.T) {
 
 	if len(started) != 1 || started[0].Depth != models.AgentDepthDeep {
 		t.Fatalf("started %+v", started)
+	}
+}
+
+func TestRunNeverEndsSilentlyAfterTheUserSpoke(t *testing.T) {
+	out := runWithHelpers(t, startingHelpers{}, "{\"done\":\"told the user how to stop the helper\"}")
+
+	if len(out.steps) != 2 || out.steps[0].Kind != models.ActKindSay || !slices.Contains(unheardLines, out.steps[0].Text) {
+		t.Fatalf("want a spoken line before done, got %+v", out.steps)
+	}
+	if len(out.audio) != 1 || out.audio[0].Index != 0 {
+		t.Fatalf("the line must be spoken: %+v", out.audio)
+	}
+}
+
+func TestRunMayEndQuietlyInALaterRound(t *testing.T) {
+	out := &recorder{}
+	service := NewService(&scriptedBrain{reply: "{\"done\":\"finished\"}"}, echoSpeaker{}, 25, 2)
+	service.Run(context.Background(), 7, models.ActRequest{SessionID: "s", Round: 2, Goal: "compare"}, out)
+
+	if len(out.steps) != 1 || out.steps[0].Kind != models.ActKindDone {
+		t.Fatalf("no extra line when the user did not just speak: %+v", out.steps)
 	}
 }

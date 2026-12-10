@@ -57,6 +57,7 @@ type Service struct {
 	runners     map[string]*runner
 	briefs      map[string]tracked
 	allowanceOf Allowance
+	pictures    func(context.Context, string) []models.AgentImage
 }
 
 func NewService(apiKey string, queries *repo.Queries, cfg setting.AgentsSettings) *Service {
@@ -77,6 +78,7 @@ func newService(client model, queries store, cfg setting.AgentsSettings) *Servic
 		shutdown:   shutdown,
 		runners:    map[string]*runner{},
 		briefs:     map[string]tracked{},
+		pictures:   reportPictures,
 	}
 }
 

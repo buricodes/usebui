@@ -40,6 +40,8 @@ var stepCases = []struct {
 	{`{"draw":"note","on":"#5"}`, models.ActStep{}, false},
 	{`{"draw":"star","on":"#5"}`, models.ActStep{}, false},
 	{`{"draw":"box"}`, models.ActStep{}, false},
+	{`{"draw":"box","on":[400,300,120,180],"text":"cost"}`, models.ActStep{Kind: models.ActKindDraw, Text: "box", X: 120, Y: 180, ToX: 400, ToY: 300, Value: "cost"}, true},
+	{`{"draw":"box","on":[120,180,120,300]}`, models.ActStep{}, false},
 	{`{"hover":"#3"}`, models.ActStep{Kind: models.ActKindHover, Ref: "#3"}, true},
 	{`{"hover":[30,40]}`, models.ActStep{Kind: models.ActKindHover, X: 30, Y: 40}, true},
 	{`{"drag":"#12","to":"#40"}`, models.ActStep{Kind: models.ActKindDrag, Ref: "#12", ToRef: "#40"}, true},
@@ -137,5 +139,19 @@ func TestTabsWithoutAListAcceptAnyPositiveID(t *testing.T) {
 	tabs := viewOf(models.ActRequest{Tabs: []models.ActTab{{ID: 3}, {ID: 4}}})
 	if !tabs.knowsTab(3) || tabs.knowsTab(5) {
 		t.Fatal("with a tabs list only its ids are accepted")
+	}
+}
+
+func TestBuiNeverCallsTheUserBui(t *testing.T) {
+	cases := map[string]string{
+		"Glad that helped, Bui. There's more below.": "Glad that helped. There's more below.",
+		"Bui, want me to keep going?":                "Want me to keep going?",
+		"I'm Bui, not Beatrice.":                     "I'm Bui, not Beatrice.",
+		"Hey! I'm Bui, happy to help.":               "Hey! I'm Bui, happy to help.",
+	}
+	for in, want := range cases {
+		if got := withoutCallingUserBui(in); got != want {
+			t.Errorf("%q: got %q, want %q", in, got, want)
+		}
 	}
 }

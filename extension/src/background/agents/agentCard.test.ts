@@ -22,6 +22,20 @@ describe('agentCardPatch', () => {
     })
   })
 
+  it('names what the helper is doing in its browser', () => {
+    const call = (op: 'open' | 'fill', args: Record<string, unknown>) => ({
+      seq: 6,
+      kind: 'browser' as const,
+      call: { id: 'c1', op, args },
+    })
+    expect(agentCardPatch(call('open', { url: 'https://www.sheets.test/new' }), 5)).toEqual({
+      step: 'Opening sheets.test',
+    })
+    expect(agentCardPatch(call('open', { tabId: 3 }), 5)).toEqual({ step: 'Opening a page' })
+    expect(agentCardPatch(call('fill', { ref: '#4' }), 5)).toEqual({ step: 'Filling in a field' })
+    expect(agentCardPatch({ seq: 7, kind: 'browser' }, 5)).toEqual({})
+  })
+
   it('waits on a question and clears it when the job runs again', () => {
     const question = { text: 'What budget?', choices: ['Under £300'] }
     expect(agentCardPatch({ seq: 2, kind: 'question', question }, 5)).toMatchObject({

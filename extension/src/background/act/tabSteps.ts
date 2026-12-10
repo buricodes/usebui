@@ -66,6 +66,10 @@ export async function startAgent(_task: ActTask, step: ActStep): Promise<string>
   return `ok, helper ${step.value} started`
 }
 
+export async function stopAgent(_task: ActTask, step: ActStep): Promise<string> {
+  return step.value ? 'ok, the helper stopped' : 'could not stop that helper'
+}
+
 export async function tellAgent(_task: ActTask, step: ActStep): Promise<string> {
   if (!step.value) return 'could not reach that helper'
   wakeAgent(step.value)

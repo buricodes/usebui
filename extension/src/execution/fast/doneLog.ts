@@ -11,6 +11,11 @@ const OBSERVED_CHARS = 160
 
 export const REF_NOT_FOUND = 'ref not found'
 const NO_VISIBLE_CHANGE = 'ok, no visible change'
+const WORKED = ['ok', 'value set', 'typed', 'pasted', 'Found']
+
+export function stepWorked(outcome: string): boolean {
+  return WORKED.some((start) => outcome.startsWith(start))
+}
 
 function refOf(step: ActStep): string {
   if (!step.ref) return ''
@@ -43,10 +48,18 @@ function quoted(text: string | undefined, max: number): string {
   return text ? `"${truncate(text, max)}"` : ''
 }
 
+function lastSentence(text: string): string {
+  const sentences = text.trim().split(/(?<=[.!?])\s+/)
+  return sentences[sentences.length - 1] ?? text
+}
+
 function saidQuote(text: string | undefined): string {
   const said = quoted(text, SAID_CHARS)
   const asks = text?.trim().endsWith('?') && !said.endsWith('?"')
-  return asks ? `${said.slice(0, -1)}?"` : said
+  if (!text || !asks) return said
+  const question = lastSentence(text)
+  const lead = truncate(text, Math.max(0, SAID_CHARS - question.length))
+  return question.length >= SAID_CHARS ? quoted(question, SAID_CHARS * 2) : `"${lead} ${question}"`
 }
 
 const DESCRIBERS: Record<ActKind, (step: ActStep) => string[]> = {
@@ -57,6 +70,7 @@ const DESCRIBERS: Record<ActKind, (step: ActStep) => string[]> = {
   target: (step) => ['target', target(step), quoted(step.text, LABEL_CHARS)],
   drag: (step) => ['drag', target(step), destination(step)],
   type: (step) => ['type', quoted(step.value ?? step.text, LABEL_CHARS)],
+  paste: (step) => ['paste', refOf(step)],
   back: () => ['back'],
   forward: () => ['forward'],
   newtab: (step) => ['newtab', step.url ?? ''],
@@ -64,6 +78,7 @@ const DESCRIBERS: Record<ActKind, (step: ActStep) => string[]> = {
   closetab: (step) => ['closetab', tabOf(step)],
   helper: (step) => ['helper', step.value ?? '', quoted(step.text, LABEL_CHARS)],
   tell: (step) => ['tell', step.value ?? '', quoted(step.text, SAID_CHARS)],
+  stophelper: (step) => ['stop helper', step.value || step.text || ''],
   fill: (step) => ['fill', refOf(step)],
   press: (step) => ['press', step.key ?? step.value ?? '', step.ref ? `on ${refOf(step)}` : ''],
   scroll: (step) => ['scroll', refOf(step) || (step.text ?? '') || String(step.dy ?? '')],

@@ -25,9 +25,10 @@ const (
 var browserStep = map[string]any{
 	"type": "object",
 	"properties": map[string]any{
-		"op":        map[string]any{"type": "string", "enum": []string{"click", "fill", "press", "scroll", "back", "wait_for"}},
+		"op":        map[string]any{"type": "string", "enum": []string{"click", "fill", "press", "type", "paste", "scroll", "back", "wait_for"}},
 		"ref":       map[string]any{"type": "string"},
 		"text":      map[string]any{"type": "string"},
+		"html":      map[string]any{"type": "string"},
 		"key":       map[string]any{"type": "string"},
 		"direction": map[string]any{"type": "string", "enum": []string{"up", "down"}},
 		"gone":      map[string]any{"type": "boolean"},
@@ -40,7 +41,7 @@ var clientTools = []map[string]any{
 		"name": toolBrowser,
 		"description": "Work in websites through the user's Chrome, in your own tabs (in a window behind theirs). " +
 			"open {url} opens a new tab of yours, open {tabId, url} moves one of yours; tabs lists the user's open tabs; snapshot {tabId} returns the page map with refs (#12); " +
-			"click {tabId, ref}, fill {tabId, ref, text} (replaces the field's text; a select takes the option's visible text), press {tabId, key, ref?} (\"Enter\", \"Meta+A\"), scroll {tabId, direction or ref}, back {tabId}; " +
+			"click {tabId, ref}, fill {tabId, ref, text} (replaces the field's text; a select takes the option's visible text), press {tabId, key, ref?} (\"Enter\", \"Meta+A\"), type {tabId, text, ref?} (types into ref, or where the focus is, like a person; a tab and a new line press Tab and Enter; the result names the field it typed into), paste {tabId, html, ref?} (pastes formatted HTML where the focus is, or into ref, like a person pasting: headings, lists, bold, links and tables keep their formatting; in Google Docs it lands at the cursor), scroll {tabId, direction or ref}, back {tabId}; " +
 			"batch {tabId, steps} runs up to 20 of those steps in order and stops at the first failure; wait_for {tabId, text, gone?} waits up to 10 s for text to appear or go; " +
 			"screenshot {tabId} returns a picture of the tab; keep {tabId, why} keeps a tab open after the job (why: result or waiting); close {tabId} closes one of yours. " +
 			"Every action returns what changed and the settled page map. Refs stay valid until the page navigates.",
@@ -48,11 +49,12 @@ var clientTools = []map[string]any{
 			"type":     "object",
 			"required": []string{"op"},
 			"properties": map[string]any{
-				"op":        map[string]any{"type": "string", "enum": []string{"open", "tabs", "snapshot", "click", "fill", "press", "scroll", "back", "batch", "wait_for", "screenshot", "keep", "close"}},
+				"op":        map[string]any{"type": "string", "enum": []string{"open", "tabs", "snapshot", "click", "fill", "press", "type", "paste", "scroll", "back", "batch", "wait_for", "screenshot", "keep", "close"}},
 				"tabId":     map[string]any{"type": "integer"},
 				"url":       map[string]any{"type": "string"},
 				"ref":       map[string]any{"type": "string"},
 				"text":      map[string]any{"type": "string"},
+				"html":      map[string]any{"type": "string"},
 				"key":       map[string]any{"type": "string"},
 				"direction": map[string]any{"type": "string", "enum": []string{"up", "down"}},
 				"gone":      map[string]any{"type": "boolean"},
@@ -63,7 +65,7 @@ var clientTools = []map[string]any{
 	},
 	{
 		"name":        toolUpdatePlan,
-		"description": "Updates the plan the user watches as this job's progress. Give the whole plan each time: 3 to 5 steps of a few words, each with its status (exactly one in_progress while you work).",
+		"description": "Updates the plan the user watches as this job's progress. Give the whole plan each time: 3 to 5 steps of a few words, each starting with an -ing word that says what you are doing (\"Creating the Google Sheet\"), each with its status (exactly one in_progress while you work).",
 		"input_schema": map[string]any{
 			"type":     "object",
 			"required": []string{"plan"},

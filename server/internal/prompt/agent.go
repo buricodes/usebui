@@ -8,11 +8,11 @@ import (
 	"server-bui/internal/models"
 )
 
-const AgentPromptVersion = "v7"
+const AgentPromptVersion = "v10"
 
 var AgentSystemInstruction = text("agent.md")
 
-const ResearcherPromptVersion = "v1"
+const ResearcherPromptVersion = "v2"
 
 var ResearcherSystemInstruction = text("researcher.md")
 

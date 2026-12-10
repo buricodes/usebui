@@ -268,6 +268,7 @@ export const ActKindWait = 'wait'
 export const ActKindDrag = 'drag'
 export const ActKindHover = 'hover'
 export const ActKindType = 'type'
+export const ActKindPaste = 'paste'
 export const ActKindBack = 'back'
 export const ActKindForward = 'forward'
 export const ActKindTarget = 'target'
@@ -276,6 +277,7 @@ export const ActKindSwitchTab = 'switchtab'
 export const ActKindCloseTab = 'closetab'
 export const ActKindHelper = 'helper'
 export const ActKindTell = 'tell'
+export const ActKindStopHelper = 'stophelper'
 export const ActKindHandOff = 'handoff'
 export const ActKindDraw = 'draw'
 export const ActKindNext = 'next'
@@ -292,6 +294,7 @@ export type ActKind =
   | typeof ActKindDrag
   | typeof ActKindHover
   | typeof ActKindType
+  | typeof ActKindPaste
   | typeof ActKindBack
   | typeof ActKindForward
   | typeof ActKindTarget
@@ -300,6 +303,7 @@ export type ActKind =
   | typeof ActKindCloseTab
   | typeof ActKindHelper
   | typeof ActKindTell
+  | typeof ActKindStopHelper
   | typeof ActKindHandOff
   | typeof ActKindDraw
   | typeof ActKindNext
@@ -508,6 +512,8 @@ export const AgentBrowserOpSnapshot = 'snapshot'
 export const AgentBrowserOpClick = 'click'
 export const AgentBrowserOpFill = 'fill'
 export const AgentBrowserOpPress = 'press'
+export const AgentBrowserOpType = 'type'
+export const AgentBrowserOpPaste = 'paste'
 export const AgentBrowserOpScroll = 'scroll'
 export const AgentBrowserOpBack = 'back'
 export const AgentBrowserOpBatch = 'batch'
@@ -522,6 +528,8 @@ export type AgentBrowserOp =
   | typeof AgentBrowserOpClick
   | typeof AgentBrowserOpFill
   | typeof AgentBrowserOpPress
+  | typeof AgentBrowserOpType
+  | typeof AgentBrowserOpPaste
   | typeof AgentBrowserOpScroll
   | typeof AgentBrowserOpBack
   | typeof AgentBrowserOpBatch

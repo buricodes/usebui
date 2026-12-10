@@ -12,6 +12,7 @@ import (
 type fakeHelpers struct {
 	started []models.AgentStartRequest
 	told    []string
+	stopped []string
 	fail    bool
 }
 
@@ -25,6 +26,11 @@ func (f *fakeHelpers) StartHelper(_ context.Context, _ int64, req models.AgentSt
 
 func (f *fakeHelpers) TellHelper(_ context.Context, _ int64, id, text string) error {
 	f.told = append(f.told, id+":"+text)
+	return nil
+}
+
+func (f *fakeHelpers) StopHelper(_ context.Context, _ int64, id string) error {
+	f.stopped = append(f.stopped, id)
 	return nil
 }
 
@@ -56,5 +62,14 @@ func TestAHelperThatCannotStartSaysWhy(t *testing.T) {
 	step, _ := actions.step(line(t, `{"helper":{"task":"compare desks","label":"Desks"}}`))
 	if step.Value != "" || step.Text != "not started: three helpers are already working" {
 		t.Fatalf("step %+v", step)
+	}
+}
+
+func TestStopLineStopsTheHelper(t *testing.T) {
+	fake := &fakeHelpers{}
+	actions := helperActions{helpers: fake, userID: 7}
+	step, ok := actions.step(line(t, `{"stop":{"helper":"a1"}}`))
+	if !ok || step.Kind != models.ActKindStopHelper || step.Value != "a1" || len(fake.stopped) != 1 {
+		t.Fatalf("stop step %+v, stopped %v", step, fake.stopped)
 	}
 }

@@ -96,7 +96,7 @@ export function App() {
       {ripple && <ClickRipple x={ripple.x} y={ripple.y} color={CURSOR_COLOR} />}
       <CursorNotes x={targetX} y={targetY} />
       <TargetRingView />
-      {!box.open && <ErrandsLayer x={targetX} y={targetY} />}
+      <ErrandsLayer x={targetX} y={targetY} />
       <CaptionNote x={targetX} y={targetY} />
       <BoxHost conversation={conversation} box={box} cursor={cursorPoint} />
     </>

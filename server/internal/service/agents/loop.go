@@ -111,11 +111,7 @@ func (r *runner) round() bool {
 	}
 	uses := toolUses(result.Blocks)
 	if len(uses) == 0 {
-		if r.takeNotes() {
-			return false
-		}
-		r.finish(result.Text)
-		return true
+		return r.finishUnlessSteered(result.Text)
 	}
 	if text := leadingText(result.Blocks); text != "" {
 		r.emit(models.AgentEvent{Kind: models.AgentEventKindProgress, Text: text})
@@ -232,13 +228,26 @@ func (r *runner) nudgeOnce(note string, due bool) {
 	}
 }
 
-func (r *runner) finish(text string) {
-	var images []models.AgentImage
-	if r.st.short {
-		text = shortReport(text)
-	} else {
-		images = reportPictures(r.ctx, text)
+func (r *runner) finishUnlessSteered(text string) bool {
+	if r.takeNotes() {
+		return false
 	}
+	report, images := r.report(text)
+	if r.takeNotes() {
+		return false
+	}
+	r.finish(report, images)
+	return true
+}
+
+func (r *runner) report(text string) (string, []models.AgentImage) {
+	if r.st.short {
+		return shortReport(text), nil
+	}
+	return text, r.svc.pictures(r.ctx, text)
+}
+
+func (r *runner) finish(text string, images []models.AgentImage) {
 	r.st.result = text
 	r.st.question = nil
 	r.emit(models.AgentEvent{Kind: models.AgentEventKindAnswer, Text: text, Images: images})

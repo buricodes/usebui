@@ -8,6 +8,14 @@ import type { ShotSize } from '@/services/act/protocol'
 import type { ActStep } from '@/types/api/models.generated'
 
 import { dragPath } from './coords'
+import {
+  SEND_REFUSED,
+  deepFocus,
+  fieldName,
+  isMessageBox,
+  isTextField,
+  typesNewLine,
+} from './sendGuard'
 import { refreshed, targetOf } from './stepTarget'
 import type { StepTarget } from './stepTarget'
 import { insertAtCaret, syntheticClick, syntheticDrag } from './syntheticInput'
@@ -76,10 +84,26 @@ function focused(): HTMLElement | null {
   return element instanceof HTMLElement && element !== document.body ? element : null
 }
 
-export async function typeText(text: string, trusted: boolean): Promise<string> {
-  const element = focused()
-  if (!element) return 'nothing focused to type into'
+export type TypeGuard = { trusted: boolean; guardSends: boolean }
+
+function typeRefusal(element: HTMLElement | null, text: string, guard: TypeGuard): string | null {
+  if (!element) return 'nothing focused to type into, nothing typed'
   if (isSecretField(element)) return 'refused: secret field'
-  if (trusted && (await insertTrusted(text))) return 'typed'
-  return insertAtCaret(element, text) ? 'typed' : 'could not type here'
+  return guard.guardSends && typesNewLine(text) && isMessageBox(element) ? SEND_REFUSED : null
+}
+
+function typedLine(field: HTMLElement): string {
+  const where = fieldName(field)
+  return isTextField(field)
+    ? `typed into ${where}`
+    : `typed with the focus on ${where}, which is not a text field: check where the text went`
+}
+
+export async function typeText(text: string, guard: TypeGuard): Promise<string> {
+  const element = focused()
+  const field = deepFocus()
+  const refusal = typeRefusal(field, text, guard)
+  if (refusal || !element || !field) return refusal ?? 'nothing focused to type into, nothing typed'
+  if (guard.trusted && (await insertTrusted(text))) return typedLine(field)
+  return insertAtCaret(element, text) ? typedLine(field) : 'could not type here'
 }

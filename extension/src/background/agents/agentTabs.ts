@@ -6,6 +6,7 @@ import {
 } from './helperWindows'
 import { noteHelperMove } from '../act/helperFocus'
 import { patchCard } from '../act/cards'
+import { releaseDebugger } from '../trustedInput/session'
 
 type JobTabs = {
   windowId?: number
@@ -83,6 +84,7 @@ export async function closeJobTab(jobId: string, tabId: number): Promise<void> {
   job?.tabs.delete(tabId)
   job?.kept.delete(tabId)
   owners.delete(tabId)
+  await releaseDebugger(tabId)
   await chrome.tabs.remove(tabId).catch(() => undefined)
 }
 
@@ -98,6 +100,7 @@ export async function finishJobTabs(jobId: string): Promise<void> {
   const job = jobs.get(jobId)
   if (!job) return
   jobs.delete(jobId)
+  await Promise.all([...job.tabs].map(releaseDebugger))
   await moveKeptTabs(job)
   for (const tabId of job.tabs) owners.delete(tabId)
   forgetHelperWindow(jobId)

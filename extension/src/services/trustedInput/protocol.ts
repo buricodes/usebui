@@ -12,6 +12,7 @@ export type TrustedStep =
   | { kind: 'drag'; from: ScreenPoint; to: ScreenPoint }
   | { kind: 'click'; point: ScreenPoint; count?: number; button?: MouseButton }
   | { kind: 'move'; point: ScreenPoint }
+  | { kind: 'wheel'; point: ScreenPoint; dy: number }
   | { kind: 'key'; key: string }
   | { kind: 'dragDrop'; from: ScreenPoint; to: ScreenPoint }
 

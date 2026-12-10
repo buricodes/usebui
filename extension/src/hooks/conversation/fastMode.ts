@@ -66,6 +66,7 @@ function runPageStep(message: ActStepRequest, deps: FastModeDeps): Promise<strin
     pointAt: (ref) => pointAtRefs([ref], deps.trace),
     trusted: message.trusted,
     shot: message.shot,
+    guardSends: message.quiet === true,
   })
 }
 

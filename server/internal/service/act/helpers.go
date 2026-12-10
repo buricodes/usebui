@@ -15,6 +15,7 @@ import (
 type Helpers interface {
 	StartHelper(ctx context.Context, userID int64, req models.AgentStartRequest) (string, error)
 	TellHelper(ctx context.Context, userID int64, id, text string) error
+	StopHelper(ctx context.Context, userID int64, id string) error
 	Helpers(userID int64) []prompt.HelperBrief
 }
 
@@ -44,6 +45,9 @@ func (h helperActions) step(object fields) (models.ActStep, bool) {
 	}
 	if raw, ok := object["tell"]; ok {
 		return h.tell(raw), true
+	}
+	if raw, ok := object["stop"]; ok {
+		return h.stop(raw), true
 	}
 	return models.ActStep{}, false
 }
@@ -80,6 +84,23 @@ func (h helperActions) tell(raw json.RawMessage) models.ActStep {
 	defer cancel()
 	if err := h.helpers.TellHelper(ctx, h.userID, line.Helper, line.Text); err != nil {
 		global.Logger.Warn("act tell failed", "helper", line.Helper, "error", err.Error())
+		return step
+	}
+	step.Value = line.Helper
+	return step
+}
+
+func (h helperActions) stop(raw json.RawMessage) models.ActStep {
+	var line helperLine
+	_ = json.Unmarshal(raw, &line)
+	step := models.ActStep{Kind: models.ActKindStopHelper, Text: line.Helper}
+	if h.helpers == nil || line.Helper == "" {
+		return step
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), helperTimeout)
+	defer cancel()
+	if err := h.helpers.StopHelper(ctx, h.userID, line.Helper); err != nil {
+		global.Logger.Warn("act stop failed", "helper", line.Helper, "error", err.Error())
 		return step
 	}
 	step.Value = line.Helper

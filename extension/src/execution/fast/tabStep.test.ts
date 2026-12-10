@@ -96,7 +96,7 @@ describe('runTabStep for pointer steps', () => {
     document.body.append(input)
     input.focus()
     input.setSelectionRange(5, 5)
-    expect(await run({ kind: 'type', value: ' there' }, handlers())).toBe('typed')
+    expect(await run({ kind: 'type', value: ' there' }, handlers())).toBe('typed into input')
     expect(input.value).toBe('Hello there')
   })
 
