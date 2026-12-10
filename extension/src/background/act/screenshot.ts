@@ -4,6 +4,7 @@ import { isBlankShot, PROBE_SIZE } from '@/execution/fast/blankShot'
 import { TIMED_OUT, withTimeout } from '@/lib/timing'
 import type { ShotSize } from '@/services/act/protocol'
 
+import { captureHeldTab } from '../trustedInput/session'
 import { whileBuiHidden } from './tabBridge'
 
 const MAX_WIDTH = 1280
@@ -53,6 +54,15 @@ export async function captureScreenshot(tabId: number): Promise<Screenshot | und
     )
     const dataUrl = await withTimeout(capture, SHOT_TIMEOUT_MS)
     return dataUrl === TIMED_OUT ? undefined : await downscaled(dataUrl)
+  } catch {
+    return undefined
+  }
+}
+
+export async function captureHiddenTab(tabId: number): Promise<Screenshot | undefined> {
+  try {
+    const dataUrl = await withTimeout(captureHeldTab(tabId), SHOT_TIMEOUT_MS)
+    return dataUrl === TIMED_OUT || !dataUrl ? undefined : await downscaled(dataUrl)
   } catch {
     return undefined
   }

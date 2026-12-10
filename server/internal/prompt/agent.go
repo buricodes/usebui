@@ -8,7 +8,7 @@ import (
 	"server-bui/internal/models"
 )
 
-const AgentPromptVersion = "v10"
+const AgentPromptVersion = "v12"
 
 var AgentSystemInstruction = text("agent.md")
 

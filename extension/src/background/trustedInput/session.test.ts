@@ -1,6 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { holdDebugger, releaseDebugger, runTrustedInput } from './session'
+import {
+  captureHeldTab,
+  holdAsFocused,
+  holdDebugger,
+  releaseDebugger,
+  runTrustedInput,
+} from './session'
 
 const sent: string[] = []
 const detached = vi.fn(async () => undefined)
@@ -55,5 +61,26 @@ describe('runTrustedInput', () => {
     await releaseDebugger(2)
     await releaseDebugger(2)
     expect(detached).toHaveBeenCalledTimes(1)
+  })
+
+  it('makes a helper tab behave as focused once, however often it is held', async () => {
+    expect(await holdAsFocused(3)).toBe(true)
+    expect(await holdAsFocused(3)).toBe(true)
+    expect(sent).toEqual(['Emulation.setFocusEmulationEnabled'])
+    await releaseDebugger(3)
+  })
+
+  it('captures a hidden tab through the debugger', async () => {
+    vi.stubGlobal('chrome', {
+      debugger: {
+        attach: async () => undefined,
+        detach: detached,
+        sendCommand: async (_target: unknown, method: string) =>
+          method === 'Page.captureScreenshot' ? { data: 'abc' } : undefined,
+        onDetach: { addListener: () => undefined },
+      },
+    })
+    expect(await captureHeldTab(4)).toBe('data:image/jpeg;base64,abc')
+    await releaseDebugger(4)
   })
 })

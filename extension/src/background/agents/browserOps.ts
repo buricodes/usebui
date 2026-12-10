@@ -4,8 +4,8 @@ import { wait } from '@/lib/timing'
 import type { ActStep, AgentBrowserOp, BrowserContext } from '@/types/api/models.generated'
 
 import { isHelperWindow } from './helperWindows'
-import { captureScreenshot } from '../act/screenshot'
-import { holdDebugger } from '../trustedInput/session'
+import { captureHiddenTab, captureScreenshot } from '../act/screenshot'
+import { holdAsFocused } from '../trustedInput/session'
 import { captureTab, runStepInTab } from '../act/tabBridge'
 import { appendImage } from '../act/cards'
 import { pageHas } from './pageText'
@@ -85,7 +85,7 @@ async function runOne(job: OpJob, tabId: number, args: BrowserArgs): Promise<str
   if (args.op === 'wait_for') return waitFor(job, tabId, args)
   const step = STEP_KINDS[args.op ?? '']?.(args)
   if (!step) return `${args.op ?? 'that step'} needs its ref, key or text`
-  const trusted = needsRealInput(step.kind) && (await holdDebugger(tabId))
+  const trusted = needsRealInput(step.kind) && (await holdAsFocused(tabId))
   return runStepInTab(tabId, { step, trusted, quiet: true }, job.signal)
 }
 
@@ -181,9 +181,15 @@ async function tabs(): Promise<OpResult> {
   return { text: lines.length > 0 ? `The user's tabs:\n${lines.join('\n')}` : 'No open tabs.' }
 }
 
-async function screenshot(_job: OpJob, args: BrowserArgs): Promise<OpResult> {
+async function shotOf(job: OpJob, tabId: number) {
+  const shown = await captureScreenshot(tabId)
+  if (shown || !ownsTab(job.id, tabId)) return shown
+  return captureHiddenTab(tabId)
+}
+
+async function screenshot(job: OpJob, args: BrowserArgs): Promise<OpResult> {
   if (args.tabId === undefined) return { text: 'A tabId is required.' }
-  const shot = await captureScreenshot(args.tabId)
+  const shot = await shotOf(job, args.tabId)
   if (!shot) return { text: 'No picture: the tab is not drawn on screen. Use snapshot.' }
   return { text: `Tab ${args.tabId}: picture ${shot.width} x ${shot.height}.`, image: shot.b64 }
 }

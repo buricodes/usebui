@@ -6,11 +6,13 @@ import { sendCommand, sendDragDrop } from './dragDrop'
 
 const DEBUGGER_VERSION = '1.3'
 const SESSION_TIMEOUT_MS = 10_000
+const SHOT_QUALITY = 70
 const OTHER_EXTENSION_FRAME = /chrome-extension:\/\/ URL of different extension/
 
 const busyTabs = new Set<number>()
 const cancelledTabs = new Set<number>()
 const heldTabs = new Set<number>()
+const focusedTabs = new Set<number>()
 
 function isMac(): boolean {
   return /Mac/.test(navigator.userAgent)
@@ -20,6 +22,7 @@ export function watchForCancel() {
   chrome.debugger.onDetach.addListener((source, reason) => {
     if (source.tabId === undefined) return
     heldTabs.delete(source.tabId)
+    focusedTabs.delete(source.tabId)
     if (reason === 'canceled_by_user') cancelledTabs.add(source.tabId)
   })
 }
@@ -86,7 +89,27 @@ export async function holdDebugger(tabId: number): Promise<boolean> {
   return true
 }
 
+export async function holdAsFocused(tabId: number): Promise<boolean> {
+  if (!(await holdDebugger(tabId))) return false
+  if (focusedTabs.has(tabId)) return true
+  const emulated = await chrome.debugger
+    .sendCommand({ tabId }, 'Emulation.setFocusEmulationEnabled', { enabled: true })
+    .then(() => true)
+    .catch(() => false)
+  if (emulated) focusedTabs.add(tabId)
+  return true
+}
+
+export async function captureHeldTab(tabId: number): Promise<string | undefined> {
+  if (!(await holdAsFocused(tabId))) return undefined
+  const shot = (await chrome.debugger
+    .sendCommand({ tabId }, 'Page.captureScreenshot', { format: 'jpeg', quality: SHOT_QUALITY })
+    .catch(() => undefined)) as { data?: string } | undefined
+  return shot?.data ? `data:image/jpeg;base64,${shot.data}` : undefined
+}
+
 export async function releaseDebugger(tabId: number): Promise<void> {
+  focusedTabs.delete(tabId)
   if (!heldTabs.delete(tabId)) return
   await chrome.debugger.detach({ tabId }).catch(() => undefined)
 }
