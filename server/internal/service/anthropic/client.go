@@ -67,14 +67,14 @@ func (c *Client) StreamBlocks(ctx context.Context, label string, req Request, on
 		stopped := run.result
 		stopped.StopReason = StopCutOff
 		stopped.ModelMs = time.Since(run.start).Milliseconds()
-		logUsage(label, req, stopped)
+		logUsage(ctx, label, req, stopped)
 		return stopped, fmt.Errorf("anthropic: reading stream: %w", err)
 	}
 	result := run.result
 	result.Text = run.text.String()
 	result.Blocks = run.parts.blocks()
 	result.ModelMs = time.Since(run.start).Milliseconds()
-	logUsage(label, req, result)
+	logUsage(ctx, label, req, result)
 	return result, nil
 }
 
@@ -99,7 +99,7 @@ func (c *Client) Create(ctx context.Context, label string, req Request) (Result,
 	result := Result{StopReason: parsed.StopReason, Usage: parsed.Usage, ModelMs: time.Since(start).Milliseconds()}
 	result.Text, result.Blocks = finalText(parsed.Content), rawBlocks(parsed.Content)
 	result.FirstTextMs = result.ModelMs
-	logUsage(label, req, result)
+	logUsage(ctx, label, req, result)
 	return result, nil
 }
 
@@ -125,7 +125,9 @@ func (c *Client) send(ctx context.Context, req Request) (*http.Response, error) 
 	})
 }
 
-func logUsage(label string, req Request, result Result) {
+func logUsage(ctx context.Context, label string, req Request, result Result) {
+	cost := CostUSD(req.Model, result.Usage)
+	meterCost(ctx, cost)
 	global.Logger.Info("claude-api usage",
 		"call", label,
 		"model", req.Model,
@@ -138,7 +140,7 @@ func logUsage(label string, req Request, result Result) {
 		"outputTokens", result.Usage.OutputTokens,
 		"webSearches", result.Usage.searches(),
 		"webFetches", result.Usage.fetches(),
-		"costUsd", CostUSD(req.Model, result.Usage),
+		"costUsd", cost,
 	)
 	cutShortOnPurpose := result.StopReason == StopMaxTokens && req.MaxTokens <= 1
 	if (result.StopReason == StopMaxTokens || result.StopReason == StopRefusal) && !cutShortOnPurpose {

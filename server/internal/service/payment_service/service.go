@@ -56,15 +56,27 @@ func (s *PaymentService) reportSubscription(ctx context.Context, event *Subscrip
 	if err != nil {
 		return
 	}
+	plan := s.products[sub.ProductID]
 	analytics.CaptureFor(clerkID, "subscription_changed", analytics.Props{
 		"event_type": event.EventType,
 		"status":     sub.Status,
-		"plan":       s.products[sub.ProductID],
+		"plan":       plan,
 		"amount":     sub.RecurringPreTaxAmount,
 		"currency":   sub.Currency,
 		"interval":   sub.PeriodInterval,
 		"cancelling": sub.CancelAtNextBillingDate,
+		"$set": analytics.Props{
+			"plan":                currentPlan(sub.Status, plan),
+			"subscription_status": sub.Status,
+		},
 	})
+}
+
+func currentPlan(status string, plan models.PlanName) models.PlanName {
+	if status != SubscriptionStatusActive {
+		return models.PlanNameFree
+	}
+	return plan
 }
 
 func (s *PaymentService) syncSubscription(ctx context.Context, event *SubscriptionEvent) error {

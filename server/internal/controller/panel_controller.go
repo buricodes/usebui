@@ -13,6 +13,7 @@ import (
 	"server-bui/global"
 	"server-bui/internal/models"
 	"server-bui/internal/prompt"
+	"server-bui/internal/service/anthropic"
 	"server-bui/internal/service/panel"
 	"server-bui/pkg/analytics"
 	"server-bui/pkg/response"
@@ -38,7 +39,8 @@ func (pc *PanelController) Panel(c *gin.Context) {
 	}
 
 	startSSE(c)
-	stats, err := pc.panels.Build(c.Request.Context(), payload, panel.Sink{
+	ctx, meter := anthropic.WithMeter(c.Request.Context())
+	stats, err := pc.panels.Build(ctx, payload, panel.Sink{
 		Activity: func(text string) {
 			emitSSE(c, models.PanelEventNameActivity, models.PanelActivityEvent{Text: text})
 		},
@@ -86,6 +88,7 @@ func (pc *PanelController) Panel(c *gin.Context) {
 		"web_fetches":   stats.Fetches,
 		"input_tokens":  stats.InputTokens,
 		"output_tokens": stats.OutputTokens,
+		"cost_usd":      meter.USD(),
 	})
 	if err != nil {
 		emitError(c, models.ErrorStageLLM, err)

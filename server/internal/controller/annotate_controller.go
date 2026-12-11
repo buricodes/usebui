@@ -16,6 +16,7 @@ import (
 	"server-bui/internal/models"
 	"server-bui/internal/prompt"
 	"server-bui/internal/service/ai"
+	"server-bui/internal/service/anthropic"
 	"server-bui/internal/service/elevenlabs"
 	"server-bui/pkg/analytics"
 	"server-bui/pkg/response"
@@ -84,7 +85,7 @@ func (ac *AnnotateController) Annotate(c *gin.Context) {
 	}
 
 	startSSE(c)
-	ctx := c.Request.Context()
+	ctx, meter := anthropic.WithMeter(c.Request.Context())
 
 	var drawn []models.Annotation
 	steps := make(chan models.AnnotateStep, annotateStepBuffer)
@@ -115,6 +116,7 @@ func (ac *AnnotateController) Annotate(c *gin.Context) {
 		"first_step_ms": stats.FirstStepMs,
 		"steps":         assembler.Steps(),
 		"level":         annotation.DrawingLevel(drawn),
+		"cost_usd":      meter.USD(),
 	})
 	if err != nil {
 		global.Logger.Error("annotate failed", "elapsedMs", time.Since(start).Milliseconds(), "error", err.Error())
