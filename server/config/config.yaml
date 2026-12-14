@@ -109,8 +109,8 @@ payments:
   returnUrl: https://usebui.com/?checkout=done
   plans:
     free:
-      questions: 20
-      perDay: 10
+      questions: 30
+      perDay: 30
       fullQuality: 5
     plus:
       questions: 500
