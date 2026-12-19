@@ -1,3 +1,4 @@
+import { ProviderDeepgram, ProviderElevenLabs } from '@/types/api/apperr.generated'
 import type { Info, Reason } from '@/types/api/apperr.generated'
 import { valuesOf } from '@/lib/valuesOf'
 import { ErrorStageTTS, type ErrorStage } from '@/types/api/models.generated'
@@ -111,7 +112,7 @@ export function isNonFatalStageError(payload: unknown): boolean {
 
 export function isVoiceOutage(error: BackendError): boolean {
   return (
-    error.provider === 'elevenlabs' &&
+    (error.provider === ProviderElevenLabs || error.provider === ProviderDeepgram) &&
     (error.reason === 'out_of_credits' ||
       error.reason === 'upstream_auth' ||
       error.reason === 'upstream_unavailable' ||

@@ -11,7 +11,7 @@ packages:
       json.RawMessage: "unknown"
       apperr.Info: "Info"
     frontmatter: |
-      import type { Info } from './apperr.generated'
+      import type { Info, Provider } from './apperr.generated'
   - path: "server-bui/pkg/apperr"
     output_path: "../extension/src/types/api/apperr.generated.ts"
     enum_style: "union"

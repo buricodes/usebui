@@ -14,18 +14,17 @@ import (
 var ErrTranscriptionDisabled = fmt.Errorf("elevenlabs speech-to-text is off (set USE_ELEVENLABS=true to enable): %w", apperr.ErrUnavailable)
 
 type transcriptionResponse struct {
-	LanguageCode string `json:"language_code"`
-	Text         string `json:"text"`
+	Text string `json:"text"`
 }
 
-func (c *Client) Transcribe(ctx context.Context, audio []byte, contentType string) (string, string, error) {
+func (c *Client) Transcribe(ctx context.Context, audio []byte, contentType string) (string, error) {
 	if !c.transcriptionEnabled {
-		return "", "", ErrTranscriptionDisabled
+		return "", ErrTranscriptionDisabled
 	}
 
 	release, err := slots.Acquire(ctx, c.transcription.sem)
 	if err != nil {
-		return "", "", err
+		return "", err
 	}
 	defer release()
 
@@ -34,20 +33,20 @@ func (c *Client) Transcribe(ctx context.Context, audio []byte, contentType strin
 
 	body, formType, err := transcriptionForm(c.transcriptionModel, audio, contentType)
 	if err != nil {
-		return "", "", err
+		return "", err
 	}
 
 	resp, err := c.post(timeoutCtx, "/v1/speech-to-text", map[string]string{"Content-Type": formType}, body)
 	if err != nil {
-		return "", "", err
+		return "", err
 	}
 	defer resp.Body.Close()
 
 	var transcription transcriptionResponse
 	if err := json.NewDecoder(resp.Body).Decode(&transcription); err != nil {
-		return "", "", fmt.Errorf("elevenlabs: parsing response: %w", err)
+		return "", fmt.Errorf("elevenlabs: parsing response: %w", err)
 	}
-	return transcription.Text, transcription.LanguageCode, nil
+	return transcription.Text, nil
 }
 
 func (c *Client) RealtimeToken(ctx context.Context) (string, error) {

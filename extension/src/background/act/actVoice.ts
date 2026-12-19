@@ -5,13 +5,16 @@ import {
   BUI_OFFSCREEN_CLIP_ENDED_MESSAGE,
   BUI_OFFSCREEN_PLAY_MESSAGE,
   BUI_OFFSCREEN_STOP_AUDIO_MESSAGE,
+  BUI_OFFSCREEN_STREAM_APPEND_MESSAGE,
+  BUI_OFFSCREEN_STREAM_START_MESSAGE,
 } from '@/offscreen/protocol'
 import { createVoice } from '@/execution/fast/sayQueue'
 import type { Voice } from '@/execution/fast/sayQueue'
 import type { ActTabEvent } from '@/services/act/protocol'
 
-import { synthesizeSpeech } from '../backend/speechClient'
+import { openSpeech } from '../backend/speechClient'
 import { ensureOffscreen } from '../offscreen'
+import { pumpPcm } from './pcmPump'
 
 const CLIP_PREFIX = 'act-'
 const voices = new Map<string, Voice>()
@@ -42,6 +45,14 @@ export function createActVoice(voiceId: string, relay: (event: ActTabEvent) => v
       const reply = await trySend({ type: BUI_OFFSCREEN_PLAY_MESSAGE, id, audio: b64 })
       return reply?.ok ? reply.durationS : null
     },
+    playStream: async (key, parts) => {
+      await ensureOffscreen().catch(() => undefined)
+      const id = clipId(voiceId, key)
+      const reply = await trySend({ type: BUI_OFFSCREEN_STREAM_START_MESSAGE, id, parts })
+      return reply?.ok === true
+    },
+    appendStream: (key, parts) =>
+      notify({ type: BUI_OFFSCREEN_STREAM_APPEND_MESSAGE, id: clipId(voiceId, key), parts }),
     stop: (key) => notify({ type: BUI_OFFSCREEN_STOP_AUDIO_MESSAGE, id: clipId(voiceId, key) }),
     wait,
     onSpeaking: (speaking) => {
@@ -67,10 +78,16 @@ export function registerClipEnds(): void {
 }
 
 export async function speakLine(voice: Voice, key: string, text: string): Promise<void> {
-  const speech = await synthesizeSpeech(text)
+  const speech = await openSpeech(text)
   await voice.idle()
-  if (speech.ok) voice.audio(key, arrayBufferToBase64(speech.data.buffer))
-  await voice.speak(key, '')
+  if (speech.ok && speech.data.kind === 'clip') {
+    voice.audio(key, arrayBufferToBase64(speech.data.buffer))
+  }
+  if (speech.ok && speech.data.kind === 'pcm') {
+    const { body, sampleRate } = speech.data
+    await pumpPcm(body, sampleRate, (part) => voice.part(key, part)).first
+  }
+  await voice.speak(key, '', text)
 }
 
 export async function speakPolitely(

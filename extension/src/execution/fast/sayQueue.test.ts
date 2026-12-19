@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { captionSeconds, createVoice } from './sayQueue'
-import type { VoiceDeps } from './sayQueue'
+import { captionSeconds, createVoice, spokenSeconds } from './sayQueue'
+import type { StreamPart, VoiceDeps } from './sayQueue'
 
 function setup() {
   const played: string[] = []
@@ -145,5 +145,73 @@ describe('createVoice for helpers', () => {
     await voice.speak('0:0', 'Hi')
     voice.interrupt()
     expect(speaking).toEqual([true, false])
+  })
+})
+
+describe('createVoice for streamed lines', () => {
+  const part = (b64: string, last = false): StreamPart => ({ b64, sampleRate: 24000, last })
+
+  function streaming() {
+    const started: { key: string; parts: string[] }[] = []
+    const appended: string[] = []
+    let release: (ok: boolean) => void = () => undefined
+    const base = setup()
+    const voice = createVoice({
+      play: async () => 2,
+      playStream: (key, parts) => {
+        started.push({ key, parts: parts.map((p) => p.b64) })
+        return new Promise((resolve) => (release = resolve))
+      },
+      appendStream: (_key, parts) => appended.push(...parts.map((p) => p.b64 || 'end')),
+      stop: () => undefined,
+      wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+      onSpeaking: () => undefined,
+      onCaption: () => undefined,
+    })
+    return { ...base, voice, started, appended, release: (ok: boolean) => release(ok) }
+  }
+
+  it('counts the first part as the line arriving and plays parts as they come', async () => {
+    const { voice, started, appended, release } = streaming()
+    const arrived = voice.arrived('0:0', 1200)
+    voice.part('0:0', part('a'))
+    expect(await arrived).toBeTruthy()
+    voice.part('0:0', part('b'))
+    const spoken = voice.speak('0:0', '', 'x'.repeat(34))
+    voice.part('0:0', part('c'))
+    release(true)
+    expect(await spoken).toBe(2)
+    voice.part('0:0', part('d'))
+    voice.part('0:0', part('', true))
+    expect(started).toEqual([{ key: '0:0', parts: ['a', 'b'] }])
+    expect(appended).toEqual(['c', 'd', 'end'])
+  })
+
+  it('stays busy until the player reports the end, not just the guessed length', async () => {
+    const { voice, release } = streaming()
+    voice.part('0:0', part('a'))
+    const spoken = voice.speak('0:0', '', 'x'.repeat(17))
+    release(true)
+    await spoken
+    let idle = false
+    void voice.idle().then(() => (idle = true))
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(idle).toBe(false)
+    voice.clipEnded('0:0')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(idle).toBe(true)
+  })
+
+  it('treats a stream the player cannot start as silent', async () => {
+    const { voice, release } = streaming()
+    voice.part('0:0', part('a'))
+    const spoken = voice.speak('0:0', 'Hi')
+    release(false)
+    expect(await spoken).toBeNull()
+  })
+
+  it('guesses a spoken length from the words', () => {
+    expect(spokenSeconds('Hi')).toBe(1)
+    expect(spokenSeconds('x'.repeat(170))).toBe(10)
   })
 })

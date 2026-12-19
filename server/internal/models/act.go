@@ -17,6 +17,7 @@ type ActRequest struct {
 	Gestures    []Gesture          `json:"gestures,omitempty" binding:"max=4"`
 	Activity    *SpokenActivity    `json:"activity,omitempty"`
 	Device      Device             `json:"device,omitempty"`
+	StreamAudio bool               `json:"streamAudio,omitempty"`
 }
 
 type SpokenActivity struct {
@@ -51,8 +52,12 @@ type ActTab struct {
 }
 
 type ActAudio struct {
-	Index int    `json:"index"`
-	B64   string `json:"b64"`
+	Index      int         `json:"index"`
+	B64        string      `json:"b64"`
+	Format     AudioFormat `json:"format,omitempty"`
+	SampleRate int         `json:"sampleRate,omitempty"`
+	Part       int         `json:"part,omitempty"`
+	Last       bool        `json:"last,omitempty"`
 }
 
 type ActEnd struct {

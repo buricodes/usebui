@@ -17,7 +17,7 @@ import (
 	"server-bui/internal/prompt"
 	"server-bui/internal/service/ai"
 	"server-bui/internal/service/anthropic"
-	"server-bui/internal/service/elevenlabs"
+	"server-bui/internal/service/speech"
 	"server-bui/pkg/analytics"
 	"server-bui/pkg/response"
 )
@@ -29,11 +29,11 @@ const (
 
 type AnnotateController struct {
 	annotateService *ai.AnnotateService
-	elevenLabs      *elevenlabs.Client
+	speaker         speech.Synthesizer
 }
 
-func NewAnnotateController(annotateService *ai.AnnotateService, elevenLabs *elevenlabs.Client) *AnnotateController {
-	return &AnnotateController{annotateService: annotateService, elevenLabs: elevenLabs}
+func NewAnnotateController(annotateService *ai.AnnotateService, speaker speech.Synthesizer) *AnnotateController {
+	return &AnnotateController{annotateService: annotateService, speaker: speaker}
 }
 
 func (ac *AnnotateController) Annotate(c *gin.Context) {
@@ -156,7 +156,7 @@ func (ac *AnnotateController) speakSteps(c *gin.Context, ctx context.Context, st
 		event := models.AnnotateStepEvent{AnnotateStep: step}
 		global.Logger.Info("annotate step", "index", step.Index, "marks", len(step.Annotations), global.UserText("text", step.Text))
 		if step.Text != "" {
-			mime, b64, _, err := ac.elevenLabs.SynthesizeBase64(ctx, step.Text)
+			mime, b64, _, err := ac.speaker.SynthesizeBase64(ctx, step.Text)
 			if err != nil {
 				global.Logger.Warn("annotate: tts failed for step", "index", step.Index, "error", err.Error())
 				if !ttsFailureReported {

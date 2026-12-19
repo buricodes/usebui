@@ -28,8 +28,10 @@ export type Reason =
   | typeof ReasonCancelled
   | typeof ReasonInternal
 export const ProviderElevenLabs = 'elevenlabs'
+export const ProviderDeepgram = 'deepgram'
 export const ProviderAnthropic = 'anthropic'
-export type Provider = typeof ProviderElevenLabs | typeof ProviderAnthropic
+export type Provider =
+  typeof ProviderElevenLabs | typeof ProviderDeepgram | typeof ProviderAnthropic
 export interface Info {
   reason: Reason
   provider?: string

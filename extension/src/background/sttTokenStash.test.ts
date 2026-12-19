@@ -4,7 +4,10 @@ import { createTokenStash } from './sttTokenStash'
 
 function fetcher() {
   let count = 0
-  return vi.fn(async () => ({ ok: true as const, data: { token: `t${++count}` } }))
+  return vi.fn(async () => ({
+    ok: true as const,
+    data: { token: `t${++count}`, provider: 'deepgram' as const },
+  }))
 }
 
 describe('createTokenStash', () => {

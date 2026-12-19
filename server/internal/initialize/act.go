@@ -8,6 +8,7 @@ import (
 	"server-bui/internal/service/brain"
 	"server-bui/internal/service/claudecli"
 	"server-bui/internal/service/elevenlabs"
+	"server-bui/internal/service/speech"
 	"server-bui/pkg/setting"
 )
 
@@ -19,7 +20,10 @@ func ActBrain() brain.Brain {
 	return claudecli.New(cfg)
 }
 
-func Act(speaker *elevenlabs.Client) *act.Service {
+func Act(speaker speech.Synthesizer) *act.Service {
 	cfg := global.Config.Act
-	return act.NewService(ActBrain(), speaker.WithSpeechModel(cfg.TTSModel), cfg.MaxRounds, cfg.TTSConcurrency)
+	if elevenLabs, ok := speaker.(*elevenlabs.Client); ok {
+		speaker = elevenLabs.WithSpeechModel(cfg.TTSModel)
+	}
+	return act.NewService(ActBrain(), speaker, cfg.MaxRounds, cfg.TTSConcurrency)
 }

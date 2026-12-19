@@ -41,6 +41,12 @@ const (
 	ActEventNameEnd   ActEventName = "act.end"
 )
 
+type AudioFormat string
+
+const (
+	AudioFormatPCM16 AudioFormat = "pcm16"
+)
+
 type ActKind string
 
 const (

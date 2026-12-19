@@ -1,4 +1,4 @@
-import type { Info } from './apperr.generated'
+import type { Info, Provider } from './apperr.generated'
 
 export interface ActRequest {
   context: BrowserContext
@@ -17,6 +17,7 @@ export interface ActRequest {
   gestures?: Gesture[]
   activity?: SpokenActivity
   device?: Device
+  streamAudio?: boolean
 }
 export interface SpokenActivity {
   pageChanges?: PageChange[]
@@ -49,6 +50,10 @@ export interface ActTab {
 export interface ActAudio {
   index: number
   b64: string
+  format?: AudioFormat
+  sampleRate?: number
+  part?: number
+  last?: boolean
 }
 export interface ActEnd {
   next: boolean
@@ -257,6 +262,8 @@ export type ActEventName =
   | typeof ActEventNameAudio
   | typeof ActEventNameError
   | typeof ActEventNameEnd
+export type AudioFormat = string
+export const AudioFormatPCM16: AudioFormat = 'pcm16'
 export const ActKindSay = 'say'
 export const ActKindPoint = 'point'
 export const ActKindClick = 'click'
@@ -801,6 +808,7 @@ export interface PlanStatus {
 
 export interface SpeechRequest {
   text: string
+  stream?: boolean
 }
 
 export interface TraceRequest {
@@ -811,6 +819,7 @@ export interface TraceRequest {
 
 export interface RealtimeTokenResponse {
   token: string
+  provider: Provider
 }
 export interface TranscribeRequest {
   audio: string

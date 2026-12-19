@@ -25,6 +25,7 @@ import { withTranscript } from '../fallbackTranscript'
 import { resetJourney } from './journey'
 import { ensureOffscreen, reopenOffscreen } from '../offscreen'
 import { createTokenStash } from '../sttTokenStash'
+import type { RealtimeTokenResponse } from '@/types/api/models.generated'
 
 async function toOffscreen<M extends AnyRequest>(
   message: M,
@@ -99,7 +100,7 @@ async function deliver(message: OffscreenFinishedMessage) {
 }
 
 const sttTokens = createTokenStash(() =>
-  backendJson<{ token?: string }>('/api/v1/stt/token', { method: 'POST' }),
+  backendJson<Partial<RealtimeTokenResponse>>('/api/v1/stt/token', { method: 'POST' }),
 )
 
 export function registerMicHandlers() {

@@ -24,15 +24,15 @@ func NewContainer(services *service.Container, clerkWebhookSecret string) *Conta
 	return &Container{
 		ActController:           NewActController(services.ActService, services.PlanService, global.Config.Act.LiteModel),
 		AgentsController:        NewAgentsController(services.AgentsService, services.PlanService),
-		AnnotateController:      NewAnnotateController(services.AnnotateService, services.ElevenLabs),
+		AnnotateController:      NewAnnotateController(services.AnnotateService, services.Speaker),
 		HealthController:        NewHealthController(),
 		PanelController:         NewPanelController(services.PanelService),
 		MemoryController:        NewMemoryController(services.MemoryService),
 		PaymentController:       NewPaymentController(services.PaymentService, services.PlanService),
 		PlanController:          NewPlanController(services.PlanService),
-		SpeechController:        NewSpeechController(services.ElevenLabs),
+		SpeechController:        NewSpeechController(services.Speaker),
 		TraceController:         NewTraceController(services.TraceService),
-		TranscriptionController: NewTranscriptionController(services.ElevenLabs, services.ActService.PrepareForUser),
+		TranscriptionController: NewTranscriptionController(services.Listener, services.ActService.PrepareForUser),
 		WebhookController:       NewWebhookController(services.UserService, services.PaymentService, clerkWebhookSecret),
 	}
 }

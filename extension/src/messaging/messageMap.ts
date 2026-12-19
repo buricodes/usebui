@@ -1,3 +1,4 @@
+import type { RealtimeTokenResponse } from '@/types/api/models.generated'
 import type { BackendResult } from '@/lib/backendError'
 import { BUI_OPEN_WELCOME_MESSAGE, type OpenWelcomeRequest } from '@/services/consent/protocol'
 import { BUI_TRACK_MESSAGE, type TrackRequest } from '@/services/analytics/protocol'
@@ -131,11 +132,16 @@ import {
   BUI_OFFSCREEN_FADE_MESSAGE,
   BUI_OFFSCREEN_PLAY_MESSAGE,
   BUI_OFFSCREEN_STOP_AUDIO_MESSAGE,
+  BUI_OFFSCREEN_STREAM_APPEND_MESSAGE,
+  BUI_OFFSCREEN_STREAM_START_MESSAGE,
   type ClipReply,
   type OffscreenChimeMessage,
   type OffscreenClipEndedMessage,
   type OffscreenPlayMessage,
   type OffscreenStopAudioMessage,
+  type OffscreenStreamAppendMessage,
+  type OffscreenStreamStartMessage,
+  type StreamReply,
 } from '@/offscreen/protocol'
 import {
   BUI_MIC_RECORDED_MESSAGE,
@@ -220,7 +226,7 @@ interface MessageMap {
   [BUI_MIC_RECORDED_MESSAGE]: Entry<MicRecordedMessage>
   [BUI_STT_TOKEN_MESSAGE]: Entry<
     Bare<typeof BUI_STT_TOKEN_MESSAGE>,
-    BackendResult<{ token?: string } | undefined>
+    BackendResult<Partial<RealtimeTokenResponse> | undefined>
   >
   [BUI_OFFSCREEN_START_MESSAGE]: Entry<OffscreenStartMessage, MicStartReply>
   [BUI_OFFSCREEN_STOP_MESSAGE]: Entry<Bare<typeof BUI_OFFSCREEN_STOP_MESSAGE>, MicStatus>
@@ -231,6 +237,8 @@ interface MessageMap {
   [BUI_OFFSCREEN_ENSURE_MESSAGE]: Entry<Bare<typeof BUI_OFFSCREEN_ENSURE_MESSAGE>, Ack>
   [BUI_OFFSCREEN_PLAY_MESSAGE]: Entry<OffscreenPlayMessage, ClipReply>
   [BUI_OFFSCREEN_STOP_AUDIO_MESSAGE]: Entry<OffscreenStopAudioMessage, Ack>
+  [BUI_OFFSCREEN_STREAM_START_MESSAGE]: Entry<OffscreenStreamStartMessage, StreamReply>
+  [BUI_OFFSCREEN_STREAM_APPEND_MESSAGE]: Entry<OffscreenStreamAppendMessage>
   [BUI_OFFSCREEN_FADE_MESSAGE]: Entry<Bare<typeof BUI_OFFSCREEN_FADE_MESSAGE>, Ack>
   [BUI_OFFSCREEN_CHIME_MESSAGE]: Entry<OffscreenChimeMessage, Ack>
   [BUI_OFFSCREEN_CLIP_ENDED_MESSAGE]: Entry<OffscreenClipEndedMessage>

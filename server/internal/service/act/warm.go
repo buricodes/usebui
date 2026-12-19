@@ -5,9 +5,13 @@ import (
 
 	"server-bui/internal/prompt"
 	"server-bui/internal/service/brain"
+	"server-bui/internal/service/speech"
 )
 
 func (s *Service) PrepareForUser(userID int64) {
+	if warmer, ok := s.speaker.(speech.Warmer); ok {
+		warmer.Warm()
+	}
 	s.prepare(context.Background(), userID)
 }
 

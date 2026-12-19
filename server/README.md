@@ -12,7 +12,7 @@ Written in Go with Gin, PostgreSQL, Clerk for sign in and the Claude API.
 - A PostgreSQL database ([Neon](https://neon.tech) works well, any Postgres 17 does)
 - A [Clerk](https://clerk.com) application (sign in)
 - An [Anthropic](https://console.anthropic.com) API key
-- Optional: an [ElevenLabs](https://elevenlabs.io) key (Bui's voice), [Dodo Payments](https://dodopayments.com)
+- Optional: a [Deepgram](https://deepgram.com) key with the Member role (Bui's voice and listening), [Dodo Payments](https://dodopayments.com)
   (paid plans), [PostHog](https://posthog.com) (usage stats)
 - [goose](https://github.com/pressly/goose) to apply database migrations:
   `go install github.com/pressly/goose/v3/cmd/goose@latest`

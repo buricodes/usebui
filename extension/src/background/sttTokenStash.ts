@@ -1,13 +1,14 @@
 import type { BackendResult } from '@/lib/backendError'
+import type { RealtimeTokenResponse } from '@/types/api/models.generated'
 
-type TokenResult = BackendResult<{ token?: string }>
+type TokenResult = BackendResult<Partial<RealtimeTokenResponse>>
 type Spare = { result: Promise<TokenResult>; fetchedAt: number }
 
 const SPARE_MAX_AGE_MS = 10 * 60_000
 const PRIME_AFTER_USE_MS = 30 * 60_000
 
 function usable(result: TokenResult): boolean {
-  return result.ok && !!result.data.token
+  return result.ok && !!result.data.token && !!result.data.provider
 }
 
 export function createTokenStash(fetchToken: () => Promise<TokenResult>, now = Date.now) {

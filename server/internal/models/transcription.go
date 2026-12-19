@@ -1,7 +1,8 @@
 package models
 
 type RealtimeTokenResponse struct {
-	Token string `json:"token"`
+	Token    string `json:"token"`
+	Provider string `json:"provider" tstype:"Provider"`
 }
 
 type TranscribeRequest struct {

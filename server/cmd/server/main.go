@@ -44,15 +44,16 @@ func main() {
 
 	pool := initialize.Database()
 	defer pool.Close()
-	elevenLabs := initialize.ElevenLabs()
+	voice := initialize.Voice()
 	queries := repo.New(pool)
 	services := service.NewServiceContainer(service.Deps{
 		Queries:      queries,
 		Pool:         pool,
 		AI:           initialize.AI(),
 		Annotate:     initialize.Annotate(),
-		ElevenLabs:   elevenLabs,
-		Act:          initialize.Act(elevenLabs),
+		Speaker:      voice,
+		Listener:     voice,
+		Act:          initialize.Act(voice),
 		Agents:       initialize.Agents(queries),
 		Dodo:         payments.Dodo,
 		PlanProducts: payments.Products,

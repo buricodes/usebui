@@ -21,6 +21,28 @@ export async function synthesizeSpeech(text: string): Promise<BackendResult<Synt
   return { ok: true, data: { buffer, contentType } }
 }
 
+export type SpeechAudio =
+  | { kind: 'clip'; buffer: ArrayBuffer; contentType: string }
+  | { kind: 'pcm'; sampleRate: number; body: ReadableStream<Uint8Array> }
+
+const PCM_TYPE = /^audio\/l16;\s*rate=(\d+)/i
+
+export function pcmRateOf(contentType: string): number | null {
+  const match = PCM_TYPE.exec(contentType)
+  return match ? Number(match[1]) : null
+}
+
+export async function openSpeech(text: string): Promise<BackendResult<SpeechAudio>> {
+  const result = await backendResponse('/api/v1/speech', { json: { text, stream: true } })
+  if (!result.ok) return result
+  const contentType = result.data.headers.get('content-type') ?? 'audio/mpeg'
+  const sampleRate = pcmRateOf(contentType)
+  const body = result.data.body
+  if (sampleRate && body) return { ok: true, data: { kind: 'pcm', sampleRate, body } }
+  const buffer = await result.data.arrayBuffer()
+  return { ok: true, data: { kind: 'clip', buffer, contentType } }
+}
+
 export async function fetchSpokenNotice(reason: string): Promise<BackendResult<SynthesizedSpeech>> {
   const result = await backendResponse(`/api/v1/speech/notice/${reason}`)
   if (!result.ok) return result

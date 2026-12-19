@@ -188,7 +188,7 @@ func statusFor(reason Reason) int {
 
 func serviceName(provider string) (name, blocked string) {
 	switch provider {
-	case ProviderElevenLabs:
+	case ProviderElevenLabs, ProviderDeepgram:
 		return "My voice service", "listen or talk"
 	case ProviderAnthropic:
 		return "My thinking service", "think that through"
@@ -203,7 +203,7 @@ func Message(reason Reason) string {
 }
 
 func messageFor(reason Reason, provider string) string {
-	if provider == ProviderElevenLabs {
+	if provider == ProviderElevenLabs || provider == ProviderDeepgram {
 		switch reason {
 		case ReasonOutOfCredits, ReasonUpstreamAuth, ReasonRateLimited, ReasonUpstreamUnavailable:
 			return lostVoiceLine
