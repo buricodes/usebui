@@ -13,7 +13,7 @@ const SPREAD_SHARE = 0.8
 export type SequencerVoice = {
   idle: () => Promise<void>
   arrived: (key: string, withinMs: number) => Promise<string | null>
-  speak: (key: string, text: string) => Promise<number | null>
+  speak: (key: string, jot: string, spoken?: string) => Promise<number | null>
   caption: (key: string, text: string, canPlay: () => boolean) => void
 }
 
@@ -60,7 +60,7 @@ async function voiceSegment(round: Round, segment: Segment, say: ActStep) {
   const audio = await deps.voice.arrived(key, segment.sayAt + AUDIO_WAIT_MS - deps.now())
   deps.onSay(say)
   log.push(outcomeLine(say, ''))
-  if (audio) return deps.voice.speak(key, say.value?.trim() ?? '')
+  if (audio) return deps.voice.speak(key, say.value?.trim() ?? '', text)
   deps.voice.caption(key, text, () => segments.at(-1) === segment)
   return null
 }

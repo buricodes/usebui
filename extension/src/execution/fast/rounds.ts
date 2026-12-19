@@ -105,6 +105,7 @@ export function buildActRequest(input: RoundInput): ActRequest {
     shotHeight: input.shot?.height,
     tabs: input.tabs,
     device: input.device,
+    streamAudio: true,
   }
 }
 

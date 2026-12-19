@@ -21,6 +21,7 @@ const (
 
 const (
 	ProviderElevenLabs = "elevenlabs"
+	ProviderDeepgram   = "deepgram"
 	ProviderAnthropic  = "anthropic"
 )
 

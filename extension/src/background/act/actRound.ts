@@ -15,8 +15,15 @@ import {
 } from '@/execution/fast/stepPlan'
 import type { StepPlace } from '@/execution/fast/stepPlan'
 import type { ActStreamEvent } from '@/services/act/actEvents'
-import { ErrorStageTTS } from '@/types/api/models.generated'
-import type { ActEnd, ActError, ActKind, ActRequest, ActStep } from '@/types/api/models.generated'
+import { AudioFormatPCM16, ErrorStageTTS } from '@/types/api/models.generated'
+import type {
+  ActAudio,
+  ActEnd,
+  ActError,
+  ActKind,
+  ActRequest,
+  ActStep,
+} from '@/types/api/models.generated'
 
 import { actTrace, sinceMs } from './actTrace'
 import { streamAct } from './actStream'
@@ -106,6 +113,15 @@ function streamError(error: ActError): BackendError {
   return makeBackendError('internal', { detail: error.message, stage: error.stage })
 }
 
+const DEFAULT_SAMPLE_RATE = 24000
+
+function noteAudio(task: ActTask, audio: ActAudio) {
+  const key = sayKey(task.round, audio.index)
+  if (audio.format !== AudioFormatPCM16) return task.voice.audio(key, audio.b64)
+  const sampleRate = audio.sampleRate ?? DEFAULT_SAMPLE_RATE
+  task.voice.part(key, { b64: audio.b64, sampleRate, last: audio.last === true })
+}
+
 type Seen = { end: ActEnd | null; error: BackendError | null; firstStepAt: number | null }
 
 function traceRound(task: ActTask, seen: Seen, started: number) {
@@ -129,7 +145,7 @@ function noteEvent(
       seen.firstStepAt ??= performance.now()
       return push(event.data)
     case 'act.audio':
-      return task.voice.audio(sayKey(task.round, event.data.index), event.data.b64)
+      return noteAudio(task, event.data)
     case 'act.error':
       if (event.data.stage !== ErrorStageTTS) seen.error = streamError(event.data)
       return

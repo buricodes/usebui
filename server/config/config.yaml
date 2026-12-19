@@ -16,6 +16,15 @@ elevenlabs:
   timeoutSeconds: 30
   maxConcurrent: 4
 
+deepgram:
+  model: flux-cole-en
+  speed: 1.1
+  expressivity: 0
+  listenModel: nova-3
+  tokenSeconds: 900
+  timeoutSeconds: 30
+  maxConcurrent: 4
+
 stt:
   elevenlabs:
     modelId: scribe_v1

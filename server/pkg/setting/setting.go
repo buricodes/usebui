@@ -35,6 +35,16 @@ type ElevenLabsSettings struct {
 	MaxConcurrent  int    `yaml:"maxConcurrent"`
 }
 
+type DeepgramSettings struct {
+	Model          string  `yaml:"model"`
+	Speed          float64 `yaml:"speed"`
+	Expressivity   float64 `yaml:"expressivity"`
+	ListenModel    string  `yaml:"listenModel"`
+	TokenSeconds   int     `yaml:"tokenSeconds"`
+	TimeoutSeconds int     `yaml:"timeoutSeconds"`
+	MaxConcurrent  int     `yaml:"maxConcurrent"`
+}
+
 type STTElevenLabsSettings struct {
 	ModelID        string `yaml:"modelId"`
 	TimeoutSeconds int    `yaml:"timeoutSeconds"`
@@ -150,6 +160,7 @@ type Config struct {
 	Server     ServerSettings     `yaml:"server"`
 	Anthropic  AnthropicSettings  `yaml:"anthropic"`
 	ElevenLabs ElevenLabsSettings `yaml:"elevenlabs"`
+	Deepgram   DeepgramSettings   `yaml:"deepgram"`
 	STT        STTSettings        `yaml:"stt"`
 	DB         DBSettings         `yaml:"db"`
 	Annotate   AnnotateSettings   `yaml:"annotate"`

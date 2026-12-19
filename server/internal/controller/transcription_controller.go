@@ -12,16 +12,16 @@ import (
 
 	"server-bui/internal/middlewares"
 	"server-bui/internal/models"
-	"server-bui/internal/service/elevenlabs"
+	"server-bui/internal/service/speech"
 	"server-bui/pkg/response"
 )
 
 type TranscriptionController struct {
-	service    *elevenlabs.Client
+	service    speech.Listener
 	prepareAct func(userID int64)
 }
 
-func NewTranscriptionController(service *elevenlabs.Client, prepareAct func(userID int64)) *TranscriptionController {
+func NewTranscriptionController(service speech.Listener, prepareAct func(userID int64)) *TranscriptionController {
 	return &TranscriptionController{service: service, prepareAct: prepareAct}
 }
 
@@ -34,7 +34,7 @@ func (tc *TranscriptionController) RealtimeToken(c *gin.Context) {
 		failWith(c, "realtime-token", err)
 		return
 	}
-	response.OK(c, models.RealtimeTokenResponse{Token: token})
+	response.OK(c, models.RealtimeTokenResponse{Token: token, Provider: tc.service.Provider()})
 }
 
 func (tc *TranscriptionController) Transcribe(c *gin.Context) {
@@ -49,7 +49,7 @@ func (tc *TranscriptionController) Transcribe(c *gin.Context) {
 		return
 	}
 	started := time.Now()
-	transcript, _, err := tc.service.Transcribe(c.Request.Context(), audio, req.ContentType)
+	transcript, err := tc.service.Transcribe(c.Request.Context(), audio, req.ContentType)
 	if err != nil {
 		failWith(c, "transcribe", err)
 		return

@@ -5,6 +5,7 @@ import { openMicrophone, startRecorder, toErrorReason } from '@/services/voice/r
 import type { Recorder } from '@/services/voice/recorder'
 import { startStreamingTranscriber } from '@/offscreen/streamingTranscriber'
 import type { StreamingTranscriber } from '@/offscreen/streamingTranscriber'
+import type { ListenGrant } from '@/offscreen/listenDialects'
 import { BUI_STT_TOKEN_MESSAGE } from '@/services/voice/protocol'
 import {
   BUI_OFFSCREEN_FINISHED_MESSAGE,
@@ -23,9 +24,10 @@ let recorder: Recorder | null = null
 let transcriber: StreamingTranscriber | null = null
 let heartbeat: ReturnType<typeof setInterval> | null = null
 
-async function requestToken(): Promise<string | null> {
+async function requestGrant(): Promise<ListenGrant | null> {
   const reply = await trySend({ type: BUI_STT_TOKEN_MESSAGE })
-  return reply?.ok ? (reply.data?.token ?? null) : null
+  const { token, provider } = (reply?.ok && reply.data) || {}
+  return token && provider ? { token, provider } : null
 }
 
 async function finish(startTabId: number, recording: VoiceRecordingEvent | null) {
@@ -85,7 +87,7 @@ async function open(tabId: number, keyterms: string[]): Promise<MicStartReply> {
   let stream: MediaStream | null = null
   try {
     stream = await openMicrophone()
-    transcriber = startStreamingTranscriber(stream, requestToken(), keyterms)
+    transcriber = startStreamingTranscriber(stream, requestGrant(), keyterms)
     recorder = startRecorder(stream, (recording) => void finish(tabId, recording))
   } catch (error) {
     stream?.getTracks().forEach((track) => track.stop())

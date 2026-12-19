@@ -50,7 +50,7 @@ func (s *Service) Run(ctx context.Context, userID int64, req models.ActRequest, 
 		req:          req,
 		view:         viewOf(req),
 		out:          serial,
-		voice:        newVoice(ctx, s.speaker, s.ttsConcurrency, serial),
+		voice:        newVoice(ctx, s.speaker, s.ttsConcurrency, serial, req.StreamAudio),
 		firstTokenMs: -1,
 		firstStepMs:  -1,
 	}
